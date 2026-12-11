@@ -450,13 +450,19 @@ test("publish renders the backend typed outcome, including NO_OP on repeat", asy
   assert.equal(handoff.attr_href, "#/wiki?knowledgeId=WIKI%3Ax");
   assert.match(handoff.className, /list-action/u,
     "publish success promotes the next task with the shared action style");
+  assert.equal(elements.draftPublish.disabled, true,
+    "publish success keeps the publish button disabled (F18)");
 
   mode = "merge";
   await controller.publishDraft();
   assert.match(flatText(elements.publishResult), /已發布：更新既有知識頁面/u);
+  assert.equal(elements.draftPublish.disabled, true,
+    "repeat publish success keeps the publish button disabled (F18)");
 
   mode = "conflict";
   await controller.publishDraft();
+  assert.equal(elements.draftPublish.disabled, false,
+    "typed publish failure re-enables the publish button for retry (F18)");
   assert.match(elements.draftHint.textContent, /內容已被他人更新/u);
   assert.equal(flatText(elements.publishResult).includes("已發布：更新既有知識頁面"), false,
     "a failed publish must not keep showing the previous success (challenge 4)");
