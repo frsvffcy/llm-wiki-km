@@ -59,9 +59,9 @@ org.km.llmwiki
 - `knowledge_alias`、`taxonomy` runtime table、`Entity`／`Knowledge Relation`／`Relation Evidence`／
   `Graph Projection Sync`、`Quality Issue`、`Backup History`、`Rebuild Job`、`Knowledge Chunk`——
   以該名稱不存在（職責由 processing／embedding／search／source_chunk 等承接；Graph 內容在 derived backend）。
-- `POST /api/v1/workspaces/init`／`open`、`PUT /api/v1/workspaces/current`（早期規劃名）、
+- `POST /api/v1/workspaces/init`／`open`（早期規劃名）、
   `POST /api/v1/documents/{id}/process`、`POST /api/v1/wiki/match`、`POST /api/v1/documents/{id}/normalize`、
-  `DELETE /api/v1/inbox/files/{id}`、`/graph/traverse` 系、`/quality/*`——Historical 規劃名或從未實作，
+  `/graph/traverse` 系、`/quality/*`——Historical 規劃名或從未實作，
   不得視為 current（見 `api.md` 與 legacy）。
 
 Refs #410、#424。對帳來源：#306、#312、13 §150 inventory、12 §52 overview（歷史快照；current 以 latest `main` 為準）。
