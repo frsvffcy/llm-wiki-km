@@ -623,6 +623,7 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
     // 失敗會以型別化錯誤呈現，不會誤顯示為成功。
     if (inFlight || !state.draftId) return;
     inFlight = true;
+    let published = false;
     const label = elements.draftPublish.textContent;
     elements.draftPublish.disabled = true;
     elements.draftPublish.textContent = "發布中…";
@@ -641,13 +642,16 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
         return;
       }
       renderPublishOutcome(elements, envelope, response.status, documentRef);
+      published = true;
       // 重新讀取權威狀態，不信任使用者端自行設定的 PUBLISHED 標記。
       await loadDraft(state.draftId);
     } catch {
       showTypedError(undefined, elements.draftHint);
     } finally {
       inFlight = false;
-      elements.draftPublish.disabled = false;
+      // 發布成功後維持停用，與 loadDraft 依權威狀態呈現的 PUBLISHED 一致；
+      // typed 失敗或網路錯誤時恢復可按，讓 READY 草稿可以重試。
+      elements.draftPublish.disabled = published;
       elements.draftPublish.textContent = label;
     }
   }
