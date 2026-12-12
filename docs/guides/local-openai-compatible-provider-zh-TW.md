@@ -148,9 +148,11 @@ export EMBEDDING_PROVIDER_API_KEY="$LOCAL_PROVIDER_KEY"
 啟用後可查看：
 
 ```bash
-curl http://127.0.0.1:8765/api/v1/semantic/health
+curl http://127.0.0.1:8765/api/v1/search/index/embedding/readiness
 curl http://127.0.0.1:8765/api/v1/system/ai-provider-egress
 ```
+
+`search/index/embedding/readiness` 查的是向量嵌入（語意檢索）投影是否就緒，與 FTS 關鍵詞索引用的 `search/index/health` 不同；embedding 設定有問題時看前者，不要只看 FTS health。
 
 Embedding provider 也應被分類為 `LOCAL_LOOPBACK`。
 

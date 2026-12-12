@@ -130,13 +130,15 @@ Browser 提供整個知識庫與單一文件範圍的提問。單一文件範圍
 
 ## 投影操作
 
-FTS、向量嵌入與 Graph 都有 workspace-scoped 的重建／修復工作與狀態查詢。工作狀態描述單次操作的生命週期；health endpoint 描述目前 corpus 是否可供服務，兩者不得互相推導。
+FTS、向量嵌入與 Graph 都有 workspace-scoped 的重建／修復工作與狀態查詢。工作狀態描述單次操作的生命週期；health／readiness 查詢描述目前 corpus 是否可供服務，兩者不得互相推導。
 
 ```bash
 curl http://127.0.0.1:8765/api/v1/search/index/health
-curl http://127.0.0.1:8765/api/v1/semantic/health
-curl http://127.0.0.1:8765/api/v1/graph/health
+curl http://127.0.0.1:8765/api/v1/search/index/embedding/readiness
+curl http://127.0.0.1:8765/api/v1/graph/projection/readiness
 ```
+
+三者查的不是同一件事：`search/index/health` 是 FTS 關鍵詞索引的健康狀態；`search/index/embedding/readiness` 是向量嵌入（語意檢索）投影是否就緒；`graph/projection/readiness` 是 Graph 投影是否就緒。語意或 Graph 查詢異常時，先看對應的 readiness，不要只看 FTS health。
 
 呼叫端不可只看 `status: "COMPLETED"`；必須同時檢查 `failedCount` 與 `failureCode`。`COMPLETED` 且 `failedCount > 0` 代表 `PARTIAL_FAILURE`。狀態查詢不會自動 retry、repair、rebuild 或修改權威資料／投影。
 
