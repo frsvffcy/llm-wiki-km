@@ -49,7 +49,8 @@
 Workspace／Inbox／Extraction／Chunks／Analysis jobs／Proposals／Wiki drafts／publish／
 Search／Search index（含 embedding rebuild／readiness）／Retrieval inspect／Graph projection ops／
 Ask／Ask proposals／Repair proposals／Wiki read／Vault Lint findings／System status（含 ai-provider-egress）／
-Owner session／Deployment readiness／MCP。新增 holder（如 Wiki read、Ask／Repair ingress、Vault Lint、
+Owner session／Deployment readiness／MCP。`PUT /api/v1/workspaces/current` 與
+`DELETE /api/v1/inbox/files/{documentId}` 為 current mapping（`WorkspaceController`、`InboxController`）。新增 holder（如 Wiki read、Ask／Repair ingress、Vault Lint、
 Owner session、Deployment readiness）皆經既有 Proposal → Draft → Human Review → Publish
 或 read-only observation／admission 語意，不擴大 canonical mutation 面。
 
@@ -74,9 +75,8 @@ GET  /api/v1/graph/view（v1.8 Historical version planning）
 /graph/status
 /ontology/*
 /quality/*
-POST /api/v1/workspaces/init、POST /api/v1/workspaces/open、PUT /api/v1/workspaces/current（早期規劃名）
+POST /api/v1/workspaces/init、POST /api/v1/workspaces/open（早期規劃名）
 POST /api/v1/documents/{id}/process、POST /api/v1/wiki/match、POST /api/v1/documents/{id}/normalize
-DELETE /api/v1/inbox/files/{id}
 GET /api/v1/jobs/{id}（早期規劃名；actual 為 per-type per-jobId query）
 ```
 
