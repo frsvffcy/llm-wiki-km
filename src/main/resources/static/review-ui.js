@@ -77,10 +77,10 @@ const ERROR_MESSAGES = Object.freeze({
   WIKI_PUBLISH_TARGET_MISSING: ["發布目標遺失", "合併的目標頁面在發布時已消失。"],
   WIKI_PUBLISH_OPTIMISTIC_LOCK_CONFLICT: ["內容已被他人更新", "目標頁面雜湊與草稿建立時不一致（樂觀鎖衝突），請重新產生草稿。"],
   WIKI_PUBLISH_OPERATION_CONFLICT: ["發布進行中", "此草稿已有進行中的發布作業，請稍後再試。"],
-  WIKI_PUBLISH_FILESYSTEM_FAILURE: ["檔案系統寫入失敗", "發布寫入失敗，系統已保留審計紀錄；請稍後重試或聯絡管理者。"],
+  WIKI_PUBLISH_FILESYSTEM_FAILURE: ["檔案系統寫入失敗", "發布寫入失敗，系統已保留審計紀錄；請稍後重試，仍失敗時請檢查伺服器端紀錄。"],
   WIKI_PUBLISH_CONTENT_VALIDATION_FAILED: ["發布內容驗證失敗", "產生的內容未通過發布驗證，系統已保留審計紀錄。"],
-  WIKI_PUBLISH_METADATA_FAILURE: ["資料庫寫入失敗", "發布後的中繼資料寫入失敗，請聯絡管理者。"],
-  WIKI_PUBLISH_RECONCILIATION_REQUIRED: ["需要帳務對帳", "發布結果需要人工對帳，請聯絡管理者。"],
+  WIKI_PUBLISH_METADATA_FAILURE: ["資料庫寫入失敗", "發布後的中繼資料寫入失敗，請檢查伺服器端紀錄後再試。"],
+  WIKI_PUBLISH_RECONCILIATION_REQUIRED: ["需要帳務對帳", "發布結果需要人工對帳，請檢查伺服器端紀錄確認發布狀態。"],
   INVALID_REQUEST: ["要求不正確", "此狀態轉換不被允許，或輸入內容有誤。"]
 });
 

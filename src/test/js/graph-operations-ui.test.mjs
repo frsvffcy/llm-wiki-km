@@ -138,6 +138,15 @@ test("keeps typed 409, 503, and 500 failures distinct and safe", () => {
   assert.doesNotMatch(corrupt.message, /暫時無法使用/);
   assert.doesNotMatch(`${conflict.title}${conflict.message}${unavailable.title}${corrupt.message}`,
     /stack|exception|\/Users|\/tmp|RID|snapshot|token|password/i);
+  // 單人本機語境：不叫使用者去找不存在的管理者，改給可執行下一步。
+  for (const code of ["GRAPH_CAPABILITY_DISABLED", "GRAPH_CONFIGURATION_INVALID",
+      "GRAPH_INVALID_PROJECTION_INPUT", "GRAPH_INVALID_PROVENANCE", "GRAPH_CROSS_WORKSPACE",
+      "GRAPH_INVALID_TRAVERSAL_BOUNDS", "GRAPH_LOCAL_VALIDATION"]) {
+    assert.doesNotMatch(graphErrorMessage({ status: 400, code }).message, /管理者/, code);
+  }
+  assert.match(graphErrorMessage({ status: 400, code: "GRAPH_CAPABILITY_DISABLED" }).message,
+    /本機設定啟用/);
+  assert.match(graphErrorMessage({ status: 500, code: "UNKNOWN" }).message, /伺服器端紀錄/);
 });
 
 test("maps network and malformed responses to explicit unknown states", () => {

@@ -19,8 +19,8 @@ const STATUS_COPY = Object.freeze({
 });
 
 const FAILURE_COPY = Object.freeze({
-  GRAPH_CAPABILITY_DISABLED: ["功能已停用", "請由管理者啟用圖譜投影後再試。"],
-  GRAPH_CONFIGURATION_INVALID: ["尚未完成設定", "請由管理者完成圖譜投影設定後再試。"],
+  GRAPH_CAPABILITY_DISABLED: ["功能已停用", "圖譜投影目前已停用；如需使用，請在本機設定啟用後重新啟動再試。"],
+  GRAPH_CONFIGURATION_INVALID: ["尚未完成設定", "請檢查本機圖譜投影設定與伺服器端紀錄，完成設定後再試。"],
   GRAPH_PROJECTION_NOT_READY: ["投影尚未就緒", "目前無法在尚未就緒的投影上執行這項操作。"],
   GRAPH_PROJECTION_STALE: ["投影已過期", "目前投影與權威內容不同步，請執行重建或修復。"],
   GRAPH_PROJECTION_INCOMPATIBLE: ["投影版本不相容", "請執行重建以建立相容的投影。"],
@@ -30,11 +30,11 @@ const FAILURE_COPY = Object.freeze({
   GRAPH_TRANSACTION_FAILURE: ["維護作業未完成", "圖譜投影維護作業未完成，請稍後再試。"],
   GRAPH_BACKEND_FAILURE: ["服務暫時無法使用", "圖譜投影服務發生暫時性問題，請稍後再試。"],
   GRAPH_PROJECTION_CORRUPT: ["投影資料需要重建", "圖譜投影資料可能已損壞，請執行重建。"],
-  GRAPH_INVALID_PROJECTION_INPUT: ["投影輸入無效", "無法安全建立圖譜投影，請聯絡管理者。"],
-  GRAPH_INVALID_PROVENANCE: ["來源資料無效", "圖譜投影的來源資料未通過安全檢查，請聯絡管理者。"],
-  GRAPH_CROSS_WORKSPACE: ["工作區檢查失敗", "圖譜投影工作區範圍未通過安全檢查，請聯絡管理者。"],
-  GRAPH_INVALID_TRAVERSAL_BOUNDS: ["作業參數無效", "圖譜投影作業參數未通過安全檢查，請聯絡管理者。"],
-  GRAPH_LOCAL_VALIDATION: ["投影檢查失敗", "圖譜投影未通過本機安全檢查，請聯絡管理者。"]
+  GRAPH_INVALID_PROJECTION_INPUT: ["投影輸入無效", "無法安全建立圖譜投影，請檢查伺服器端紀錄後再試。"],
+  GRAPH_INVALID_PROVENANCE: ["來源資料無效", "圖譜投影的來源資料未通過安全檢查，請檢查伺服器端紀錄後再試。"],
+  GRAPH_CROSS_WORKSPACE: ["工作區檢查失敗", "圖譜投影工作區範圍未通過安全檢查，請確認目前工作區並檢查伺服器端紀錄。"],
+  GRAPH_INVALID_TRAVERSAL_BOUNDS: ["作業參數無效", "圖譜投影作業參數未通過安全檢查，請檢查伺服器端紀錄後再試。"],
+  GRAPH_LOCAL_VALIDATION: ["投影檢查失敗", "圖譜投影未通過本機安全檢查，請檢查伺服器端紀錄後再試。"]
 });
 
 const UNKNOWN_STATUS = ["無法確認", "目前無法確認圖譜投影狀態。"];
@@ -167,7 +167,7 @@ export function graphErrorMessage({ status = 0, code = "", malformed = false, ne
   if (status >= 500) {
     return {
       title: "圖譜投影檢查失敗",
-      message: "圖譜投影未通過安全檢查，請聯絡管理者。",
+      message: "圖譜投影未通過安全檢查，請檢查伺服器端紀錄後再試。",
       code: "HTTP_SERVER_ERROR"
     };
   }

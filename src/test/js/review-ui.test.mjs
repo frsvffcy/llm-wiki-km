@@ -161,6 +161,12 @@ test("typed publish outcome and governance errors are operator-safe", () => {
   assert.equal(governanceErrorMessage({ code: "WIKI_PUBLISH_OPTIMISTIC_LOCK_CONFLICT" }).title,
     "內容已被他人更新");
   assert.equal(governanceErrorMessage(undefined).title, "治理操作失敗");
+  for (const code of ["WIKI_PUBLISH_FILESYSTEM_FAILURE", "WIKI_PUBLISH_METADATA_FAILURE",
+      "WIKI_PUBLISH_RECONCILIATION_REQUIRED"]) {
+    const message = governanceErrorMessage({ code }).message;
+    assert.doesNotMatch(message, /管理者/, code);
+    assert.match(message, /伺服器端紀錄/, code);
+  }
 });
 
 test("proposal list renders typed badges, meta, and pager honestly", () => {
