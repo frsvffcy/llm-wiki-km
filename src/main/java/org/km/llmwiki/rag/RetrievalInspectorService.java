@@ -7,7 +7,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Read-only Retrieval Inspector boundary. It reruns nothing: the same production retrieval
@@ -28,19 +32,37 @@ public class RetrievalInspectorService {
     private final RetrievalService retrievalService;
     private final FusionRankingPolicyProvider fusionPolicyProvider;
     private final QueryTransformationService queryTransformationService;
+    private final SecondStageRerankService rerankService;
 
     public RetrievalInspectorService(RetrievalService retrievalService,
                                      FusionRankingPolicyProvider fusionPolicyProvider) {
-        this(retrievalService, fusionPolicyProvider, QueryTransformationService.disabled());
+        this(retrievalService, fusionPolicyProvider, QueryTransformationService.disabled(),
+                defaultRerankService());
+    }
+
+    public RetrievalInspectorService(RetrievalService retrievalService,
+                                     FusionRankingPolicyProvider fusionPolicyProvider,
+                                     QueryTransformationService queryTransformationService) {
+        this(retrievalService, fusionPolicyProvider, queryTransformationService,
+                defaultRerankService());
     }
 
     @Autowired
     public RetrievalInspectorService(RetrievalService retrievalService,
                                      FusionRankingPolicyProvider fusionPolicyProvider,
-                                     QueryTransformationService queryTransformationService) {
+                                     QueryTransformationService queryTransformationService,
+                                     SecondStageRerankService rerankService) {
         this.retrievalService = retrievalService;
         this.fusionPolicyProvider = fusionPolicyProvider;
         this.queryTransformationService = queryTransformationService;
+        this.rerankService = rerankService;
+    }
+
+    /** Production-default rerank policy for callers that do not inject the shared bean. */
+    private static SecondStageRerankService defaultRerankService() {
+        return new SecondStageRerankService(new SecondStageRerankPolicyRegistry(
+                List.of(new ExactAnchorRerankPolicyV1(), new SecondStageRerankPolicy.NoOp()),
+                ExactAnchorRerankPolicyV1.VERSION));
     }
 
     public RetrievalInspectionReport inspect(RetrievalRequest request) {
@@ -51,6 +73,8 @@ public class RetrievalInspectorService {
         EvidenceBundle originalBundle = retrievalService.retrieve(request, originalCollector);
         RetrievalInspectionTrace originalTrace = originalCollector.toTrace();
         List<RetrievalInspectionReport.InputObservation> inputs = new ArrayList<>();
+        List<RetrievalInspectionTrace> traces = new ArrayList<>();
+        traces.add(originalTrace);
         inputs.add(inputObservation(1, RetrievalInspectionReport.InputRole.ORIGINAL,
                 request, originalBundle, originalTrace));
 
@@ -61,9 +85,11 @@ public class RetrievalInspectorService {
                     try {
                         EvidenceBundle rewriteBundle = retrievalService.retrieve(
                                 rewriteRequest, rewriteCollector);
+                        RetrievalInspectionTrace rewriteTrace = rewriteCollector.toTrace();
+                        traces.add(rewriteTrace);
                         inputs.add(inputObservation(2,
                                 RetrievalInspectionReport.InputRole.REWRITE,
-                                rewriteRequest, rewriteBundle, rewriteCollector.toTrace()));
+                                rewriteRequest, rewriteBundle, rewriteTrace));
                         return rewriteBundle;
                     } catch (RetrievalUnavailableException failure) {
                         inputs.add(failedInputObservation(2,
@@ -90,7 +116,7 @@ public class RetrievalInspectorService {
                 modalitySections(originalBundle, originalTrace),
                 originalTrace.fusedOrder(),
                 finalSelection,
-                finalEvidence(bundle),
+                finalEvidence(bundle, traces, originalTrace.fusedOrder()),
                 originalTrace.itemModalities(),
                 modalityDiagnostics(originalBundle, originalTrace),
                 bundle.searchedCandidateCount(),
@@ -98,7 +124,8 @@ public class RetrievalInspectorService {
                 bundle.insufficientEvidence(),
                 bundle.budget(),
                 transformed.execution(),
-                inputs);
+                inputs,
+                rerankObservation(bundle));
     }
 
     private RetrievalInspectionReport.InputObservation inputObservation(
@@ -163,15 +190,54 @@ public class RetrievalInspectorService {
     }
 
     private static List<RetrievalInspectionReport.FinalEvidence> finalEvidence(
-            EvidenceBundle bundle) {
+            EvidenceBundle bundle, List<RetrievalInspectionTrace> traces,
+            List<String> fusedOrder) {
+        Map<String, Set<CandidateSignal>> channelsByIdentity = new LinkedHashMap<>();
+        for (RetrievalInspectionTrace trace : traces) {
+            trace.itemModalities().forEach((identity, channels) ->
+                    channelsByIdentity.computeIfAbsent(identity,
+                            ignored -> EnumSet.noneOf(CandidateSignal.class))
+                            .addAll(channels));
+        }
         List<RetrievalInspectionReport.FinalEvidence> evidence = new ArrayList<>();
         for (EvidenceItem item : bundle.items()) {
+            List<CandidateSignal> channels = channelsByIdentity
+                    .getOrDefault(item.stableIdentity(), Set.of()).stream()
+                    .sorted().toList();
+            int fusedIndex = fusedOrder.indexOf(item.stableIdentity());
             evidence.add(new RetrievalInspectionReport.FinalEvidence(
                     evidence.size() + 1, item.stableIdentity(), item.kind().name(),
                     item.sourceChunkId(), item.knowledgeId(), displayLabel(item),
-                    INSPECTION_TIME_CURRENTNESS));
+                    INSPECTION_TIME_CURRENTNESS, channels,
+                    channels.equals(List.of(CandidateSignal.GRAPH)),
+                    fusedIndex < 0 ? null : fusedIndex + 1));
         }
         return List.copyOf(evidence);
+    }
+
+    /**
+     * Applies the same second-stage rerank policy the Ask path uses to the inspected
+     * bundle and records before/after ordinals. Observation only: the inspected final
+     * evidence order itself is never reordered here.
+     */
+    private RetrievalInspectionReport.RerankObservation rerankObservation(
+            EvidenceBundle bundle) {
+        RerankResult rerank = rerankService.apply(bundle);
+        Map<String, Integer> afterOrdinals = new LinkedHashMap<>();
+        List<EvidenceItem> ordered = rerank.orderedItems();
+        for (int index = 0; index < ordered.size(); index++) {
+            afterOrdinals.put(ordered.get(index).stableIdentity(), index + 1);
+        }
+        List<RetrievalInspectionReport.RerankObservation.OrdinalMove> moves =
+                new ArrayList<>();
+        List<EvidenceItem> items = bundle.items();
+        for (int index = 0; index < items.size(); index++) {
+            String identity = items.get(index).stableIdentity();
+            moves.add(new RetrievalInspectionReport.RerankObservation.OrdinalMove(
+                    identity, index + 1, afterOrdinals.getOrDefault(identity, index + 1)));
+        }
+        return new RetrievalInspectionReport.RerankObservation(rerank.policyVersion(),
+                rerank.status(), rerank.noOpReason(), moves);
     }
 
     /**

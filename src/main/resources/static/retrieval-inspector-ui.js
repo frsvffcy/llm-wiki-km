@@ -65,6 +65,12 @@ const EVIDENCE_CURRENTNESS_LABELS = Object.freeze({
   CURRENT: "檢視當下與目前狀態一致"
 });
 
+const CHANNEL_LABELS = Object.freeze({
+  LEXICAL: "關鍵字",
+  VECTOR: "語意",
+  GRAPH: "知識圖譜"
+});
+
 function routeInspectionDocumentId(documentRef) {
   const view = documentRef && documentRef.defaultView;
   const hash = view && view.location ? String(view.location.hash || "") : "";
@@ -107,6 +113,8 @@ function clearAll(elements) {
   elements.fusionDetail.replaceChildren();
   elements.selection.replaceChildren();
   elements.finalEvidence.replaceChildren();
+  if (elements.rerank) elements.rerank.hidden = true;
+  if (elements.rerankDetail) elements.rerankDetail.replaceChildren();
 }
 
 export function renderInspection(elements, payload, documentRef = document) {
@@ -229,9 +237,36 @@ export function renderInspection(elements, payload, documentRef = document) {
       appendTextElement(documentRef, item, "span", "inspector-final-currentness",
         EVIDENCE_CURRENTNESS_LABELS[currentness]);
     }
+    const channels = evidence && Array.isArray(evidence.channels)
+      ? evidence.channels.filter(channel => CHANNEL_LABELS[channel]) : [];
+    if (channels.length) {
+      appendTextElement(documentRef, item, "span", "inspector-final-channels",
+        `命中方式：${channels.map(channel => CHANNEL_LABELS[channel]).join("、")}`
+        + (evidence.graphOnly ? "（僅由知識圖譜找到）" : ""));
+    }
+    if (evidence && Number.isInteger(evidence.fusedRank)) {
+      appendTextElement(documentRef, item, "span", "inspector-final-fused-rank",
+        `合併排序第 ${evidence.fusedRank} 名`);
+    }
     appendFinalEvidenceNavigation(documentRef, item, evidence);
     elements.finalEvidence.append(item);
   });
+
+  const rerank = data.rerank && typeof data.rerank === "object" ? data.rerank : null;
+  if (rerank && elements.rerank && elements.rerankDetail) {
+    elements.rerank.hidden = false;
+    appendTextElement(documentRef, elements.rerankDetail, "p", "inspector-rerank-policy",
+      `重新排序規則版本：${text(rerank.policyVersion)}（${text(rerank.status)}`
+      + `${rerank.noOpReason ? `，${text(rerank.noOpReason)}` : ""}）`);
+    appendTextElement(documentRef, elements.rerankDetail, "p", "inspector-rerank-note",
+      "上方最終證據是重新排序前的順序；回答時會依下列順序微調，來源集合不變。");
+    const moves = Array.isArray(rerank.moves) ? rerank.moves : [];
+    moves.forEach(move => {
+      appendTextElement(documentRef, elements.rerankDetail, "p", "inspector-rerank-move",
+        `${text(move && move.identity)}：第 ${text(move && move.beforeOrdinal)} 名`
+        + ` → 第 ${text(move && move.afterOrdinal)} 名`);
+    });
+  }
 }
 
 // Navigation controls reuse the canonical read-only views: source chunks open through
@@ -423,7 +458,9 @@ function elementsFrom(documentRef) {
     fusion: byId("inspector-fusion"),
     fusionDetail: byId("inspector-fusion-detail"),
     selection: byId("inspector-selection"),
-    finalEvidence: byId("inspector-final-evidence")
+    finalEvidence: byId("inspector-final-evidence"),
+    rerank: byId("inspector-rerank"),
+    rerankDetail: byId("inspector-rerank-detail")
   };
 }
 

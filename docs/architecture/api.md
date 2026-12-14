@@ -17,6 +17,13 @@
   不得自動 rebuild／repair；traversal 為 internal application boundary，無 public REST endpoint。
 - Inspector（`/api/v1/retrieval/inspect`）與 locator（`/api/v1/source-chunks/{chunkId}/locator`）為
   read-only observation／navigation；citation identity（`WIKI:<knowledgeId>`／`SOURCE_CHUNK:<id>`）不變。
+  Inspector 最終證據每項目另帶 `channels`（命中方式集合：`LEXICAL`／`VECTOR`／`GRAPH`）、
+  `graphOnly`（是否僅由知識圖譜命中）與 `fusedRank`（在原始查詢融合順序中的名次，
+  改寫查詢才命中的項目為 null）；頂層 `rerank` 為同一 second-stage rerank policy 的唯讀
+  投影（`policyVersion`／`status`／`noOpReason` 與每項目重新排序前後 ordinal），
+  最終證據順序維持重新排序前的交接順序。不暴露 raw score。
+- Search 回應的 `score` 是名次衍生的偽分數（`1 / (60 + 名次)`），只表達同一清單內的
+  相對順序，不是相關性量測、不可跨查詢或跨清單比較，也不是 BM25／cosine 等原始分數。
 - MCP（`POST /api/mcp`）為唯讀優先、僅限 loopback 的 adapter；另一個 adapter，不是新的權威來源。
 - Owner session（`POST`／`GET`／`DELETE /api/v1/owner/session`＋`/rotation`）為 single-user
   admission boundary（`web/security/`；local-only 預設關閉；cookie／Bearer 雙 credential 同一

@@ -55,7 +55,8 @@ function uiElements() {
     empty: new FakeElement(), emptyMessage: new FakeElement(), error: new FakeElement(),
     errorTitle: new FakeElement(), errorMessage: new FakeElement(),
     modalities: new FakeElement(), fusion: new FakeElement(), fusionDetail: new FakeElement(),
-    selection: new FakeElement(), finalEvidence: new FakeElement()
+    selection: new FakeElement(), finalEvidence: new FakeElement(),
+    rerank: new FakeElement(), rerankDetail: new FakeElement()
   };
 }
 
@@ -124,10 +125,16 @@ function enrichedPayload() {
   const payload = inspectionPayload();
   payload.data.finalEvidence = [
     { ordinal: 1, identity: "SOURCE_CHUNK:42", kind: "SOURCE_CHUNK", sourceChunkId: 42,
-      knowledgeId: null, displayLabel: "design.pdf · chunk 3", currentness: "CURRENT" },
+      knowledgeId: null, displayLabel: "design.pdf · chunk 3", currentness: "CURRENT",
+      channels: ["LEXICAL", "VECTOR"], graphOnly: false, fusedRank: 2 },
     { ordinal: 2, identity: "WIKI:arch", kind: "WIKI", sourceChunkId: null,
-      knowledgeId: "arch", displayLabel: "架構總覽", currentness: "CURRENT" }
+      knowledgeId: "arch", displayLabel: "架構總覽", currentness: "CURRENT",
+      channels: ["GRAPH"], graphOnly: true, fusedRank: 1 }
   ];
+  payload.data.rerank = { policyVersion: "rerank-policy-v1-exact-anchor",
+    status: "APPLIED", noOpReason: null,
+    moves: [{ identity: "SOURCE_CHUNK:42", beforeOrdinal: 1, afterOrdinal: 2 },
+      { identity: "WIKI:arch", beforeOrdinal: 2, afterOrdinal: 1 }] };
   return payload;
 }
 
@@ -330,6 +337,14 @@ test("enriched final evidence shows kind, safe source label, currentness and nav
   assert.match(finalText, /檢視當下與目前狀態一致/);
   assert.match(finalText, /E2 WIKI:arch/);
   assert.match(finalText, /架構總覽/);
+  assert.match(finalText, /命中方式：關鍵字、語意/);
+  assert.match(finalText, /命中方式：知識圖譜（僅由知識圖譜找到）/);
+  assert.match(finalText, /合併排序第 2 名/);
+  assert.equal(elements.rerank.hidden, false);
+  const rerankText = flatText(elements.rerankDetail);
+  assert.match(rerankText, /rerank-policy-v1-exact-anchor/);
+  assert.match(rerankText, /SOURCE_CHUNK:42：第 1 名 → 第 2 名/);
+  assert.match(rerankText, /WIKI:arch：第 2 名 → 第 1 名/);
 
   const nodes = descendants(elements.finalEvidence);
   const locate = nodes.find(node => node.className === "inspector-final-locate");

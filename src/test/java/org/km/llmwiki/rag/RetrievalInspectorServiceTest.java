@@ -335,6 +335,57 @@ class RetrievalInspectorServiceTest {
     }
 
     @Test
+    void finalEvidenceCarriesChannelsGraphOnlyFusedRankAndRerankMoves() {
+        RetrievalService retrievalService = mock(RetrievalService.class);
+        doAnswer(invocation -> {
+            RetrievalInspectionCollector collector = invocation.getArgument(1);
+            collector.channelCandidate(CandidateSignal.GRAPH, "WIKI:2");
+            collector.channelCandidate(CandidateSignal.LEXICAL, "WIKI:1");
+            collector.channelCandidate(CandidateSignal.VECTOR, "WIKI:1");
+            collector.fusedOrder(List.of("WIKI:2", "WIKI:1"));
+            collector.itemModalities(Map.of(
+                    "WIKI:1", Set.of(CandidateSignal.LEXICAL, CandidateSignal.VECTOR),
+                    "WIKI:2", Set.of(CandidateSignal.GRAPH)));
+            collector.selected("WIKI:2");
+            collector.selected("WIKI:1");
+            return bundle("HYBRID_GRAPH", item("WIKI", "1"), item("WIKI", "2"));
+        }).when(retrievalService).retrieve(any(), any());
+        when(policyProvider.policy()).thenReturn(FusionRankingPolicy.production());
+        RetrievalInspectorService service = new RetrievalInspectorService(retrievalService,
+                policyProvider);
+
+        RetrievalInspectionReport report = service.inspect(
+                RetrievalRequest.defaults("q", RetrievalMode.HYBRID_GRAPH));
+
+        assertThat(report.finalEvidence()).satisfiesExactly(
+                evidence -> {
+                    assertThat(evidence.identity()).isEqualTo("WIKI:1");
+                    assertThat(evidence.channels()).containsExactly(
+                            CandidateSignal.LEXICAL, CandidateSignal.VECTOR);
+                    assertThat(evidence.graphOnly()).isFalse();
+                    assertThat(evidence.fusedRank()).isEqualTo(2);
+                },
+                evidence -> {
+                    assertThat(evidence.identity()).isEqualTo("WIKI:2");
+                    assertThat(evidence.channels())
+                            .containsExactly(CandidateSignal.GRAPH);
+                    assertThat(evidence.graphOnly()).isTrue();
+                    assertThat(evidence.fusedRank()).isEqualTo(1);
+                });
+        assertThat(report.rerank()).isNotNull();
+        assertThat(report.rerank().policyVersion())
+                .isEqualTo(ExactAnchorRerankPolicyV1.VERSION);
+        assertThat(report.rerank().moves()).extracting(
+                        RetrievalInspectionReport.RerankObservation.OrdinalMove::identity,
+                        RetrievalInspectionReport.RerankObservation.OrdinalMove::beforeOrdinal)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("WIKI:1", 1),
+                        org.assertj.core.groups.Tuple.tuple("WIKI:2", 2));
+        assertThat(report.rerank().moves()).extracting(
+                        RetrievalInspectionReport.RerankObservation.OrdinalMove::afterOrdinal)
+                .containsExactlyInAnyOrder(1, 2);
+    }
+
+    @Test
     void rejectsNullRequest() {
         RetrievalInspectorService service = new RetrievalInspectorService(
                 mock(RetrievalService.class), policyProvider);

@@ -35,7 +35,8 @@ public record RetrievalInspectionReport(
         boolean insufficientEvidence,
         EvidenceBudget budget,
         QueryTransformationExecution queryTransformation,
-        List<InputObservation> retrievalInputs) {
+        List<InputObservation> retrievalInputs,
+        RerankObservation rerank) {
 
     public RetrievalInspectionReport {
         if (query == null || query.isBlank()) {
@@ -94,7 +95,7 @@ public record RetrievalInspectionReport(
         this(query, mode, strategy, workspace, fusionPolicyVersion, modalities, fusedOrder,
                 selection, finalEvidence, itemModalities, modalityDiagnostics,
                 searchedCandidateCount, rejectedCandidateCount, insufficientEvidence, budget,
-                null, List.of());
+                null, List.of(), null);
     }
 
     public record ModalitySection(CandidateSignal modality, ModalityOutcome outcome,
@@ -133,7 +134,9 @@ public record RetrievalInspectionReport(
      * </ul>
      */
     public record FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
-                                String knowledgeId, String displayLabel, String currentness) {
+                                String knowledgeId, String displayLabel, String currentness,
+                                List<CandidateSignal> channels, boolean graphOnly,
+                                Integer fusedRank) {
         public FinalEvidence {
             if (ordinal < 1) {
                 throw new IllegalArgumentException("final evidence ordinal must be positive");
@@ -148,11 +151,53 @@ public record RetrievalInspectionReport(
                 throw new IllegalArgumentException(
                         "final evidence only carries survivors, so currentness must be CURRENT");
             }
+            channels = channels == null ? List.of() : List.copyOf(channels);
+            if (graphOnly != (channels.size() == 1
+                    && channels.get(0) == CandidateSignal.GRAPH)) {
+                throw new IllegalArgumentException(
+                        "graphOnly must match a graph-only channel set");
+            }
+            if (fusedRank != null && fusedRank < 1) {
+                throw new IllegalArgumentException("fused rank must be positive");
+            }
         }
 
         /** Compatibility constructor for reports produced before the source projection. */
         public FinalEvidence(int ordinal, String identity) {
-            this(ordinal, identity, null, null, null, null, null);
+            this(ordinal, identity, null, null, null, null, null, List.of(), false, null);
+        }
+
+        /** Compatibility constructor for reports produced before channel observability. */
+        public FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
+                             String knowledgeId, String displayLabel, String currentness) {
+            this(ordinal, identity, kind, sourceChunkId, knowledgeId, displayLabel, currentness,
+                    List.of(), false, null);
+        }
+    }
+
+    /**
+     * Read-only projection of applying the same second-stage rerank policy the Ask path
+     * uses to the inspected final evidence. This is an observation of that policy, never a
+     * second pipeline: final evidence order stays the pre-rerank handoff order, and each
+     * move records the ordinal before and after reranking so inspector/Ask order
+     * differences are explainable. No raw score crosses this boundary.
+     */
+    public record RerankObservation(String policyVersion, RerankStatus status,
+                                    RerankNoOpReason noOpReason, List<OrdinalMove> moves) {
+        public RerankObservation {
+            if (policyVersion == null || policyVersion.isBlank() || status == null) {
+                throw new IllegalArgumentException("rerank observation identity is required");
+            }
+            moves = List.copyOf(moves);
+        }
+
+        public record OrdinalMove(String identity, int beforeOrdinal, int afterOrdinal) {
+            public OrdinalMove {
+                if (identity == null || identity.isBlank()
+                        || beforeOrdinal < 1 || afterOrdinal < 1) {
+                    throw new IllegalArgumentException("rerank ordinal move is invalid");
+                }
+            }
         }
     }
 

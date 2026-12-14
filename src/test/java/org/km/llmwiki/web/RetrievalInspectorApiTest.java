@@ -73,6 +73,15 @@ class RetrievalInspectorApiTest {
                 .andExpect(jsonPath("$.data.finalEvidence[0].displayLabel").value("頁面標題"))
                 .andExpect(jsonPath("$.data.finalEvidence[0].currentness").value("CURRENT"))
                 .andExpect(jsonPath("$.data.finalEvidence[0].sourceChunkId").doesNotExist())
+                .andExpect(jsonPath("$.data.finalEvidence[0].channels[0]").value("LEXICAL"))
+                .andExpect(jsonPath("$.data.finalEvidence[0].graphOnly").value(false))
+                .andExpect(jsonPath("$.data.finalEvidence[0].fusedRank").value(1))
+                .andExpect(jsonPath("$.data.rerank.policyVersion")
+                        .value("rerank-policy-v1-exact-anchor"))
+                .andExpect(jsonPath("$.data.rerank.status").value("APPLIED"))
+                .andExpect(jsonPath("$.data.rerank.moves[0].identity").value("WIKI:1"))
+                .andExpect(jsonPath("$.data.rerank.moves[0].beforeOrdinal").value(1))
+                .andExpect(jsonPath("$.data.rerank.moves[0].afterOrdinal").value(1))
                 .andExpect(jsonPath("$.data.modalityDiagnostics.graph").value("CONTRIBUTED"))
                 .andExpect(jsonPath("$.data.budget.maxItems").value(8))
                 .andExpect(jsonPath("$.data.searchedCandidateCount").value(5))
@@ -185,12 +194,18 @@ class RetrievalInspectorApiTest {
                         RetrievalInspectionTrace.SelectionTrace.rejected("WIKI:2",
                                 "STALE_REVISION")),
                 List.of(new RetrievalInspectionReport.FinalEvidence(1, "WIKI:1", "WIKI",
-                        null, "1", "頁面標題", "CURRENT")),
+                        null, "1", "頁面標題", "CURRENT",
+                        List.of(org.km.llmwiki.rag.CandidateSignal.LEXICAL), false, 1)),
                 Map.of("WIKI:1", Set.of(org.km.llmwiki.rag.CandidateSignal.LEXICAL)),
                 new FusedModalityDiagnostics(ModalityOutcome.CONTRIBUTED,
                         ModalityOutcome.CONTRIBUTED, ModalityOutcome.CONTRIBUTED,
                         null, null, 1),
                 5, 1, false,
-                new EvidenceBudget(8, 12_000, 1, 100, 25, false));
+                new EvidenceBudget(8, 12_000, 1, 100, 25, false), null, List.of(),
+                new RetrievalInspectionReport.RerankObservation(
+                        "rerank-policy-v1-exact-anchor",
+                        org.km.llmwiki.rag.RerankStatus.APPLIED, null,
+                        List.of(new RetrievalInspectionReport.RerankObservation
+                                .OrdinalMove("WIKI:1", 1, 1))));
     }
 }

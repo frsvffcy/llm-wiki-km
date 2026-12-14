@@ -45,7 +45,7 @@ org.km.llmwiki
 | Hybrid retrieval／fusion／rerank／context projection | `rag/`＋`ai/` | `AskController`（`POST /api/v1/ask` 內 modes＋additive diagnostics） | ephemeral（不持久化完整 prompt／context） | ADR 0005／0013／0014；#310 |
 | Query transformation seam | `ai/`（policy＋service） | 無新 public mode；Inspector additive 欄位 | 無（ephemeral） | #390／#401／#408；預設 `query-transform-disabled-v1` |
 | Graph domain／projection／traversal／准入 | `graph/`＋`persistence/`＋`rag/` | `GraphProjectionController`（僅 `readiness`／`rebuild`／`repair`；traversal 無 public REST） | `graph_projection_lifecycle`（V28；SQLite control only；內容在 ArcadeDB 衍生後端） | ADR 0007～0012；Flyway |
-| Retrieval Inspector／Source locator | `web/`＋`rag/`＋`source/` | `RetrievalInspectorController`、`SourceChunkController`（locator） | read-only（無新 canonical table） | #292／#293 |
+| Retrieval Inspector／Source locator | `web/`＋`rag/`＋`source/` | `RetrievalInspectorController`、`SourceChunkController`（locator） | read-only（無新 canonical table） | #292／#293；#743 項目級 channel／graph-only／fusedRank＋rerank 前後 ordinal（無 raw score） |
 | Vault Lint／Quality triage／repair | `wiki/` | `VaultLintController`（findings read-only）＋repair ingress | findings 為 report projection（非 persistent canonical）；repair 經 proposal 表 | #379／#383／#384 |
 | Wiki 唯讀匯出 | `wiki/` | `WikiExportController`（`GET /api/v1/wiki/export`，ZIP 下載） | 無（唯讀投影；canonical Markdown＋對照表） | #741；Refs #736 |
 | Provider egress disclosure | `ai/`＋`system/` | `SystemStatusController`（`ai-provider-egress`） | 無（allowlisted metadata only） | #323；#310 execution 分離 |
