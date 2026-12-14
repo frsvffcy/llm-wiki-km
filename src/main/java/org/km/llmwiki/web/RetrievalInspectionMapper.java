@@ -83,7 +83,9 @@ public final class RetrievalInspectionMapper {
                         new RetrievalInspectionResponse.FinalEvidence(evidence.ordinal(),
                                 evidence.identity(), evidence.kind(), evidence.sourceChunkId(),
                                 evidence.knowledgeId(), evidence.displayLabel(),
-                                evidence.currentness())).toList(),
+                                evidence.currentness(),
+                                evidence.channels().stream().map(Enum::name).toList(),
+                                evidence.graphOnly(), evidence.fusedRank())).toList(),
                 new RetrievalInspectionResponse.ModalityDiagnostics(
                         report.modalityDiagnostics().lexical().name(),
                         report.modalityDiagnostics().vector().name(),
@@ -119,7 +121,19 @@ public final class RetrievalInspectionMapper {
                                         new RetrievalInspectionResponse.Selection(trace.identity(),
                                                 trace.disposition().name(), trace.reasonCode()))
                                         .toList()))
-                        .toList());
+                        .toList(),
+                rerank(report));
+    }
+
+    private static RetrievalInspectionResponse.Rerank rerank(
+            RetrievalInspectionReport report) {
+        var observation = report.rerank();
+        return observation == null ? null : new RetrievalInspectionResponse.Rerank(
+                observation.policyVersion(), observation.status().name(),
+                observation.noOpReason() == null ? null : observation.noOpReason().name(),
+                observation.moves().stream().map(move ->
+                        new RetrievalInspectionResponse.Rerank.OrdinalMove(move.identity(),
+                                move.beforeOrdinal(), move.afterOrdinal())).toList());
     }
 
     private static RetrievalInspectionResponse.QueryTransformation queryTransformation(

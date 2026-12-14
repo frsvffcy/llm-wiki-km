@@ -35,7 +35,8 @@ public record RetrievalInspectionResponse(
         boolean insufficientEvidence,
         Budget budget,
         QueryTransformation queryTransformation,
-        List<RetrievalInput> retrievalInputs) {
+        List<RetrievalInput> retrievalInputs,
+        Rerank rerank) {
 
     /** Compatibility constructor for callers predating the explicit signal-summary scope. */
     public RetrievalInspectionResponse(
@@ -57,7 +58,7 @@ public record RetrievalInspectionResponse(
         this(query, mode, strategy, fusionPolicyVersion, "ORIGINAL_INPUT", modalities,
                 fusedOrder, selection, finalEvidence, modalityDiagnostics,
                 searchedCandidateCount, rejectedCandidateCount, insufficientEvidence,
-                budget, queryTransformation, retrievalInputs);
+                budget, queryTransformation, retrievalInputs, null);
     }
 
     public record Modality(String modality, String outcome,
@@ -76,10 +77,31 @@ public record RetrievalInspectionResponse(
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
-                                String knowledgeId, String displayLabel, String currentness) {
+                                String knowledgeId, String displayLabel, String currentness,
+                                List<String> channels, boolean graphOnly, Integer fusedRank) {
         /** Compatibility constructor for projections built before the source projection. */
         public FinalEvidence(int ordinal, String identity) {
-            this(ordinal, identity, null, null, null, null, null);
+            this(ordinal, identity, null, null, null, null, null, List.of(), false, null);
+        }
+
+        /** Compatibility constructor for projections built before channel observability. */
+        public FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
+                             String knowledgeId, String displayLabel, String currentness) {
+            this(ordinal, identity, kind, sourceChunkId, knowledgeId, displayLabel, currentness,
+                    List.of(), false, null);
+        }
+    }
+
+    /**
+     * Read-only projection of the same second-stage rerank policy the Ask path applies:
+     * policy version, typed status, and per-item before/after ordinals. Final evidence
+     * order stays the pre-rerank handoff order; no raw score is exposed.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record Rerank(String policyVersion, String status, String noOpReason,
+                         List<OrdinalMove> moves) {
+        public record OrdinalMove(String identity, int beforeOrdinal, int afterOrdinal) {
         }
     }
 
