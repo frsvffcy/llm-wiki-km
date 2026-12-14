@@ -47,6 +47,7 @@ org.km.llmwiki
 | Graph domain／projection／traversal／准入 | `graph/`＋`persistence/`＋`rag/` | `GraphProjectionController`（僅 `readiness`／`rebuild`／`repair`；traversal 無 public REST） | `graph_projection_lifecycle`（V28；SQLite control only；內容在 ArcadeDB 衍生後端） | ADR 0007～0012；Flyway |
 | Retrieval Inspector／Source locator | `web/`＋`rag/`＋`source/` | `RetrievalInspectorController`、`SourceChunkController`（locator） | read-only（無新 canonical table） | #292／#293 |
 | Vault Lint／Quality triage／repair | `wiki/` | `VaultLintController`（findings read-only）＋repair ingress | findings 為 report projection（非 persistent canonical）；repair 經 proposal 表 | #379／#383／#384 |
+| Wiki 唯讀匯出 | `wiki/` | `WikiExportController`（`GET /api/v1/wiki/export`，ZIP 下載） | 無（唯讀投影；canonical Markdown＋對照表） | #741；Refs #736 |
 | Provider egress disclosure | `ai/`＋`system/` | `SystemStatusController`（`ai-provider-egress`） | 無（allowlisted metadata only） | #323；#310 execution 分離 |
 | Owner authentication／session boundary | `web/security/`（application-owned；無 multi-user schema） | `OwnerAuthController`（session＋rotation；local-only 預設關閉） | 無 canonical table（in-memory sessions；credential 為 config-owned verifier） | #417；credential hardening #423 |
 | 部署 profile／readiness | `system/`（validator＋readiness；`deploy/` 為操作人員產物，非 package 權威來源） | `DeploymentReadinessController`（`GET /api/v1/system/deployment` 唯讀投影） | 無 canonical table（宣告式配置；invalid 回 `NOT_READY`） | #418；ingress contract #422 |

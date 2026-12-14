@@ -23,6 +23,10 @@
   server-side authority；contract 細節以 controller＋tests 為準）。
 - Deployment readiness（`GET /api/v1/system/deployment`）為唯讀 operator-safe 投影
  （`system/`；mode／supportState／backendBind＋有界布林值；無效設定回 `NOT_READY`）。
+- Wiki 唯讀匯出（`GET /api/v1/wiki/export`，可選 `includeSources=true` 一併打包來源
+  archive 原檔）回傳可攜 Markdown 包 ZIP（canonical Markdown＋`index.md`＋
+  `knowledge-index.json` 對照表），是成功 envelope 的唯一二進位例外；失敗仍為
+  typed `ApiError`。匯出只含相對路徑、不觸碰權威內容、不提供匯回。
 
 ### Ask 文件範圍與檢索模式
 
@@ -48,7 +52,7 @@
 
 Workspace／Inbox／Extraction／Chunks／Analysis jobs／Proposals／Wiki drafts／publish／
 Search／Search index（含 embedding rebuild／readiness）／Retrieval inspect／Graph projection ops／
-Ask／Ask proposals／Repair proposals／Wiki read／Vault Lint findings／System status（含 ai-provider-egress）／
+Ask／Ask proposals／Repair proposals／Wiki read／Wiki 唯讀匯出／Vault Lint findings／System status（含 ai-provider-egress）／
 Owner session／Deployment readiness／MCP。`PUT /api/v1/workspaces/current` 與
 `DELETE /api/v1/inbox/files/{documentId}` 為 current mapping（`WorkspaceController`、`InboxController`）。新增 holder（如 Wiki read、Ask／Repair ingress、Vault Lint、
 Owner session、Deployment readiness）皆經既有 Proposal → Draft → Human Review → Publish
