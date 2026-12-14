@@ -86,7 +86,7 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow">現在</p>
-            <h3 id="home-work-heading">直接開始工作</h3>
+            <h3 id="home-work-heading" tabindex="-1">直接開始工作</h3>
           </div>
         </div>
         <p class="home-work-intro">
@@ -104,6 +104,12 @@
         </div>
         <p class="form-hint">第一次使用且還沒有內容時，先選「管理文件」放入資料。</p>
       </section>
+
+      <p id="workspace-announcement" class="form-hint" role="status" aria-live="polite"></p>
+      <div id="workspace-load-error" class="panel" role="alert" hidden>
+        <p id="workspace-load-error-message"></p>
+        <button id="workspace-retry" type="button" class="secondary-button">重新載入</button>
+      </div>
 
       <details id="workspace-management" class="workspace-management">
         <summary id="workspace-management-summary">工作區與設定</summary>

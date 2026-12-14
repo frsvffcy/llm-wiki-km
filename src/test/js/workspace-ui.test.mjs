@@ -20,6 +20,12 @@ class FakeElement {
     this.textContent = "";
     this.className = "";
     this.handlers = new Map();
+    this.open = false;
+    this.focused = false;
+  }
+
+  focus() {
+    this.focused = true;
   }
 
   append(...nodes) {
@@ -42,6 +48,11 @@ function uiElements() {
     rootPath: new FakeElement("input"),
     createSubmit: new FakeElement("button"),
     hint: new FakeElement("p"),
+    announcement: new FakeElement("p"),
+    loadError: new FakeElement("div"),
+    loadErrorMessage: new FakeElement("p"),
+    retry: new FakeElement("button"),
+    homeWorkHeading: new FakeElement("h3"),
     current: new FakeElement("div"),
     currentEmpty: new FakeElement("p"),
     currentName: new FakeElement("p"),
@@ -98,6 +109,11 @@ function documentFor(elements) {
     ["workspace-root-path", elements.rootPath],
     ["workspace-create-submit", elements.createSubmit],
     ["workspace-hint", elements.hint],
+    ["workspace-announcement", elements.announcement],
+    ["workspace-load-error", elements.loadError],
+    ["workspace-load-error-message", elements.loadErrorMessage],
+    ["workspace-retry", elements.retry],
+    ["home-work-heading", elements.homeWorkHeading],
     ["workspace-current", elements.current],
     ["workspace-current-empty", elements.currentEmpty],
     ["workspace-current-name", elements.currentName],
@@ -188,7 +204,10 @@ test("create submits the existing request contract and announces the workspace c
     body: JSON.stringify({ name: "personal", rootPath: "/tmp/km" })
   });
   assert.equal(changed, 1);
-  assert.match(elements.hint.textContent, /已建立並啟用/u);
+  assert.match(elements.announcement.textContent, /已建立並啟用/u,
+    "success is announced outside the collapsed disclosure");
+  assert.equal(elements.homeWorkHeading.focused, true,
+    "focus moves to the start-working heading after create");
   assert.equal(elements.name.value, "", "form resets after success");
 });
 
@@ -238,6 +257,8 @@ test("switch calls the existing open contract and re-fetches current state", asy
   assert.deepEqual(calls[0], { url: "/api/v1/workspaces/current", method: "PUT" });
   assert.equal(changed, 1);
   assert.equal(elements.currentName.textContent, "other");
+  assert.match(elements.announcement.textContent, /已切換至工作區/u);
+  assert.equal(elements.homeWorkHeading.focused, true);
 });
 
 test("repair posts to the existing repair endpoint and refreshes", async () => {
@@ -272,8 +293,8 @@ test("workspace shell exposes work first when an active workspace exists", () =>
   assert.equal(elements.homeWork.hidden, false);
   assert.equal(elements.nav.hidden, false);
   assert.equal(elements.workspacePanel.hidden, false);
-  assert.equal(elements.management.open, false,
-    "workspace management stays collapsed during normal work");
+  assert.equal(elements.management.open, true,
+    "rendering never force-closes a disclosure the user expanded");
   assert.equal(elements.managementSummary.hidden, false);
   assert.equal(elements.analysisPanel.hidden, false);
 });
@@ -332,7 +353,8 @@ test("bootstrap loads current workspace and existing list on first open without 
   assert.equal(elements.homeWork.hidden, false);
   assert.equal(elements.nav.hidden, false);
   assert.equal(elements.workspacePanel.hidden, false);
-  assert.equal(elements.management.open, false);
+  assert.equal(elements.management.open, false,
+    "initial load leaves the disclosure as authored (collapsed)");
   assert.equal(elements.list.children.length, 1,
     "collapsed switcher only contains workspaces other than the active one");
   assert.doesNotMatch(flatText(elements.list), /main/u);
@@ -353,4 +375,30 @@ test("bootstrap returns null when the workspace form is absent", () => {
   });
   assert.equal(controller, null);
   assert.equal(fetched, false);
+});
+
+test("refresh failure shows a connection error with retry and keeps the form reachable", async () => {
+  const elements = uiElements();
+  elements.loadError.hidden = true;
+  let fail = true;
+  const fetchImpl = async url => {
+    if (fail) throw new TypeError("fetch failed");
+    if (String(url).endsWith("/current")) {
+      return jsonResponse(true, 200, statusResponse(1, "main"));
+    }
+    return jsonResponse(true, 200, { data: [] });
+  };
+  const controller = createWorkspaceController(elements, fetchImpl,
+    { createElement: () => new FakeElement() });
+
+  assert.equal(await controller.refresh(), null);
+  assert.equal(elements.loadError.hidden, false);
+  assert.match(elements.loadErrorMessage.textContent, /無法連線/u);
+  assert.equal(elements.management.open, true,
+    "create form stays reachable instead of a near-blank page");
+
+  fail = false;
+  await elements.retry.handlers.get("click")();
+  assert.equal(elements.loadError.hidden, true, "retry recovers and hides the error");
+  assert.equal(elements.currentName.textContent, "main");
 });

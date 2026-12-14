@@ -53,7 +53,10 @@ export function renderWorkspaceShell(elements, status) {
   if (elements.homeWork) elements.homeWork.hidden = !hasWorkspace;
   if (elements.nav) elements.nav.hidden = !hasWorkspace;
   if (elements.workspacePanel) elements.workspacePanel.hidden = !hasWorkspace;
-  if (elements.management) elements.management.open = !hasWorkspace;
+  // Only force the setup surface open when there is no workspace; never force-close
+  // a disclosure the user expanded (closing it would hide the success hint and
+  // drop keyboard focus).
+  if (!hasWorkspace && elements.management) elements.management.open = true;
   if (elements.managementSummary) elements.managementSummary.hidden = !hasWorkspace;
   if (elements.analysisPanel) elements.analysisPanel.hidden = !hasWorkspace;
   return hasWorkspace;
@@ -140,11 +143,39 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
     }
   }
 
+  function announce(message) {
+    // Success is announced in a live region outside the management <details>:
+    // a hint inside a collapsed disclosure is neither seen nor read aloud.
+    if (elements.announcement) elements.announcement.textContent = message;
+    elements.hint.textContent = message;
+    if (elements.homeWorkHeading && typeof elements.homeWorkHeading.focus === "function") {
+      elements.homeWorkHeading.focus();
+    }
+  }
+
+  function showLoadError() {
+    if (elements.loadErrorMessage) {
+      elements.loadErrorMessage.textContent =
+        "無法連線到本機服務，工作區狀態載入失敗。請確認服務正在執行，然後重新載入。";
+    }
+    if (elements.loadError) elements.loadError.hidden = false;
+    // Keep the create form reachable instead of leaving a near-blank page.
+    if (elements.management) elements.management.open = true;
+  }
+
   async function refresh() {
-    const [currentResponse, listResponse] = await Promise.all([
-      fetchImpl(CURRENT_WORKSPACE_ENDPOINT),
-      fetchImpl(WORKSPACES_ENDPOINT)
-    ]);
+    let currentResponse;
+    let listResponse;
+    try {
+      [currentResponse, listResponse] = await Promise.all([
+        fetchImpl(CURRENT_WORKSPACE_ENDPOINT),
+        fetchImpl(WORKSPACES_ENDPOINT)
+      ]);
+    } catch {
+      showLoadError();
+      return null;
+    }
+    if (elements.loadError) elements.loadError.hidden = true;
     const currentEnvelope = await readEnvelope(currentResponse);
     const listEnvelope = await readEnvelope(listResponse);
     const status = currentResponse.ok && currentEnvelope ? currentEnvelope.data : null;
@@ -188,7 +219,7 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
       // A freshly created workspace becomes active server-side: treat it like a switch.
       announceWorkspaceChanged();
       await refresh();
-      elements.hint.textContent = `工作區「${text(envelope.data.name)}」已建立並啟用。`;
+      announce(`工作區「${text(envelope.data.name)}」已建立並啟用。`);
     } catch {
       showTypedError(undefined);
     } finally {
@@ -215,7 +246,7 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
       }
       announceWorkspaceChanged();
       await refresh();
-      elements.hint.textContent = `已切換至工作區「${text(envelope.data.workspace.name)}」，相關畫面已重新載入。`;
+      announce(`已切換至工作區「${text(envelope.data.workspace.name)}」，相關畫面已重新載入。`);
     } catch {
       showTypedError(undefined);
     } finally {
@@ -247,6 +278,7 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
 
   elements.form.addEventListener("submit", submitCreate);
   elements.repair.addEventListener("click", repair);
+  if (elements.retry) elements.retry.addEventListener("click", () => refresh());
   return { refresh, submitCreate, switchTo, repair };
 }
 
@@ -258,6 +290,11 @@ function elementsFrom(documentRef) {
     rootPath: byId("workspace-root-path"),
     createSubmit: byId("workspace-create-submit"),
     hint: byId("workspace-hint"),
+    announcement: byId("workspace-announcement"),
+    loadError: byId("workspace-load-error"),
+    loadErrorMessage: byId("workspace-load-error-message"),
+    retry: byId("workspace-retry"),
+    homeWorkHeading: byId("home-work-heading"),
     current: byId("workspace-current"),
     currentEmpty: byId("workspace-current-empty"),
     currentName: byId("workspace-current-name"),
