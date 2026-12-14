@@ -70,6 +70,15 @@ mvn spring-boot:run
 
 整理／分類／標籤是可選操作，不會阻塞你先使用文件內容。
 
+### 提問前的一次性設定：啟用回答服務
+
+閱讀已發布知識不需要任何設定；但**提問（Ask）的回答服務預設未啟用**（`ANSWER_PROVIDER_ENABLED` 預設為 `false`）。未設定就提問時，畫面會顯示「尚未設定回答服務」。這是一次性設定，設定後重新啟動即可，不需要每次重做。兩條路徑擇一：
+
+- **本機模型（問題不離開這台電腦）**：使用 Ollama 或其他本機 OpenAI-compatible server，完整步驟見[使用本機 OpenAI-compatible Provider](local-openai-compatible-provider-zh-TW.md)。最小設定是在啟動前於同一個 shell 設定 `ANSWER_PROVIDER_ENABLED=true`、`ANSWER_PROVIDER_BASE_URL`（例如 `http://127.0.0.1:11434/v1`）與 `ANSWER_PROVIDER_MODEL`（你已安裝的模型名稱）。
+- **OpenAI-compatible 遠端服務**：同樣設定 `ANSWER_PROVIDER_ENABLED=true`，並將 `ANSWER_PROVIDER_BASE_URL` 指向該服務的 HTTPS endpoint、`ANSWER_PROVIDER_MODEL` 設為該服務的模型名稱。啟用前請先確認送出資料的範圍（見下方「資料與隱私邊界」）。
+
+兩條路徑的金鑰都只由後端環境變數 `OPENAI_API_KEY` 注入（本機 server 不驗證時可用非秘密 placeholder，細節見本機 Provider 指南）；金鑰不要寫進 Git、文件或瀏覽器，瀏覽器也永遠不會持有它。設定完成後重新啟動 llm-wiki-km，再回到提問即可。
+
 ### 步驟三：閱讀或提問
 
 若工作區已有已發布內容，可到「閱讀」直接查看。

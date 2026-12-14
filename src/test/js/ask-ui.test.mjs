@@ -379,6 +379,16 @@ test("maps typed errors to safe user-facing messages", () => {
   assert.deepEqual(errorMessage({ code: "ANSWER_PROVIDER_UNAVAILABLE", message: "secret" }).title,
     "回答服務暫時無法使用");
   assert.equal(errorMessage({ code: "UNKNOWN" }).title, "無法取得回答");
+  assert.deepEqual(errorMessage({ code: "ANSWER_PROVIDER_NOT_CONFIGURED" }), {
+    title: "尚未設定回答服務",
+    message: "回答服務預設未啟用。請依快速入門「提問前的一次性設定」設定 ANSWER_PROVIDER_ENABLED 等後端環境變數，重新啟動後再試。"
+  });
+  assert.match(errorMessage({ code: "ANSWER_PROVIDER_AUTHENTICATION_FAILED" }).message,
+    /後端環境變數/);
+  assert.doesNotMatch(
+    errorMessage({ code: "ANSWER_PROVIDER_NOT_CONFIGURED" }).message
+      + errorMessage({ code: "ANSWER_PROVIDER_AUTHENTICATION_FAILED" }).message,
+    /管理者/);
   assert.deepEqual(errorMessage({ code: "RETRIEVAL_VECTOR_UNAVAILABLE" }), {
     title: "語意搜尋暫時無法使用",
     message: "目前無法使用語意搜尋能力，請稍後再試或改用全文搜尋。"
