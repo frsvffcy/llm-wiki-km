@@ -6,6 +6,7 @@ import org.km.llmwiki.rag.RetrievalInspectorService;
 import org.km.llmwiki.search.SearchService;
 import org.km.llmwiki.system.SystemStatusService;
 import org.km.llmwiki.source.SourceChunkLocatorService;
+import org.km.llmwiki.wiki.PublishedWikiReadService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,9 +31,10 @@ public class McpConfiguration {
             RetrievalInspectorService retrievalInspectorService,
             SourceChunkLocatorService sourceChunkLocatorService,
             AskApplicationService askApplication,
-            ProviderEgressService providerEgressService) {
+            ProviderEgressService providerEgressService,
+            PublishedWikiReadService publishedWikiReadService) {
         return new McpToolExecutor(systemStatusService, searchService,
                 retrievalInspectorService, sourceChunkLocatorService, askApplication,
-                providerEgressService);
+                providerEgressService, publishedWikiReadService);
     }
 }

@@ -26,7 +26,8 @@ class McpTaskEvaluationContractTest {
             "RETRIEVAL_UNAVAILABLE",
             "GROUNDED_ANSWER",
             "PROVIDER_CONFIGURATION_UNAVAILABLE",
-            "ACTIVE_WORKSPACE_SCOPED");
+            "ACTIVE_WORKSPACE_SCOPED",
+            "WIKI_PAGE_READ");
 
     @Test
     void corpusIsBoundedRepositoryOwnedAndCoversEveryAdvertisedTool() throws Exception {

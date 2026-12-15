@@ -102,7 +102,7 @@ Proposal/Draft/Publish → canonical knowledge governance（§1.4）
 | Proposal status transition（accept/reject/edit） | proposal 狀態機（非 canonical） | 無 | **A1** | apply/publish 除外 |
 | Proposal apply／Wiki Draft publish | **canonical mutation** | 無 | **A2**（由 §1.4 Proposal 專屬強 gate 涵蓋） | Human Review 即 HITL；generic policy 不得削弱 |
 | Graph projection rebuild／repair（`POST /graph/projection/{rebuild,repair}`） | derived projection（可刪除重建） | 無 | **A1**（需記錄 operational impact） | 可重建 ≠ 零影響：鎖、資源、graph modality 暫時不可用——operational impact 必須隨呼叫記錄（challenge 4） |
-| MCP read-only tools（5 tools） | 無 | `km_ask` 有（disclosed） | **A0** | §1.5 read-only-first |
+| MCP read-only tools（6 tools） | 無 | `km_ask` 有（disclosed） | **A0** | §1.5 read-only-first |
 | MCP write tools／agent loop／Save Answer to Knowledge（**未來**） | 未存在 | 未存在 | **未分類前禁止**；啟用前必須完成 A2-HITL classification＋approval semantics | §6 |
 | Git feature branch／commit／push／PR 建立 | tracked、可 revert、PR 可審 | 無 | **A1** | §3 標準交付路徑 |
 | PR merge（PR Gate 全綠後） | default branch 經 gate 變更 | 無 | **A1** | gate 即事前證據；非「direct」mutation |

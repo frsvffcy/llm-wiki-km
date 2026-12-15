@@ -37,4 +37,15 @@ public class PublishedWikiController {
     public ApiResponse<PublishedWikiPage> read(@PathVariable String knowledgeId) {
         return new ApiResponse<>(readService.read(knowledgeId));
     }
+
+    /**
+     * 三層閱讀 projection（#745）：{@code tier=L0} 大綱與首段（預設）、
+     * {@code L1} section 切分、{@code L2} 全文。即時產生、不持久化摘要真相。
+     */
+    @GetMapping("/{knowledgeId}/projection")
+    public ApiResponse<WikiTieredReadingProjection> projection(
+            @PathVariable String knowledgeId,
+            @RequestParam(required = false) String tier) {
+        return new ApiResponse<>(readService.readTiered(knowledgeId, WikiReadingTier.parse(tier)));
+    }
 }

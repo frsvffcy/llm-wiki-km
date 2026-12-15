@@ -48,6 +48,7 @@ org.km.llmwiki
 | Retrieval Inspector／Source locator | `web/`＋`rag/`＋`source/` | `RetrievalInspectorController`、`SourceChunkController`（locator） | read-only（無新 canonical table） | #292／#293；#743 項目級 channel／graph-only／fusedRank＋rerank 前後 ordinal（無 raw score） |
 | Vault Lint／Quality triage／repair | `wiki/` | `VaultLintController`（findings read-only）＋repair ingress | findings 為 report projection（非 persistent canonical）；repair 經 proposal 表 | #379／#383／#384 |
 | Wiki 唯讀匯出 | `wiki/` | `WikiExportController`（`GET /api/v1/wiki/export`，ZIP 下載） | 無（唯讀投影；canonical Markdown＋對照表） | #741；Refs #736 |
+| Wiki 三層閱讀 projection | `wiki/`＋`mcp/` | `PublishedWikiController`（`GET /api/v1/wiki/{knowledgeId}/projection?tier=L0\|L1\|L2`）；MCP `km_wiki_read` 共用 | 無（即時確定性投影；不持久化摘要真相；frontmatter 受控 `summary` 由發佈保留） | #745；Refs #735 |
 | Provider egress disclosure | `ai/`＋`system/` | `SystemStatusController`（`ai-provider-egress`） | 無（allowlisted metadata only） | #323；#310 execution 分離 |
 | Owner authentication／session boundary | `web/security/`（application-owned；無 multi-user schema） | `OwnerAuthController`（session＋rotation；local-only 預設關閉） | 無 canonical table（in-memory sessions；credential 為 config-owned verifier） | #417；credential hardening #423 |
 | 部署 profile／readiness | `system/`（validator＋readiness；`deploy/` 為操作人員產物，非 package 權威來源） | `DeploymentReadinessController`（`GET /api/v1/system/deployment` 唯讀投影） | 無 canonical table（宣告式配置；invalid 回 `NOT_READY`） | #418；ingress contract #422 |

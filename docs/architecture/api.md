@@ -30,6 +30,14 @@
   server-side authority；contract 細節以 controller＋tests 為準）。
 - Deployment readiness（`GET /api/v1/system/deployment`）為唯讀 operator-safe 投影
  （`system/`；mode／supportState／backendBind＋有界布林值；無效設定回 `NOT_READY`）。
+- Wiki 三層閱讀 projection（`GET /api/v1/wiki/{knowledgeId}/projection?tier=L0|L1|L2`，
+  預設 `L0`）：L0 回 metadata、受控 `summary`（舊頁未寫入時為 null）、heading
+  `outline` 與首段；L1 另回二級 heading 切分的 `sections`；L2 另回全文 `markdown`。
+  projection 以 `revision`／`contentHash` 綁定 canonical 內容、即時確定性產生，
+  不持久化摘要真相，引用身分維持 `WIKI:<knowledgeId>`。單頁讀取
+  （`GET /api/v1/wiki/{knowledgeId}`）additive 帶 `summary` 與 `outline`。
+  新發佈頁 frontmatter 保留受控 `summary` 欄位；舊頁無此欄位仍可讀取。
+  MCP `km_wiki_read`（`knowledgeId`＋可選 `tier`，預設 `L0`）共用同一 projection。
 - Wiki 唯讀匯出（`GET /api/v1/wiki/export`，可選 `includeSources=true` 一併打包來源
   archive 原檔）回傳可攜 Markdown 包 ZIP（canonical Markdown＋`index.md`＋
   `knowledge-index.json` 對照表），是成功 envelope 的唯一二進位例外；失敗仍為

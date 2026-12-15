@@ -43,7 +43,7 @@ class McpEnabledModeContractTest extends IsolatedIntegrationTest {
     private McpProperties properties;
 
     @Test
-    void modernToolsListIsStatelessAndExposesExactlyFiveReadOnlyTools() throws Exception {
+    void modernToolsListIsStatelessAndExposesExactlySixReadOnlyTools() throws Exception {
         mockMvc.perform(modern("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{%s}}"""
                 .formatted(META), "tools/list", null))
@@ -54,10 +54,10 @@ class McpEnabledModeContractTest extends IsolatedIntegrationTest {
                                     "\"cacheScope\":\"private\"",
                                     "io.modelcontextprotocol/serverInfo",
                                     "km_status", "km_search", "km_retrieval_inspect",
-                                    "km_source_locator", "km_ask")
+                                    "km_source_locator", "km_ask", "km_wiki_read")
                             .doesNotContain("publish", "rebuild", "repair", "upload",
                                     "proposal", "backup", TOKEN);
-                    assertThat(occurrences(body, "\"name\":\"km_")).isEqualTo(5);
+                    assertThat(occurrences(body, "\"name\":\"km_")).isEqualTo(6);
                     // The advertised schema comes from the same contract the runtime
                     // validates: typed properties, required markers, bounds, enums, and the
                     // enforced additionalProperties:false (issue #335).

@@ -81,7 +81,7 @@ test('modern Tier-1 v2 interop', { skip: !SMOKE_URL || !SMOKE_TOKEN || !SDK_PATH
 
             const listed = await client.listTools();
             const names = (listed.tools ?? []).map((tool) => tool.name).sort();
-            assert.deepEqual(names, ['km_ask', 'km_retrieval_inspect', 'km_search', 'km_source_locator', 'km_status']);
+            assert.deepEqual(names, ['km_ask', 'km_retrieval_inspect', 'km_search', 'km_source_locator', 'km_status', 'km_wiki_read']);
             const askTool = (listed.tools ?? []).find((tool) => tool.name === 'km_ask');
             assert.equal(askTool?.inputSchema?.type, 'object');
             assert.deepEqual(askTool?.inputSchema?.required, ['question']);

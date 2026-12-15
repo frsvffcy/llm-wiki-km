@@ -157,6 +157,15 @@ class McpToolSchemaParityTest {
                 new Fixture("km_source_locator", "{\"chunkId\":4.5}"),
                 new Fixture("km_source_locator", "{\"chunkId\":null}"),
                 new Fixture("km_source_locator", "{}"),
+                // km_wiki_read: required knowledgeId plus exact tier enum.
+                new Fixture("km_wiki_read", "{\"knowledgeId\":\"wiki-arch\"}"),
+                new Fixture("km_wiki_read",
+                        "{\"knowledgeId\":\"wiki-arch\",\"tier\":\"L1\"}"),
+                new Fixture("km_wiki_read",
+                        "{\"knowledgeId\":\"wiki-arch\",\"tier\":\"l1\"}"),
+                new Fixture("km_wiki_read", "{\"tier\":\"L0\"}"),
+                new Fixture("km_wiki_read", "{\"knowledgeId\":\"\"}"),
+                new Fixture("km_wiki_read", "{\"knowledgeId\":42}"),
                 // km_status: no arguments; anything present is rejected.
                 new Fixture("km_status", "{}"),
                 new Fixture("km_status", "{\"verbose\":true}"),

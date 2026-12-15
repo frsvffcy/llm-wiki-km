@@ -36,10 +36,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class McpToolInputContractTest {
 
     @Test
-    void manifestExposesExactlyTheFiveReadOnlyToolsWithTheirOwnContracts() {
+    void manifestExposesExactlyTheSixReadOnlyToolsWithTheirOwnContracts() {
         assertThat(McpCapabilityManifest.tools().keySet()).containsExactlyInAnyOrder(
                 "km_status", "km_search", "km_retrieval_inspect", "km_source_locator",
-                "km_ask");
+                "km_ask", "km_wiki_read");
         for (String tool : McpCapabilityManifest.tools().keySet()) {
             assertThat(McpCapabilityManifest.contractFor(tool)).isNotNull();
             assertThat(McpCapabilityManifest.contractFor(tool).toolName()).isEqualTo(tool);
@@ -363,7 +363,8 @@ class McpToolInputContractTest {
                 mock(SystemStatusService.class), searchService,
                 mock(RetrievalInspectorService.class),
                 mock(SourceChunkLocatorService.class), mock(AskApplicationService.class),
-                mock(ProviderEgressService.class));
+                mock(ProviderEgressService.class),
+                mock(org.km.llmwiki.wiki.PublishedWikiReadService.class));
 
         McpToolResult invalid = executor.execute("km_search",
                 parse("{\"query\":\"q\",\"size\":\"200\"}"));
@@ -381,6 +382,41 @@ class McpToolInputContractTest {
                 parse("{\"query\":\"q\",\"corpus\":\"WIKI\"}"));
         assertThat(valid.isError()).isFalse();
         verify(searchService).search("q", "WIKI", null, null, 0, 20);
+    }
+
+    @Test
+    void wikiReadToolDelegatesToSharedTieredProjectionAndMapsNotFound() {
+        org.km.llmwiki.wiki.PublishedWikiReadService readService =
+                mock(org.km.llmwiki.wiki.PublishedWikiReadService.class);
+        var projection = new org.km.llmwiki.wiki.WikiTieredReadingProjection(
+                "wiki-arch", "Transformer", WikiPageType.CONCEPT, 1, "hash",
+                "2026-09-01T00:00:00Z", org.km.llmwiki.wiki.WikiReadingTier.L1,
+                "摘要", List.of(), "首段", List.of(), null);
+        org.mockito.Mockito.when(readService.readTiered("wiki-arch",
+                org.km.llmwiki.wiki.WikiReadingTier.L1)).thenReturn(projection);
+        org.mockito.Mockito.when(readService.readTiered("wiki-missing",
+                org.km.llmwiki.wiki.WikiReadingTier.L0))
+                .thenThrow(new org.km.llmwiki.wiki.WikiPageNotFoundException("wiki-missing"));
+        McpToolExecutor executor = new McpToolExecutor(
+                mock(SystemStatusService.class), mock(SearchService.class),
+                mock(RetrievalInspectorService.class),
+                mock(SourceChunkLocatorService.class), mock(AskApplicationService.class),
+                mock(ProviderEgressService.class), readService);
+
+        McpToolResult ok = executor.execute("km_wiki_read",
+                parse("{\"knowledgeId\":\"wiki-arch\",\"tier\":\"L1\"}"));
+        assertThat(ok.isError()).isFalse();
+        assertThat(ok.payload()).isEqualTo(projection);
+
+        McpToolResult missing = executor.execute("km_wiki_read",
+                parse("{\"knowledgeId\":\"wiki-missing\"}"));
+        assertThat(missing.isError()).isTrue();
+        assertThat(missing.errorCode()).isEqualTo(McpToolError.NOT_FOUND);
+
+        McpToolResult invalidTier = executor.execute("km_wiki_read",
+                parse("{\"knowledgeId\":\"wiki-arch\",\"tier\":\"L9\"}"));
+        assertThat(invalidTier.isError()).isTrue();
+        assertThat(invalidTier.errorCode()).isEqualTo(McpToolError.INVALID_REQUEST);
     }
 
     private static void whenSearchReturnsNull(SearchService searchService) {

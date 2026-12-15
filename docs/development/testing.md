@@ -1241,7 +1241,7 @@ configuration-level descriptors（labelled `CONFIGURATION`）＋ #310 execution-
 fail-closed `MCP_DISABLED` 無 token洩漏；invalid Origin先於 disabled/body parse回 403。
 `mcp.McpEnabledModeContractTest`（enabled mode + `@DynamicPropertySource` token）：持有 versioned
 modern/legacy wire contract、stateless repeat、version/method/name/meta agreement、Base64 name、discovery、
-notification/media/GET/DELETE、exact Host/Origin與suffix attack、auth/body-bound ordering、五個唯讀 tool、
+notification/media/GET/DELETE、exact Host/Origin與suffix attack、auth/body-bound ordering、六個唯讀 tool、
 unknown write-like tool、safe error/egress無跨 request bleed等 deterministic/offline regression。
 
 受影響測試與完整 gate：

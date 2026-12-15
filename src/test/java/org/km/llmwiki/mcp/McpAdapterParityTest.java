@@ -325,7 +325,8 @@ class McpAdapterParityTest {
                 inspectorService,
                 locator,
                 application,
-                mock(ProviderEgressService.class));
+                mock(ProviderEgressService.class),
+                mock(org.km.llmwiki.wiki.PublishedWikiReadService.class));
         return new Harness(new AskController(application), executor,
                 new RetrievalInspectorController(inspectorService), locator);
     }
