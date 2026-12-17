@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.List;
 
 import static org.km.llmwiki.persistence.jooq.generated.Tables.KNOWLEDGE_PAGE;
+import static org.km.llmwiki.persistence.jooq.generated.Tables.KNOWLEDGE_PROPOSAL;
 
 /** jOOQ-only read boundary for Published Wiki metadata used by rebuildable projections. */
 @Repository
@@ -40,6 +41,25 @@ public class PublishedWikiRepository {
                 .and(KNOWLEDGE_PAGE.MARKDOWN_PATH.eq(markdownPath))
                 .and(KNOWLEDGE_PAGE.STATUS.eq(PageStatus.PUBLISHED.name()))
                 .fetchOptional(this::map);
+    }
+
+    /**
+     * #747: 常駐問題 lineage——頁面目前版本的來源 proposal 若為 ASK ingress，
+     * 回傳其原始問題供一鍵重問預填；非 ASK 來源或無 lineage 回 empty。
+     * workspace-scoped，跨 workspace 不洩漏。
+     */
+    public Optional<String> findStandingQuestion(long workspaceId, String knowledgeId) {
+        return dsl.select(KNOWLEDGE_PROPOSAL.ASK_QUESTION)
+                .from(KNOWLEDGE_PAGE)
+                .join(KNOWLEDGE_PROPOSAL)
+                .on(KNOWLEDGE_PROPOSAL.ID.eq(KNOWLEDGE_PAGE.PROPOSAL_ID))
+                .where(KNOWLEDGE_PAGE.WORKSPACE_ID.eq(Math.toIntExact(workspaceId)))
+                .and(KNOWLEDGE_PAGE.KNOWLEDGE_ID.eq(knowledgeId))
+                .and(KNOWLEDGE_PAGE.STATUS.eq(PageStatus.PUBLISHED.name()))
+                .and(KNOWLEDGE_PROPOSAL.WORKSPACE_ID.eq(Math.toIntExact(workspaceId)))
+                .and(KNOWLEDGE_PROPOSAL.SOURCE_KIND.eq("ASK"))
+                .fetchOptional(KNOWLEDGE_PROPOSAL.ASK_QUESTION)
+                .filter(question -> question != null && !question.isBlank());
     }
 
     public List<StoredPublishedWiki> findAllPublished(long workspaceId) {

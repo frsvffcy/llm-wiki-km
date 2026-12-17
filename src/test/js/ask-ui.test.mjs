@@ -727,10 +727,12 @@ test("does not add persistence, unsafe HTML APIs, vendor internals, or graph end
   assert.doesNotMatch(source, /localStorage|sessionStorage/);
   assert.doesNotMatch(source, /innerHTML/);
   assert.doesNotMatch(source, /ArcadeDB|sqlite-vec|snapshotToken|sourceFingerprint|vendorScore/i);
-  // The only allowed non-ask endpoint is the read-only provider egress transparency surface;
-  // it is an application-owned descriptor (no credentials, no raw endpoints, no mutations).
+  // Allowed non-ask endpoints: the read-only provider egress transparency surface
+  // (application-owned descriptor, no credentials/raw endpoints/mutations) and the
+  // read-only Wiki page read used to confirm a #747 merge target exists in the
+  // current workspace before offering the update hand-off.
   assert.doesNotMatch(source,
-    /api\/v1\/(?!ask\b|inbox\/documents\/[${}\w-]+|system\/ai-provider-egress\b|system\/ai-provider-egress\?)/);
+    /api\/v1\/(?!ask\b|inbox\/documents\/[${}\w-]+|wiki\/[${}\w-]+|system\/ai-provider-egress\b|system\/ai-provider-egress\?)/);
 });
 
 test("loads and renders the provider egress trust indicator with safe text only", async () => {
@@ -1474,4 +1476,38 @@ test("來源暫時無法取得時焦點與畫面仍帶到本次錯誤", async ()
   assert.equal(elements.sourcePreviewError.hidden, false);
   assert.equal(elements.sourcePreviewHeading.focused, true);
   assert.deepEqual(elements.sourcePreview.scrollOptions, { block: "start", behavior: "auto" });
+});
+
+test("常駐問題重問預填問題並以 target 建立 MERGE 提案（#747）", async () => {
+  const elements = uiElements();
+  elements.mergeTarget = new FakeElement();
+  elements.mergeTargetLabel = new FakeElement();
+  elements.mergeTargetClear = new FakeElement();
+  const question = "transformer 的核心架構原則是什麼？";
+  const hash = `#/ask?${new URLSearchParams({
+    targetKnowledgeId: "wiki-attention", question }).toString()}`;
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), method: options?.method, body: options?.body });
+    if (String(url) === "/api/v1/wiki/wiki-attention") {
+      return { ok: true, async json() {
+        return { data: { knowledgeId: "wiki-attention", title: "Attention" } }; } };
+    }
+    if (String(url) === "/api/v1/ask") return groundedPayload();
+    if (String(url) === "/api/v1/ask/proposals") return proposalEnvelope(false);
+    return { ok: true, async json() { return { data: { disclosures: [] } }; } };
+  };
+  const controller = createAskController(elements, fetchImpl, routedDocument(hash));
+  await controller.loadMergeTarget();
+  assert.equal(elements.question.value, question, "原始問題一鍵預填，不自動送出");
+  assert.equal(elements.mergeTarget.hidden, false);
+  assert.match(elements.mergeTargetLabel.textContent, /更新目標：Attention/u);
+
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  await elements.toProposal.handlers.get("click")();
+  const proposalCall = calls.find(call => call.url === "/api/v1/ask/proposals");
+  const body = JSON.parse(proposalCall.body);
+  assert.equal(body.targetKnowledgeId, "wiki-attention");
+  assert.match(elements.toProposalHint.textContent, /更新提案/u);
+  assert.match(elements.toProposalHint.textContent, /不會立即發布/u);
 });

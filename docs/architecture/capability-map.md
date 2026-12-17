@@ -38,7 +38,7 @@ org.km.llmwiki
 | Chunking／locator | `source/` | `SourceChunkController` | `source_chunk`（含 `chunk_policy_version`，V29） | ChunkingPolicy；Flyway |
 | Async job 引擎 | `processing/` | `DocumentAnalysisController`（analysis jobs） | `processing_job`／`processing_job_item`／`processing_log` | Job contract；Flyway |
 | LLM 分析流程 | `ai/`＋`processing/` | 經 job／proposal 邊界（無獨立 LLM endpoint） | `document_analysis`／`knowledge_candidate*` | 處理流程＋tests；Flyway |
-| Proposal → Draft → Review → Publish | `wiki/`＋`ai/` | `KnowledgeProposalReviewController`、`WikiDraftController`、`AskProposalIngressController`、`RepairProposalIngressController`、`PublishedWikiController` | `knowledge_proposal*`／`wiki_draft`／`wiki_publish_*`／`knowledge_page`（V30～V33 ingress 含 `source_kind`／dedup） | Controllers＋tests；Flyway V30～V33；ADR 0010／0012 |
+| Proposal → Draft → Review → Publish | `wiki/`＋`ai/` | `KnowledgeProposalReviewController`、`WikiDraftController`、`AskProposalIngressController`、`RepairProposalIngressController`、`PublishedWikiController` | `knowledge_proposal*`／`wiki_draft`／`wiki_publish_*`／`knowledge_page`（V30～V33 ingress 含 `source_kind`／dedup；Ask ingress 可選 `targetKnowledgeId` 建 MERGE 更新既有頁（#747）） | Controllers＋tests；Flyway V30～V33；ADR 0010／0012 |
 | FTS5／搜尋索引 | `search/` | `SearchController`、`SearchIndexController` | `search_index_*`／`*_search_index_sync`／`*_rebuild_state` | Controllers＋tests；Flyway V15～V19 |
 | 向量嵌入／vector projection | `search/`＋`config/` | `SearchIndexController`（embedding rebuild／readiness） | `embedding_projection*`（ledger＋generation，V20～V27） | Controllers＋tests；ADR 0003／0004／0006 |
 | CJK lexical projection | `search/`／`rag/` | Ask／search 內（無獨立 endpoint） | FTS projection | ADR 0001 |

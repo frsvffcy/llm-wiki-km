@@ -189,6 +189,28 @@ test("read renders summary and outline when present, omits them for legacy pages
   assert.doesNotMatch(flatText(legacy.wikiReadMeta), /大綱/u);
 });
 
+test("常駐問題頁顯示重問入口，非 Ask 來源不顯示（#747）", async () => {
+  const elements = uiElements();
+  const question = "transformer 的核心架構原則是什麼？";
+  const controller = createWikiController(elements, async () => jsonResponse(200, {
+    data: pageRow({ markdown: "body", standingQuestion: question })
+  }), fakeDocument());
+  await controller.openPage("wiki-arch");
+  assert.match(flatText(elements.wikiReadMeta), /重問並更新此頁/u);
+  const link = elements.wikiReadMeta.children.find(
+    child => child.className === "wiki-reask-link");
+  assert.ok(link, "re-ask link rendered");
+  assert.match(link.attr_href, /#\/ask\?targetKnowledgeId=wiki-arch/u);
+  assert.match(decodeURIComponent(link.attr_href), /question=transformer/u);
+
+  const legacy = uiElements();
+  const legacyController = createWikiController(legacy, async () => jsonResponse(200, {
+    data: pageRow({ markdown: "body", standingQuestion: null })
+  }), fakeDocument());
+  await legacyController.openPage("wiki-arch");
+  assert.doesNotMatch(flatText(legacy.wikiReadMeta), /重問並更新此頁/u);
+});
+
 test("閱讀成功後將焦點移至標題，關閉時返回觸發按鈕", async () => {
   const elements = uiElements();
   const opener = new FakeElement("button");

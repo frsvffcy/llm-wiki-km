@@ -126,6 +126,20 @@ export function renderWikiPage(elements, page, documentRef = document) {
     elements.wikiReadMeta.append(list);
   }
   elements.wikiReadBody.textContent = text(data.markdown);
+  // #747 常駐問題：一鍵預填原始問題重問；新答案經審核後 MERGE 更新此頁。
+  // 路由值只是導航提示，target 由後端 ingress 重新驗證。
+  if (typeof data.standingQuestion === "string" && data.standingQuestion.trim()
+      && typeof data.knowledgeId === "string" && data.knowledgeId) {
+    const params = new URLSearchParams({
+      targetKnowledgeId: data.knowledgeId,
+      question: data.standingQuestion
+    });
+    const link = documentRef.createElement("a");
+    link.className = "wiki-reask-link";
+    link.setAttribute("href", `#/ask?${params.toString()}`);
+    link.textContent = "重問並更新此頁";
+    elements.wikiReadMeta.append(link);
+  }
 }
 
 async function readEnvelope(response) {

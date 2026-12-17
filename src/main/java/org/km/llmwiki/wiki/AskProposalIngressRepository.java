@@ -53,14 +53,28 @@ public class AskProposalIngressRepository {
     public long insertAskProposal(long workspaceId, CreateAskProposalRequest request,
                                   String normalizedDataJson, String citationsJson,
                                   List<Long> evidenceSourceChunkIds, String dedupHash) {
+        return insertAskProposal(workspaceId, request, normalizedDataJson, citationsJson,
+                evidenceSourceChunkIds, dedupHash, "CREATE", null);
+    }
+
+    /**
+     * #747: MERGE 形狀與 CREATE 共用同一 ASK ingress 持久化；action 與
+     * mergeTargetReference（{@code WIKI:<knowledgeId>}）由 service 驗證 target 後決定，
+     * 下游 Draft／Publish 沿用既有 MERGE authority。
+     */
+    public long insertAskProposal(long workspaceId, CreateAskProposalRequest request,
+                                  String normalizedDataJson, String citationsJson,
+                                  List<Long> evidenceSourceChunkIds, String dedupHash,
+                                  String action, String mergeTargetReference) {
         try {
             long proposalId = dsl.insertInto(KNOWLEDGE_PROPOSAL)
                     .set(KNOWLEDGE_PROPOSAL.WORKSPACE_ID, (int) workspaceId)
                     .setNull(KNOWLEDGE_PROPOSAL.DOCUMENT_ANALYSIS_ID)
                     .setNull(KNOWLEDGE_PROPOSAL.DOCUMENT_ID)
                     .setNull(KNOWLEDGE_PROPOSAL.KNOWLEDGE_CANDIDATE_ID)
-                    .set(KNOWLEDGE_PROPOSAL.ACTION, "CREATE")
+                    .set(KNOWLEDGE_PROPOSAL.ACTION, action)
                     .set(KNOWLEDGE_PROPOSAL.STATUS, "REVIEW")
+                    .set(KNOWLEDGE_PROPOSAL.MERGE_TARGET_REFERENCE, mergeTargetReference)
                     .set(KNOWLEDGE_PROPOSAL.PROVIDER, request.provider())
                     .set(KNOWLEDGE_PROPOSAL.MODEL, request.model())
                     .set(KNOWLEDGE_PROPOSAL.PROMPT_IDENTIFIER, "grounded-answer")

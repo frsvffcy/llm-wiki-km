@@ -34,17 +34,20 @@ public class AskProposalIngressService {
     private final KnowledgeProposalRepository proposalRepository;
     private final AskProposalIngressRepository ingressRepository;
     private final AskProposalEvidenceCurrentnessValidator evidenceValidator;
+    private final PublishedWikiRepository publishedWikiRepository;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     public AskProposalIngressService(WorkspaceService workspaceService,
                                      KnowledgeProposalRepository proposalRepository,
                                      AskProposalIngressRepository ingressRepository,
                                      AskProposalEvidenceCurrentnessValidator evidenceValidator,
+                                     PublishedWikiRepository publishedWikiRepository,
                                      com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
         this.workspaceService = workspaceService;
         this.proposalRepository = proposalRepository;
         this.ingressRepository = ingressRepository;
         this.evidenceValidator = evidenceValidator;
+        this.publishedWikiRepository = publishedWikiRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -61,6 +64,11 @@ public class AskProposalIngressService {
         java.util.Map<String, String> validatedWikiKnowledgeIds = new java.util.HashMap<>();
         validateCitations(workspace.id(), request.citations(), evidenceChunkIds,
                 citationIdentities, validatedWikiRevisions, validatedWikiKnowledgeIds);
+
+        // #747: 指定 target 時在 mutation 當下重新驗證 target 是目前 workspace 的
+        // 已發布頁；未知或跨 workspace 一律 typed 404、不洩漏存在性（與 repair
+        // ingress 相同邊界）。target 不是授權 token，仍走完整人工審核閘門。
+        StoredPublishedWiki mergeTarget = resolveMergeTarget(workspace.id(), request);
 
         String dedupHash = dedupHash(request);
         var existing = ingressRepository.findBySourceDedupHash(workspace.id(), dedupHash);
@@ -80,8 +88,10 @@ public class AskProposalIngressService {
         long proposalId;
         try {
             proposalId = ingressRepository.insertAskProposal(workspace.id(), request,
-                    normalizedData(request, evidenceChunkIds), snapshotJson,
-                    evidenceChunkIds, dedupHash);
+                    normalizedData(request, evidenceChunkIds, mergeTarget), snapshotJson,
+                    evidenceChunkIds, dedupHash,
+                    mergeTarget == null ? "CREATE" : "MERGE",
+                    mergeTarget == null ? null : "WIKI:" + mergeTarget.knowledgeId());
         } catch (DuplicateAskProposalException lostRace) {
             // Lost the dedup race: the request was already validated current
             // above, but the winner's durable snapshot must still be current.
@@ -114,6 +124,25 @@ public class AskProposalIngressService {
             throw new IllegalArgumentException(
                     "citations must contain between 1 and " + MAX_CITATIONS + " entries");
         }
+        if (request.targetKnowledgeId() != null) {
+            requireBounded("targetKnowledgeId", request.targetKnowledgeId(), 1, MAX_IDENTIFIER);
+            if (request.targetKnowledgeId().indexOf('\n') >= 0
+                    || request.targetKnowledgeId().contains("/")
+                    || request.targetKnowledgeId().contains("..")) {
+                throw new IllegalArgumentException(
+                        "targetKnowledgeId must be a single knowledge identifier");
+            }
+        }
+    }
+
+    private StoredPublishedWiki resolveMergeTarget(long workspaceId,
+                                                   CreateAskProposalRequest request) {
+        if (request.targetKnowledgeId() == null) {
+            return null;
+        }
+        return publishedWikiRepository
+                .findPublishedByKnowledgeId(workspaceId, request.targetKnowledgeId().strip())
+                .orElseThrow(() -> new WikiPageNotFoundException(request.targetKnowledgeId()));
     }
 
     private void requireBounded(String name, String value, int min, int max) {
@@ -185,8 +214,13 @@ public class AskProposalIngressService {
         citationIdentities.sort(Comparator.naturalOrder());
     }
 
-    private String normalizedData(CreateAskProposalRequest request, List<Long> chunkIds) {
-        String title = request.question().strip().replaceAll("\\s+", " ");
+    private String normalizedData(CreateAskProposalRequest request, List<Long> chunkIds,
+                                  StoredPublishedWiki mergeTarget) {
+        // #747: MERGE 的 draft title／pageType 必須與 target 一致（target resolver
+        // 以 pageType 把關、publish 以 target title 渲染），故沿用 target 權威值，
+        // 不用問題截斷與硬編 CONCEPT；CREATE 維持 #374 行為。
+        String title = mergeTarget != null ? mergeTarget.title()
+                : request.question().strip().replaceAll("\\s+", " ");
         if (title.length() > MAX_TITLE) {
             title = title.substring(0, MAX_TITLE);
         }
@@ -196,7 +230,7 @@ public class AskProposalIngressService {
         }
         var data = objectMapper.createObjectNode();
         data.put("title", title);
-        data.put("pageType", "CONCEPT");
+        data.put("pageType", mergeTarget != null ? mergeTarget.pageType().name() : "CONCEPT");
         data.put("summary", summary);
         data.put("tags", com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode());
         data.put("aliases", com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode());
@@ -225,8 +259,13 @@ public class AskProposalIngressService {
             }
         }
         identities.sort(Comparator.naturalOrder());
+        // #747: dedup 語意納入 target——同一答案 CREATE 與 MERGE 到不同 target
+        // 是不同提案，不得互相 dedup；同 target 重複提交仍冪等。
         String payload = request.question().strip() + "\n" + request.answerText().strip()
                 + "\n" + String.join(",", identities);
+        if (request.targetKnowledgeId() != null) {
+            payload += "\nMERGE_TARGET:" + request.targetKnowledgeId().strip();
+        }
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(payload.getBytes(StandardCharsets.UTF_8));
