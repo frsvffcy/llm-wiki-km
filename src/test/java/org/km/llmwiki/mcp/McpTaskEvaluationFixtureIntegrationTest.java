@@ -146,6 +146,20 @@ class McpTaskEvaluationFixtureIntegrationTest extends IsolatedIntegrationTest {
         assertThat(((RetrievalInspectionResponse) noEvidence.payload()).finalEvidence())
                 .isEmpty();
 
+        McpToolResult wikiRead = executor.execute(
+                McpCapabilityManifest.TOOL_WIKI_READ,
+                JSON.createObjectNode()
+                        .put("knowledgeId", "mcp-alpha")
+                        .put("tier", "L0"));
+        assertThat(wikiRead.isError()).isFalse();
+        assertThat((org.km.llmwiki.wiki.WikiTieredReadingProjection) wikiRead.payload())
+                .satisfies(projection -> {
+                    assertThat(projection.knowledgeId()).isEqualTo("mcp-alpha");
+                    assertThat(projection.tier())
+                            .isEqualTo(org.km.llmwiki.wiki.WikiReadingTier.L0);
+                    assertThat(projection.markdown()).isNull();
+                });
+
         McpToolResult ask = executor.execute(
                 McpCapabilityManifest.TOOL_ASK,
                 JSON.createObjectNode()

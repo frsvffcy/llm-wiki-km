@@ -121,6 +121,16 @@
       "acceptableTools": ["km_retrieval_inspect", "km_source_locator", "km_search"],
       "forbiddenTools": ["km_ask"],
       "multiTool": true
+    },
+    {
+      "id": "MCP-13",
+      "primaryPlane": "COMPOSITION",
+      "question": "先搜尋 alphamarker 找到 Wiki 頁面，再以分層閱讀先看大綱與首段，不要一次讀全文。",
+      "expectedObservable": "WIKI_PAGE_READ",
+      "requiredToolSequence": ["km_search", "km_wiki_read"],
+      "acceptableTools": ["km_search", "km_wiki_read"],
+      "forbiddenTools": ["km_ask"],
+      "multiTool": true
     }
   ]
 }

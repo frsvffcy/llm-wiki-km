@@ -52,7 +52,7 @@
 
 ### MCP（唯讀 adapter）
 
-- Loopback-only MCP Streamable HTTP adapter（`POST /api/mcp`）；五個唯讀 tools 經 shared application boundary 委派；無 write tools／remote bind／agent loop。
+- Loopback-only MCP Streamable HTTP adapter（`POST /api/mcp`）；六個唯讀 tools（含 `km_wiki_read` 分層閱讀，#745） 經 shared application boundary 委派；無 write tools／remote bind／agent loop。
 
 ## 明確不列為 current 的項目（摘錄；完整見 legacy）
 

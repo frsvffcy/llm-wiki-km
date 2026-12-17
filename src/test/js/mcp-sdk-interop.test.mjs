@@ -61,7 +61,7 @@ test('pinned SDK legacy interop against the live adapter', { skip: !ENDPOINT }, 
     const listed = await client.listTools();
     const names = (listed.tools ?? []).map((t) => t.name);
     for (const expected of ['km_status', 'km_search', 'km_retrieval_inspect',
-        'km_source_locator', 'km_ask']) {
+        'km_source_locator', 'km_ask', 'km_wiki_read']) {
         assert.ok(names.includes(expected), `missing tool ${expected}`);
     }
     const askTool = (listed.tools ?? []).find((t) => t.name === 'km_ask');

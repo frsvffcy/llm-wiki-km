@@ -17,6 +17,7 @@ public final class McpCapabilityManifest {
     public static final String TOOL_RETRIEVAL_INSPECT = "km_retrieval_inspect";
     public static final String TOOL_SOURCE_LOCATOR = "km_source_locator";
     public static final String TOOL_ASK = "km_ask";
+    public static final String TOOL_WIKI_READ = "km_wiki_read";
 
     private static final Map<String, McpToolDescriptor> TOOLS = build();
 
@@ -115,6 +116,18 @@ public final class McpCapabilityManifest {
                         McpFieldContract.requiredString("question", 4_000),
                         McpFieldContract.optionalEnum("retrievalMode", retrievalModes(),
                                 "HYBRID_FTS")))));
+        tools.put(TOOL_WIKI_READ, new McpToolDescriptor(
+                TOOL_WIKI_READ, "Wiki 分層閱讀",
+                "read-only tiered reading projection of one Wiki page "
+                        + "(L0 outline/first paragraph, L1 sections, L2 full text; "
+                        + "deterministic, bound to revision/contentHash; citation identity "
+                        + "stays WIKI:<knowledgeId>)",
+                true, false, true, true, false,
+                "knowledgeId ≤ 256 chars; tier L0/L1/L2",
+                new McpToolInputContract(TOOL_WIKI_READ, List.of(
+                        McpFieldContract.requiredString("knowledgeId", 256),
+                        McpFieldContract.optionalEnum("tier",
+                                List.of("L0", "L1", "L2"), "L0")))));
         return java.util.Collections.unmodifiableMap(tools);
     }
 

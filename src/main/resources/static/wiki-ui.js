@@ -106,6 +106,25 @@ export function renderWikiPage(elements, page, documentRef = document) {
     + ` · 更新於 ${text(data.updatedAt)}`);
   appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-hash",
     `contentHash：${text(data.contentHash)}`);
+  if (typeof data.summary === "string" && data.summary.trim()) {
+    appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-summary",
+      `摘要：${data.summary}`);
+  }
+  const outline = Array.isArray(data.outline) ? data.outline : [];
+  const headings = outline.filter(entry => entry && typeof entry.heading === "string"
+    && entry.heading.trim());
+  if (headings.length > 0) {
+    appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-outline-label", "大綱");
+    const list = documentRef.createElement("ul");
+    list.className = "wiki-read-outline";
+    headings.forEach(entry => {
+      const item = documentRef.createElement("li");
+      item.className = `wiki-outline-level-${Number.isInteger(entry.level) ? entry.level : 2}`;
+      item.textContent = entry.heading;
+      list.append(item);
+    });
+    elements.wikiReadMeta.append(list);
+  }
   elements.wikiReadBody.textContent = text(data.markdown);
 }
 

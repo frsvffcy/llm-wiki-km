@@ -162,6 +162,33 @@ test("read renders the canonical markdown as inert text with metadata hand-offs"
     "markdown is inert text, never injected markup");
 });
 
+test("read renders summary and outline when present, omits them for legacy pages", async () => {
+  const elements = uiElements();
+  const fetchImpl = async () => jsonResponse(200, {
+    data: pageRow({
+      markdown: "# Transformer Architecture\n\nBody.",
+      summary: "注意力機制摘要",
+      outline: [
+        { level: 1, heading: "Transformer Architecture" },
+        { level: 2, heading: "Background" }
+      ]
+    })
+  });
+  const controller = createWikiController(elements, fetchImpl, fakeDocument());
+  await controller.openPage("wiki-arch");
+  assert.match(flatText(elements.wikiReadMeta), /摘要：注意力機制摘要/u);
+  assert.match(flatText(elements.wikiReadMeta), /大綱/u);
+  assert.match(flatText(elements.wikiReadMeta), /Background/u);
+
+  const legacy = uiElements();
+  const legacyController = createWikiController(legacy, async () => jsonResponse(200, {
+    data: pageRow({ markdown: "body", summary: null, outline: [] })
+  }), fakeDocument());
+  await legacyController.openPage("wiki-arch");
+  assert.doesNotMatch(flatText(legacy.wikiReadMeta), /摘要：/u);
+  assert.doesNotMatch(flatText(legacy.wikiReadMeta), /大綱/u);
+});
+
 test("閱讀成功後將焦點移至標題，關閉時返回觸發按鈕", async () => {
   const elements = uiElements();
   const opener = new FakeElement("button");

@@ -161,7 +161,7 @@ L0 Canonical files（archive/ + vault/ + authoritative metadata/content）
 
 - `POST /api/mcp` 為 read-only-first、loopback-only MCP Streamable HTTP adapter；
   目前 `2026-07-28` 為無狀態模式，並有有界的舊版 `2025-06-18`；GET／DELETE 明確回 405。
-- 五個唯讀 tools 經 shared application boundary 委派（Ask 經 `AskApplicationService`；
+- 六個唯讀 tools 經 shared application boundary 委派（Ask 經 `AskApplicationService`；
   Inspector 經 `RetrievalInspectionMapper`＋service）；無第二套 retrieval／ask pipeline；
   無 write tools／remote bind／agent loop。
 - Tool input 為單一 executable contract（strict 無 coercion；bounds／enum／`additionalProperties:false`；

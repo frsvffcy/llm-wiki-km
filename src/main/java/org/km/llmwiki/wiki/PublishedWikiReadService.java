@@ -49,14 +49,35 @@ public class PublishedWikiReadService {
     }
 
     public PublishedWikiPage read(String knowledgeId) {
+        StoredPublishedWiki page = requirePublished(knowledgeId);
+        var canonical = contentReader.readCanonicalContent(page, Integer.MAX_VALUE - 1);
+        return PublishedWikiPage.of(page, canonical.searchableContent(),
+                WikiTieredReadingProjector.summary(canonical.markdown()),
+                WikiTieredReadingProjector.outline(canonical.searchableContent()));
+    }
+
+    /**
+     * 三層閱讀 projection（#745）：與 {@link #read} 共用同一 workspace／PUBLISHED／
+     * hash 驗證邊界，projection 即時產生、不持久化。Browser 與 MCP 共用此入口。
+     */
+    public WikiTieredReadingProjection readTiered(String knowledgeId, WikiReadingTier tier) {
+        if (tier == null) {
+            throw new IllegalArgumentException("tier is required");
+        }
+        StoredPublishedWiki page = requirePublished(knowledgeId);
+        var canonical = contentReader.readCanonicalContent(page, Integer.MAX_VALUE - 1);
+        return WikiTieredReadingProjector.project(page, canonical.markdown(),
+                canonical.searchableContent(), tier);
+    }
+
+    private StoredPublishedWiki requirePublished(String knowledgeId) {
         if (knowledgeId == null || knowledgeId.isBlank()) {
             throw new IllegalArgumentException("knowledgeId is required");
         }
         WorkspaceResponse workspace = activeWorkspace();
-        StoredPublishedWiki page = repository
+        return repository
                 .findPublishedByKnowledgeId(workspace.id(), knowledgeId)
                 .orElseThrow(() -> new WikiPageNotFoundException(knowledgeId));
-        return PublishedWikiPage.of(page, contentReader.readSearchableContent(page));
     }
 
     private int requirePage(Integer page) {

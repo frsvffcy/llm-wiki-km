@@ -83,6 +83,74 @@ class PublishedWikiApiIntegrationTest extends IsolatedIntegrationTest {
     }
 
     @Test
+    void tieredProjectionServesL0L1L2AndOldPagesWithoutSummaryStillRead() throws Exception {
+        Workspace active = createWorkspace("active");
+        seedPublishedPage(active, "wiki-arch", "Transformer Architecture", "CONCEPT",
+                "# Transformer Architecture\n\nAttention is all you need.\n\n"
+                        + "## Background\n\nSequence transduction.\n\n"
+                        + "## Details\n\nMulti-head attention.",
+                "PUBLISHED", "Attention 摘要");
+        // 舊頁：frontmatter 無 summary（#745 前發佈），讀取與 projection 皆不得失敗。
+        seedPublishedPage(active, "wiki-legacy", "Legacy Page", "CONCEPT",
+                "# Legacy Page\n\nOld body.");
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}/projection", "wiki-arch"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tier").value("L0"))
+                .andExpect(jsonPath("$.data.knowledgeId").value("wiki-arch"))
+                .andExpect(jsonPath("$.data.revision").value(1))
+                .andExpect(jsonPath("$.data.contentHash").isString())
+                .andExpect(jsonPath("$.data.summary").value("Attention 摘要"))
+                .andExpect(jsonPath("$.data.outline.length()").value(3))
+                .andExpect(jsonPath("$.data.outline[1].heading").value("Background"))
+                .andExpect(jsonPath("$.data.firstParagraph").value("Attention is all you need."))
+                .andExpect(jsonPath("$.data.sections.length()").value(0))
+                .andExpect(jsonPath("$.data.markdown").value(
+                        org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}/projection", "wiki-arch")
+                        .param("tier", "L1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tier").value("L1"))
+                .andExpect(jsonPath("$.data.sections.length()").value(3))
+                .andExpect(jsonPath("$.data.sections[1].heading").value("Background"))
+                .andExpect(jsonPath("$.data.sections[1].content")
+                        .value("Sequence transduction."))
+                .andExpect(jsonPath("$.data.markdown").value(
+                        org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}/projection", "wiki-arch")
+                        .param("tier", "L2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.markdown").value(
+                        org.hamcrest.Matchers.containsString("Multi-head attention.")));
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}", "wiki-arch"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary").value("Attention 摘要"))
+                .andExpect(jsonPath("$.data.outline.length()").value(3));
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}/projection", "wiki-legacy")
+                        .param("tier", "L0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary").value(
+                        org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.firstParagraph").value("Old body."));
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}", "wiki-legacy"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary").value(
+                        org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}/projection", "wiki-arch")
+                        .param("tier", "L9"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}/projection", "wiki-unknown"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("WIKI_PAGE_NOT_FOUND"));
+    }
+
+    @Test
     void unknownOrNonPublishedOrForeignPagesAreIndistinguishable404s() throws Exception {
         Workspace active = createWorkspace("active");
         seedPublishedPage(active, "wiki-arch", "Transformer Architecture", "CONCEPT",
@@ -165,6 +233,12 @@ class PublishedWikiApiIntegrationTest extends IsolatedIntegrationTest {
 
     private void seedPublishedPage(Workspace workspace, String knowledgeId, String title,
                                    String pageType, String body, String status) throws Exception {
+        seedPublishedPage(workspace, knowledgeId, title, pageType, body, status, null);
+    }
+
+    private void seedPublishedPage(Workspace workspace, String knowledgeId, String title,
+                                   String pageType, String body, String status,
+                                   String summary) throws Exception {
         // Mirror WikiPathContract.normalizeTitleToFileName exactly: the canonical path
         // authority requires the seeded markdown_path to be path-contract-canonical.
         String stem = java.text.Normalizer.normalize(title.strip(), java.text.Normalizer.Form.NFC);
@@ -172,15 +246,16 @@ class PublishedWikiApiIntegrationTest extends IsolatedIntegrationTest {
         stem = stem.replaceAll("\\s+", "-").replaceAll("[^\\p{L}\\p{N}\\-_]", "")
                 .replaceAll("-{2,}", "-").replaceAll("^-+|-+$", "");
         String logicalPath = "vault/" + WikiPageType.valueOf(pageType).folderName() + "/" + stem + ".md";
+        String summaryLine = summary == null ? "" : "summary: \"" + summary + "\"\n";
         String markdown = """
                 ---
                 id: "%s"
                 title: "%s"
                 type: "%s"
                 status: "%s"
-                ---
+                %s---
 
-                %s""".formatted(knowledgeId, title, pageType, status, body);
+                %s""".formatted(knowledgeId, title, pageType, status, summaryLine, body);
         String hash = WikiContentHash.sha256(markdown);
         if (workspace.root() != null) {
             Files.writeString(workspace.root().resolve(logicalPath), markdown);

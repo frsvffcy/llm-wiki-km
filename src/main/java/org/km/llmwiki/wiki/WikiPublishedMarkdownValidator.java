@@ -10,7 +10,7 @@ import java.util.List;
 public class WikiPublishedMarkdownValidator {
 
     private static final List<String> REQUIRED_FRONTMATTER = List.of(
-            "id:", "title:", "type:", "status:", "aliases:", "tags:", "sources:",
+            "id:", "title:", "type:", "status:", "summary:", "aliases:", "tags:", "sources:",
             "created_at:", "updated_at:", "proposal_id:", "draft_id:", "revision:");
 
     public void validate(byte[] bytes, String expectedContent, String expectedHash, WikiDraft draft) {

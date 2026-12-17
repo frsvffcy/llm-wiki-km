@@ -29,6 +29,22 @@ class WikiDraftRenderingTest {
     }
 
     @Test
+    void publishedRendererRetainsControlledSummaryAndValidatorRequiresIt() {
+        // #745 AC-02：新發佈頁 frontmatter 含 summary，不再於發佈時遺失。
+        WikiDraft draft = draft();
+        WikiPublishedMarkdownRenderer renderer =
+                new WikiPublishedMarkdownRenderer(new WikiDraftMarkdownRenderer());
+
+        String published = renderer.render(draft, "wiki-stable", 5L, 1, "2026-09-01T00:00:00Z");
+
+        assertThat(published).contains("status: \"PUBLISHED\"\nsummary: \"Stable summary\"\n");
+        assertThat(WikiTieredReadingProjector.summary(published)).isEqualTo("Stable summary");
+        new WikiPublishedMarkdownValidator().validate(
+                published.getBytes(java.nio.charset.StandardCharsets.UTF_8), published,
+                WikiContentHash.sha256(published), draft);
+    }
+
+    @Test
     void rendersAuditableDeterministicUnifiedDiff() {
         WikiDraftDiffRenderer renderer = new WikiDraftDiffRenderer();
 

@@ -15,6 +15,11 @@ import org.km.llmwiki.source.SourceChunkLocatorService;
 import org.km.llmwiki.source.SourceChunkNotFoundException;
 import org.km.llmwiki.system.SystemStatusService;
 import org.km.llmwiki.web.RetrievalInspectionMapper;
+import org.km.llmwiki.wiki.PublishedWikiReadService;
+import org.km.llmwiki.wiki.PublishedWikiUnavailableException;
+import org.km.llmwiki.wiki.PublishedWikiValidationException;
+import org.km.llmwiki.wiki.WikiPageNotFoundException;
+import org.km.llmwiki.wiki.WikiReadingTier;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,19 +43,22 @@ public class McpToolExecutor {
     private final SourceChunkLocatorService sourceChunkLocatorService;
     private final AskApplicationService askApplication;
     private final ProviderEgressService providerEgressService;
+    private final PublishedWikiReadService publishedWikiReadService;
 
     public McpToolExecutor(SystemStatusService systemStatusService,
                            SearchService searchService,
                            RetrievalInspectorService retrievalInspectorService,
                            SourceChunkLocatorService sourceChunkLocatorService,
                            AskApplicationService askApplication,
-                           ProviderEgressService providerEgressService) {
+                           ProviderEgressService providerEgressService,
+                           PublishedWikiReadService publishedWikiReadService) {
         this.systemStatusService = systemStatusService;
         this.searchService = searchService;
         this.retrievalInspectorService = retrievalInspectorService;
         this.sourceChunkLocatorService = sourceChunkLocatorService;
         this.askApplication = askApplication;
         this.providerEgressService = providerEgressService;
+        this.publishedWikiReadService = publishedWikiReadService;
     }
 
     /**
@@ -88,11 +96,17 @@ public class McpToolExecutor {
                 case McpCapabilityManifest.TOOL_RETRIEVAL_INSPECT -> retrievalInspect(validated);
                 case McpCapabilityManifest.TOOL_SOURCE_LOCATOR -> sourceLocator(validated);
                 case McpCapabilityManifest.TOOL_ASK -> ask(validated);
+                case McpCapabilityManifest.TOOL_WIKI_READ -> wikiRead(validated);
                 default -> throw new IllegalStateException("unknown tool: " + toolName);
             };
         } catch (RetrievalUnavailableException exception) {
             return McpToolResult.failure(McpToolError.RETRIEVAL_UNAVAILABLE,
                     "retrieval dependency is unavailable");
+        } catch (WikiPageNotFoundException exception) {
+            return McpToolResult.failure(McpToolError.NOT_FOUND, "wiki page not found");
+        } catch (PublishedWikiValidationException | PublishedWikiUnavailableException exception) {
+            return McpToolResult.failure(McpToolError.LOCAL_VALIDATION,
+                    "published wiki content is unavailable");
         } catch (SourceChunkNotFoundException exception) {
             return McpToolResult.failure(McpToolError.NOT_FOUND, "source chunk not found");
         } catch (AskApiException exception) {
@@ -137,6 +151,15 @@ public class McpToolExecutor {
     private McpToolResult sourceLocator(McpValidatedArguments arguments) {
         return McpToolResult.success(
                 sourceChunkLocatorService.locate(arguments.longValue("chunkId")), List.of());
+    }
+
+    private McpToolResult wikiRead(McpValidatedArguments arguments) {
+        // Same shared application boundary the REST projection endpoint uses (#745):
+        // workspace-scoped, PUBLISHED-only, hash-validated, deterministic tiered
+        // projection; no second reading pipeline and no persisted summary truth.
+        return McpToolResult.success(publishedWikiReadService.readTiered(
+                arguments.string("knowledgeId"),
+                WikiReadingTier.parse(arguments.string("tier"))), List.of());
     }
 
     private McpToolResult ask(McpValidatedArguments arguments) {

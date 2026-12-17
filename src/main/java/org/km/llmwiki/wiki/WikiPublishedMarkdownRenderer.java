@@ -26,6 +26,8 @@ public class WikiPublishedMarkdownRenderer {
         scalar(markdown, "title", publishedTitle);
         scalar(markdown, "type", draft.pageType().name());
         scalar(markdown, "status", PageStatus.PUBLISHED.name());
+        // #745：保留 Draft 的受控 summary，避免發佈後遺失；舊頁無此欄位，讀取端相容。
+        scalar(markdown, "summary", draft.frontmatter().summary());
         list(markdown, "aliases", draft.frontmatter().aliases(), WikiPublishedMarkdownRenderer::quote);
         list(markdown, "tags", draft.frontmatter().tags(), WikiPublishedMarkdownRenderer::quote);
         list(markdown, "sources", draft.frontmatter().sourceDocumentIds(), value -> quote("document:" + value));
