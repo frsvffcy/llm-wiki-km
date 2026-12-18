@@ -485,6 +485,12 @@
           <p class="state-label">證據狀態</p>
           <h3 id="insufficient-title">目前沒有足夠證據</h3>
           <p id="insufficient-message">這次無法形成可引用的回答。可以改用更具體的問題，或確認資料已完成索引。</p>
+          <div class="inbox-actions" aria-label="知識缺口標記">
+            <button id="ask-mark-gap" type="button" class="secondary-button">
+              標記為知識缺口
+            </button>
+            <span id="ask-mark-gap-hint" class="form-hint" role="status" aria-live="polite"></span>
+          </div>
         </div>
         <div id="result-answer" hidden>
           <div class="answer-heading">
@@ -522,6 +528,23 @@
           </div>
           <dl id="context-diagnostics-list" class="context-diagnostics-grid"></dl>
         </section>
+      </section>
+
+      <section id="knowledge-gap-panel" class="panel" aria-labelledby="knowledge-gap-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">知識缺口</p>
+            <h3 id="knowledge-gap-heading">待補的知識缺口</h3>
+          </div>
+          <button id="knowledge-gap-refresh" type="button" class="secondary-button">重新整理</button>
+        </div>
+        <p class="panel-description">
+          這裡列出你手動標記的證據不足問題（同問題重複標記會累計次數）。
+          處置由你決定：補充資料、改用其他問法，或忽略此項目；
+          超過 90 天未再標記的項目會自動淡出，不會自動建立提案。
+        </p>
+        <p id="knowledge-gap-hint" class="form-hint" role="status" aria-live="polite"></p>
+        <ul id="knowledge-gap-list" class="citation-list"></ul>
       </section>
     </section>
 

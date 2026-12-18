@@ -22,6 +22,8 @@ import org.km.llmwiki.wiki.WikiDraftLifecycleException;
 import org.km.llmwiki.wiki.PublishedWikiUnavailableException;
 import org.km.llmwiki.wiki.PublishedWikiValidationException;
 import org.km.llmwiki.wiki.AskCitationInvalidException;
+import org.km.llmwiki.wiki.KnowledgeGapNotEligibleException;
+import org.km.llmwiki.wiki.KnowledgeGapNotFoundException;
 import org.km.llmwiki.wiki.RepairFindingStaleException;
 import org.km.llmwiki.wiki.ProposalTagsNotEditableException;
 import org.km.llmwiki.wiki.RepairNotEligibleException;
@@ -137,6 +139,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleAskCitationInvalid(AskCitationInvalidException exception) {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, "ASK_CITATION_INVALID",
                 "引用來源驗證失敗", exception);
+    }
+
+    @ExceptionHandler(KnowledgeGapNotEligibleException.class)
+    public ResponseEntity<ApiError> handleKnowledgeGapNotEligible(
+            KnowledgeGapNotEligibleException exception) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, "KNOWLEDGE_GAP_NOT_ELIGIBLE",
+                "只有證據不足的結果可以標記為知識缺口", exception);
+    }
+
+    @ExceptionHandler(KnowledgeGapNotFoundException.class)
+    public ResponseEntity<ApiError> handleKnowledgeGapNotFound(
+            KnowledgeGapNotFoundException exception) {
+        return respond(HttpStatus.NOT_FOUND, "KNOWLEDGE_GAP_NOT_FOUND",
+                "找不到指定的知識缺口項目", exception);
     }
 
     @ExceptionHandler(RepairFindingStaleException.class)

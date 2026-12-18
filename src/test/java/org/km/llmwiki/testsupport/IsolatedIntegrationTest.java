@@ -118,6 +118,7 @@ public abstract class IsolatedIntegrationTest {
             "document",
             "setting_duplicate_backup",
             "setting",
+            "knowledge_gap",
             "workspace"
         );
 
