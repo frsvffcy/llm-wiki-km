@@ -53,7 +53,9 @@ public class PublishedWikiReadService {
         var canonical = contentReader.readCanonicalContent(page, Integer.MAX_VALUE - 1);
         return PublishedWikiPage.of(page, canonical.searchableContent(),
                 WikiTieredReadingProjector.summary(canonical.markdown()),
-                WikiTieredReadingProjector.outline(canonical.searchableContent()));
+                WikiTieredReadingProjector.outline(canonical.searchableContent()),
+                repository.findStandingQuestion(page.workspaceId(), page.knowledgeId())
+                        .orElse(null));
     }
 
     /**

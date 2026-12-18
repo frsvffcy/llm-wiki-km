@@ -484,6 +484,9 @@ function elementsFrom(documentRef) {
     documentScope: documentRef.getElementById("ask-document-scope"),
     documentScopeLabel: documentRef.getElementById("ask-document-scope-label"),
     documentScopeClear: documentRef.getElementById("ask-document-scope-clear"),
+    mergeTarget: documentRef.getElementById("ask-merge-target"),
+    mergeTargetLabel: documentRef.getElementById("ask-merge-target-label"),
+    mergeTargetClear: documentRef.getElementById("ask-merge-target-clear"),
     result: documentRef.getElementById("ask-result"),
     empty: documentRef.getElementById("result-empty"),
     error: documentRef.getElementById("result-error"),
@@ -528,6 +531,8 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
   let lastGroundedSubmission = null;
   let requestedDocumentId = null;
   let activeDocumentId = null;
+  // #747 常駐問題更新目標（路由提示；後端 ingress 重新驗證）。
+  let mergeTargetKnowledgeId = null;
   const previewFocus = createDynamicPanelFocus({ panel: elements.sourcePreview,
     heading: elements.sourcePreviewHeading, documentRef });
   let workspaceEpoch = 0;
@@ -617,6 +622,63 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
     } catch {
       if (epoch === workspaceEpoch && requestedDocumentId === documentId) {
         renderScope("", false);
+      }
+    }
+  }
+
+  function renderMergeTarget(label) {
+    if (!elements.mergeTarget || !elements.mergeTargetLabel) return;
+    if (!mergeTargetKnowledgeId) {
+      elements.mergeTarget.hidden = true;
+      elements.mergeTargetLabel.textContent = "";
+      return;
+    }
+    elements.mergeTarget.hidden = false;
+    elements.mergeTargetLabel.textContent =
+      `更新目標：${label}（新答案保存後經審核更新此頁，不會建立新頁）`;
+  }
+
+  function clearMergeTarget() {
+    mergeTargetKnowledgeId = null;
+    renderMergeTarget("");
+  }
+
+  // #747 一鍵重問：由 Wiki 頁帶入原始問題預填與更新目標。問題只預填不自動送出，
+  // 全程人觸發；target 先向後端確認存在於目前工作區，失效則清除並如實提示。
+  async function loadMergeTarget() {
+    const view = documentRef.defaultView;
+    const hash = view && view.location ? String(view.location.hash || "") : "";
+    if (!hash.startsWith("#/ask")) return;
+    const query = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
+    const params = new URLSearchParams(query);
+    const target = params.get("targetKnowledgeId");
+    const question = params.get("question");
+    if (question && question.trim() && elements.question.value !== question) {
+      elements.question.value = question.slice(0, 4000);
+    }
+    if (!target || /[\s/#?]/.test(target) || target.length > 128) {
+      clearMergeTarget();
+      return;
+    }
+    mergeTargetKnowledgeId = target;
+    renderMergeTarget("正在確認頁面…");
+    try {
+      const response = await fetchImpl(`/api/v1/wiki/${encodeURIComponent(target)}`, {
+        headers: { Accept: "application/json" }
+      });
+      const payload = await response.json();
+      if (mergeTargetKnowledgeId !== target) return;
+      const page = payload && payload.data;
+      if (!response.ok || !page || page.knowledgeId !== target) {
+        clearMergeTarget();
+        elements.hint.textContent = "更新目標頁面不存在或不在目前工作區，已改為一般提問。";
+        return;
+      }
+      renderMergeTarget(page.title || target);
+    } catch {
+      if (mergeTargetKnowledgeId === target) {
+        clearMergeTarget();
+        elements.hint.textContent = "無法確認更新目標頁面，已改為一般提問。";
       }
     }
   }
@@ -720,7 +782,9 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
           answerText: data.answer,
           provider: data.providerMetadata && data.providerMetadata.provider,
           model: data.providerMetadata && data.providerMetadata.model,
-          citations
+          citations,
+          // #747: 有更新目標時建立 MERGE proposal；後端重新驗證 target。
+          ...(mergeTargetKnowledgeId ? { targetKnowledgeId: mergeTargetKnowledgeId } : {})
         })
       });
       let envelope;
@@ -731,13 +795,17 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
         const code = envelope && envelope.error && envelope.error.code;
         elements.toProposalHint.textContent = code === "ASK_CITATION_INVALID"
           ? "保存失敗：引用的證據已失效或不在目前工作區，請重新提問後再試。"
-          : "保存失敗，請稍後再試。";
+          : code === "WIKI_PAGE_NOT_FOUND"
+            ? "保存失敗：更新目標頁面不存在或不在目前工作區。"
+            : "保存失敗，請稍後再試。";
         return;
       }
       const duplicate = envelope.data && envelope.data.duplicate;
       elements.toProposalHint.textContent = duplicate
         ? "此結果先前已保存成知識，可前往審核繼續。"
-        : "已保存成知識並進入審核（不會立即發布）。核准後會自動準備可預覽的草稿，最後由你決定是否發布。";
+        : mergeTargetKnowledgeId
+          ? "已保存為更新提案並進入審核（不會立即發布）。核准後草稿會呈現新舊內容差異，最後由你決定是否發布更新此頁。"
+          : "已保存成知識並進入審核（不會立即發布）。核准後會自動準備可預覽的草稿，最後由你決定是否發布。";
       elements.toProposal.disabled = true;
       // Preserve the authoritative proposal identity across the Browser handoff (#645).
       // The route value is only a navigation hint; Review re-fetches the proposal from
@@ -874,6 +942,7 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
         });
       }
       loadDocumentScope();
+      loadMergeTarget();
     });
   }
   if (typeof documentRef.addEventListener === "function") {
@@ -884,6 +953,7 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
         error: elements.sourcePreviewError, notFound: elements.sourcePreviewNotFound,
         metadata: elements.sourcePreviewMeta, preview: elements.sourcePreviewBody });
       clearScope({ invalidate: false });
+      clearMergeTarget();
       lastGroundedSubmission = null;
       elements.empty.hidden = false;
       elements.answer.hidden = true;
@@ -892,10 +962,14 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
       elements.citations.replaceChildren();
     });
   }
+  if (elements.mergeTargetClear) {
+    elements.mergeTargetClear.addEventListener("click", clearMergeTarget);
+  }
   setRetrievalModeOptions(false);
   loadDocumentScope();
+  loadMergeTarget();
   return { submit, proposeFromAnswer, viewRetrievalDiagnostics, openInlinePreview,
-    loadDocumentScope, clearScope };
+    loadDocumentScope, clearScope, loadMergeTarget, clearMergeTarget };
 }
 
 export function bootstrapAskUi(documentRef = document) {

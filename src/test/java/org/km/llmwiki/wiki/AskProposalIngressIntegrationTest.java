@@ -94,6 +94,128 @@ class AskProposalIngressIntegrationTest extends IsolatedIntegrationTest {
     }
 
     @Test
+    void mergeIngressUpdatesExistingPageThroughGovernedFlowWithoutDuplicatePage() throws Exception {
+        // #747 AC-01: 重問新答案指定 target 建立 MERGE proposal，經核准、草稿 diff
+        // 審核、明確發布更新既有頁（revision 前進），不產生重複頁。
+        seedWorkspaceWithSources();
+        activate(lookupWorkspaceId("active"));
+        String mergeBody = """
+                {
+                  "question": "transformer 的核心架構原則是什麼？",
+                  "answerText": "更新後的答案：self-attention 加上正規化與殘差連接。",
+                  "provider": "openai-compatible",
+                  "model": "gpt-test",
+                  "targetKnowledgeId": "wiki-attention",
+                  "citations": [
+                    {"evidenceId": "E1", "kind": "SOURCE", "sourceChunkId": %d}
+                  ]
+                }
+                """.formatted(seededChunkId);
+        mockMvc.perform(post("/api/v1/ask/proposals")
+                        .contentType("application/json").content(mergeBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.proposal.action").value("MERGE"))
+                .andExpect(jsonPath("$.data.proposal.status").value("REVIEW"))
+                .andExpect(jsonPath("$.data.duplicate").value(false));
+
+        // 同一答案對同一 target 重複提交仍冪等；不帶 target 的 CREATE 是不同提案。
+        mockMvc.perform(post("/api/v1/ask/proposals")
+                        .contentType("application/json").content(mergeBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.duplicate").value(true))
+                .andExpect(jsonPath("$.data.proposal.id").value(firstProposalId()));
+
+        String approved = mockMvc.perform(patch("/api/v1/proposals/{id}/status", firstProposalId())
+                        .contentType("application/json").content("{\"status\":\"APPROVED\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long draftId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(approved)
+                .path("data").path("autoDraft").path("draftId").asLong();
+        org.assertj.core.api.Assertions.assertThat(draftId).isPositive();
+
+        // 新舊答案 diff 審核呈現：舊內容移除、新答案加入。
+        mockMvc.perform(get("/api/v1/wiki-drafts/{id}/diff", draftId))
+                .andExpect(status().isOk())
+                .andExpect(result -> org.assertj.core.api.Assertions.assertThat(
+                        result.getResponse().getContentAsString())
+                        .contains("更新後的答案"));
+
+        mockMvc.perform(post("/api/v1/wiki-drafts/{id}/publish", draftId))
+                .andExpect(result -> org.assertj.core.api.Assertions.assertThat(
+                        result.getResponse().getStatus()).isIn(200, 201));
+
+        // 同一頁 revision 2 -> 3，頁面總數不變；standingQuestion 供下次重問預填。
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}", "wiki-attention"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.revision").value(3))
+                .andExpect(jsonPath("$.data.standingQuestion")
+                        .value("transformer 的核心架構原則是什麼？"))
+                .andExpect(result -> org.assertj.core.api.Assertions.assertThat(
+                        result.getResponse().getContentAsString()).contains("更新後的答案"));
+        Long pageCount = db().sql("SELECT COUNT(*) FROM knowledge_page WHERE status = 'PUBLISHED'")
+                .query(Long.class).single();
+        org.assertj.core.api.Assertions.assertThat(pageCount).isEqualTo(1L);
+    }
+
+    @Test
+    void unknownOrForeignMergeTargetFailsClosedWithoutPersisting() throws Exception {
+        // #747 AC-02: target 未知或跨 workspace 一律 typed 404、不洩漏、不持久化。
+        seedWorkspaceWithSources();
+        activate(lookupWorkspaceId("active"));
+        String body = """
+                {
+                  "question": "q",
+                  "answerText": "a",
+                  "provider": "p",
+                  "model": "m",
+                  "targetKnowledgeId": "wiki-does-not-exist",
+                  "citations": [
+                    {"evidenceId": "E1", "kind": "SOURCE", "sourceChunkId": %d}
+                  ]
+                }
+                """.formatted(seededChunkId);
+        mockMvc.perform(post("/api/v1/ask/proposals")
+                        .contentType("application/json").content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("WIKI_PAGE_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void sameAnswerWithAndWithoutTargetAreDistinctProposals() throws Exception {
+        // #747 dedup 語意：同一答案 CREATE 與 MERGE 不互相 dedup。
+        seedWorkspaceWithSources();
+        activate(lookupWorkspaceId("active"));
+        String createBody = """
+                {
+                  "question": "transformer 的核心架構原則是什麼？",
+                  "answerText": "Transformer 以 self-attention 為核心。",
+                  "provider": "openai-compatible",
+                  "model": "gpt-test",
+                  "citations": [
+                    {"evidenceId": "E1", "kind": "SOURCE", "sourceChunkId": %d}
+                  ]
+                }
+                """.formatted(seededChunkId);
+        String mergeBody = createBody.replace("\"citations\"",
+                "\"targetKnowledgeId\": \"wiki-attention\", \"citations\"");
+        mockMvc.perform(post("/api/v1/ask/proposals")
+                        .contentType("application/json").content(createBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.proposal.action").value("CREATE"));
+        mockMvc.perform(post("/api/v1/ask/proposals")
+                        .contentType("application/json").content(mergeBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.proposal.action").value("MERGE"))
+                .andExpect(jsonPath("$.data.duplicate").value(false));
+        mockMvc.perform(get("/api/v1/proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+    }
+
+    @Test
     void identicalSubmissionsDeduplicateToTheSameProposal() throws Exception {
         seedWorkspaceWithSources();
         activate(lookupWorkspaceId("active"));

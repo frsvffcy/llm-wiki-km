@@ -38,6 +38,16 @@
   （`GET /api/v1/wiki/{knowledgeId}`）additive 帶 `summary` 與 `outline`。
   新發佈頁 frontmatter 保留受控 `summary` 欄位；舊頁無此欄位仍可讀取。
   MCP `km_wiki_read`（`knowledgeId`＋可選 `tier`，預設 `L0`）共用同一 projection。
+  單頁讀取另 additive 帶 `standingQuestion`：頁面源自 Ask ingress 時的原始問題
+  （供一鍵重問預填），非 Ask 來源為 null。
+- Ask → Proposal ingress（`POST /api/v1/ask/proposals`）為獨立的人觸發 mutation
+  command，Ask 本身維持唯讀。可選 `targetKnowledgeId` 指定常駐問題更新目標：
+  缺席時建立 CREATE proposal；提供時後端在 mutation 當下重新驗證 target 為目前
+  workspace 的已發布頁（未知／跨 workspace 回 typed 404、不洩漏存在性），建立
+  MERGE proposal（`mergeTargetReference` 為 `WIKI:<knowledgeId>`，draft
+  title／pageType 沿用 target），經既有 Proposal → Draft → 人工審核 → Publish
+  更新既有頁、不產生重複頁。引用現行性驗證與 fail-closed 不變；dedup
+  hash 納入 target，同一答案對不同 target 是不同提案。無排程／訂閱。
 - Wiki 唯讀匯出（`GET /api/v1/wiki/export`，可選 `includeSources=true` 一併打包來源
   archive 原檔）回傳可攜 Markdown 包 ZIP（canonical Markdown＋`index.md`＋
   `knowledge-index.json` 對照表），是成功 envelope 的唯一二進位例外；失敗仍為
