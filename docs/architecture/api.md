@@ -48,6 +48,16 @@
   title／pageType 沿用 target），經既有 Proposal → Draft → 人工審核 → Publish
   更新既有頁、不產生重複頁。引用現行性驗證與 fail-closed 不變；dedup
   hash 納入 target，同一答案對不同 target 是不同提案。無排程／訂閱。
+- 知識缺口標記（`POST /api/v1/ask/knowledge-gaps`）為獨立的人觸發 mutation：
+  只有使用者在證據不足（`INSUFFICIENT_EVIDENCE`）結果按下「標記為知識缺口」
+  才寫入，Ask 本身不做被動 telemetry。provider 類 `FAILED` 與 `ANSWERED`
+  回 typed 422 `KNOWLEDGE_GAP_NOT_ELIGIBLE` 且不持久化。聚合以正規化問題
+  hash 計數（outcome、retrieved 數、first/last seen），不存答案與完整對話；
+  問題文字僅因顯式標記保存。1 次標記即進 pull-based 清單
+  （`GET /api/v1/ask/knowledge-gaps`），累計達 3 次標示 `repeated`；
+  `POST /api/v1/ask/knowledge-gaps/{id}/dismiss` 為人工忽略，90 天未再
+  標記的項目自動淡出（不刪除，再次標記重新浮現）。workspace-scoped；
+  處置由人決定，不自動建 Proposal。
 - Wiki 唯讀匯出（`GET /api/v1/wiki/export`，可選 `includeSources=true` 一併打包來源
   archive 原檔）回傳可攜 Markdown 包 ZIP（canonical Markdown＋`index.md`＋
   `knowledge-index.json` 對照表），是成功 envelope 的唯一二進位例外；失敗仍為

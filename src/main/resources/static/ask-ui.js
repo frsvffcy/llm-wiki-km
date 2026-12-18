@@ -338,6 +338,13 @@ export function renderAskResponse(elements, payload, documentRef = document) {
   if (data.status === "INSUFFICIENT_EVIDENCE" || data.insufficientEvidence === true) {
     renderInsufficientState(elements, data.executionMetadata);
     elements.insufficient.hidden = false;
+    // #749：證據不足時提供顯式「標記為知識缺口」入口（人觸發才記錄）。
+    if (elements.markGap) {
+      elements.markGap.disabled = false;
+    }
+    if (elements.markGapHint) {
+      elements.markGapHint.textContent = "";
+    }
     renderContextDiagnostics(elements, data.executionMetadata, documentRef);
     return;
   }
@@ -474,6 +481,51 @@ function showError(elements, error) {
   }
 }
 
+// #749 pull-based 知識缺口清單：只 render 後端投影（次數、重複標示、
+// first/last seen），處置由人決定；dismiss 為人工忽略。不自動建 Proposal。
+export function renderKnowledgeGaps(elements, items, documentRef = document) {
+  if (!elements.gapList) return;
+  elements.gapList.replaceChildren();
+  const list = Array.isArray(items) ? items : [];
+  if (elements.gapHint) {
+    elements.gapHint.textContent = list.length === 0
+      ? "目前沒有待補的知識缺口。"
+      : `共 ${list.length} 項待補缺口。`;
+  }
+  list.forEach(item => {
+    const data = item && typeof item === "object" ? item : {};
+    const row = documentRef.createElement("li");
+    row.className = "citation-item";
+    const content = documentRef.createElement("div");
+    appendTextElement(documentRef, content, "p", "citation-title",
+      typeof data.question === "string" ? data.question : "");
+    const parts = [];
+    if (Number.isInteger(data.markCount) && data.markCount > 0) {
+      parts.push(`標記 ${data.markCount} 次`);
+    }
+    if (data.repeated === true) {
+      parts.push("重複出現，建議優先補充");
+    }
+    if (Number.isInteger(data.lastRetrievedEvidenceCount)) {
+      parts.push(`最近檢索證據 ${data.lastRetrievedEvidenceCount} 筆`);
+    }
+    if (typeof data.lastSeenAt === "string" && data.lastSeenAt) {
+      parts.push(`最近標記 ${data.lastSeenAt.slice(0, 10)}`);
+    }
+    appendTextElement(documentRef, content, "p", "citation-meta", parts.join(" · "));
+    if (Number.isSafeInteger(data.id) && data.id > 0) {
+      const dismiss = documentRef.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "citation-locate";
+      dismiss.textContent = "忽略此項目";
+      dismiss.setAttribute("data-gap-id", String(data.id));
+      content.append(dismiss);
+    }
+    row.append(content);
+    elements.gapList.append(row);
+  });
+}
+
 function elementsFrom(documentRef) {
   return {
     form: documentRef.getElementById("ask-form"),
@@ -495,6 +547,11 @@ function elementsFrom(documentRef) {
     insufficient: documentRef.getElementById("result-insufficient"),
     insufficientTitle: documentRef.getElementById("insufficient-title"),
     insufficientMessage: documentRef.getElementById("insufficient-message"),
+    markGap: documentRef.getElementById("ask-mark-gap"),
+    markGapHint: documentRef.getElementById("ask-mark-gap-hint"),
+    gapList: documentRef.getElementById("knowledge-gap-list"),
+    gapHint: documentRef.getElementById("knowledge-gap-hint"),
+    gapRefresh: documentRef.getElementById("knowledge-gap-refresh"),
     answer: documentRef.getElementById("result-answer"),
     answerText: documentRef.getElementById("answer-text"),
     metadata: documentRef.getElementById("provider-metadata"),
@@ -528,7 +585,10 @@ function elementsFrom(documentRef) {
 export function createAskController(elements, fetchImpl = fetch, documentRef = document) {
   let inFlight = false;
   let proposalInFlight = false;
+  let gapMarkInFlight = false;
   let lastGroundedSubmission = null;
+  // #749：最近一次證據不足的提問，供顯式標記使用（不自動記錄）。
+  let lastInsufficientSubmission = null;
   let requestedDocumentId = null;
   let activeDocumentId = null;
   // #747 常駐問題更新目標（路由提示；後端 ingress 重新驗證）。
@@ -741,6 +801,17 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
           documentId: activeDocumentId,
           data: payload.data
         };
+        const diagnostics = payload.data.executionMetadata
+          && payload.data.executionMetadata.contextDiagnostics;
+        lastInsufficientSubmission =
+          payload.data.status === "INSUFFICIENT_EVIDENCE"
+            ? {
+              question: question.trim(),
+              retrievedEvidenceCount: diagnostics
+                && Number.isInteger(diagnostics.retrievedEvidenceCount)
+                ? diagnostics.retrievedEvidenceCount : 0
+            }
+            : null;
         renderAskResponse(elements, payload, documentRef);
       }
     } catch {
@@ -819,6 +890,90 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
       elements.toProposalHint.textContent = "保存失敗，請稍後再試。";
     } finally {
       proposalInFlight = false;
+    }
+  }
+
+  // #749 顯式標記知識缺口：獨立的人觸發 mutation，Ask 本身不記錄任何訊號。
+  // 只送問題與 outcome／retrieved 數，不送答案或完整對話；不自動建 Proposal。
+  async function markKnowledgeGap() {
+    if (gapMarkInFlight || !lastInsufficientSubmission) return;
+    gapMarkInFlight = true;
+    if (elements.markGap) elements.markGap.disabled = true;
+    if (elements.markGapHint) elements.markGapHint.textContent = "標記中…";
+    try {
+      const response = await fetchImpl("/api/v1/ask/knowledge-gaps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          question: lastInsufficientSubmission.question,
+          outcome: "INSUFFICIENT_EVIDENCE",
+          retrievedEvidenceCount: lastInsufficientSubmission.retrievedEvidenceCount
+        })
+      });
+      let envelope;
+      try { envelope = await response.json(); } catch { envelope = {}; }
+      if (!response.ok) {
+        if (elements.markGap) elements.markGap.disabled = false;
+        if (elements.markGapHint) {
+          elements.markGapHint.textContent = "標記失敗，請稍後再試。";
+        }
+        return;
+      }
+      const count = envelope.data && envelope.data.markCount;
+      if (elements.markGapHint) {
+        elements.markGapHint.textContent = Number.isInteger(count) && count > 1
+          ? `已標記為知識缺口（累計 ${count} 次），可在下方清單檢視。`
+          : "已標記為知識缺口，可在下方清單檢視。";
+      }
+      await loadKnowledgeGaps();
+    } catch {
+      if (elements.markGap) elements.markGap.disabled = false;
+      if (elements.markGapHint) {
+        elements.markGapHint.textContent = "標記失敗，請稍後再試。";
+      }
+    } finally {
+      gapMarkInFlight = false;
+    }
+  }
+
+  async function loadKnowledgeGaps() {
+    if (!elements.gapList) return;
+    const epoch = workspaceEpoch;
+    try {
+      const response = await fetchImpl("/api/v1/ask/knowledge-gaps", {
+        headers: { Accept: "application/json" }
+      });
+      const payload = await response.json();
+      if (epoch !== workspaceEpoch) return;
+      if (!response.ok || !payload.data) {
+        if (elements.gapHint) {
+          elements.gapHint.textContent = "知識缺口清單暫時無法取得。";
+        }
+        return;
+      }
+      renderKnowledgeGaps(elements, payload.data.items, documentRef);
+    } catch {
+      if (epoch === workspaceEpoch && elements.gapHint) {
+        elements.gapHint.textContent = "知識缺口清單暫時無法取得。";
+      }
+    }
+  }
+
+  async function dismissKnowledgeGap(id) {
+    try {
+      const response = await fetchImpl(`/api/v1/ask/knowledge-gaps/${id}/dismiss`, {
+        method: "POST",
+        headers: { Accept: "application/json" }
+      });
+      if (response.ok) {
+        await loadKnowledgeGaps();
+      } else if (elements.gapHint) {
+        elements.gapHint.textContent = "忽略失敗，請重新整理後再試。";
+      }
+    } catch {
+      if (elements.gapHint) {
+        elements.gapHint.textContent = "忽略失敗，請稍後再試。";
+      }
     }
   }
 
@@ -905,6 +1060,25 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
   if (elements.toProposal) {
     elements.toProposal.addEventListener("click", proposeFromAnswer);
   }
+  if (elements.markGap) {
+    elements.markGap.addEventListener("click", markKnowledgeGap);
+  }
+  if (elements.gapRefresh) {
+    elements.gapRefresh.addEventListener("click", loadKnowledgeGaps);
+  }
+  if (elements.gapList && typeof elements.gapList.addEventListener === "function") {
+    elements.gapList.addEventListener("click", clickEvent => {
+      const target = clickEvent.target;
+      const raw = target && typeof target.getAttribute === "function"
+        ? target.getAttribute("data-gap-id")
+        : null;
+      const id = raw && /^[1-9][0-9]*$/.test(raw) ? Number(raw) : null;
+      if (id !== null && Number.isSafeInteger(id)) {
+        clickEvent.preventDefault();
+        return dismissKnowledgeGap(id);
+      }
+    });
+  }
   if (elements.viewRetrieval) {
     elements.viewRetrieval.addEventListener("click", viewRetrievalDiagnostics);
   }
@@ -943,6 +1117,7 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
       }
       loadDocumentScope();
       loadMergeTarget();
+      if (hash.startsWith("#/ask")) loadKnowledgeGaps();
     });
   }
   if (typeof documentRef.addEventListener === "function") {
@@ -955,11 +1130,14 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
       clearScope({ invalidate: false });
       clearMergeTarget();
       lastGroundedSubmission = null;
+      lastInsufficientSubmission = null;
       elements.empty.hidden = false;
       elements.answer.hidden = true;
       elements.insufficient.hidden = true;
       elements.error.hidden = true;
       elements.citations.replaceChildren();
+      if (elements.gapList) elements.gapList.replaceChildren();
+      loadKnowledgeGaps();
     });
   }
   if (elements.mergeTargetClear) {
@@ -968,8 +1146,10 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
   setRetrievalModeOptions(false);
   loadDocumentScope();
   loadMergeTarget();
+  loadKnowledgeGaps();
   return { submit, proposeFromAnswer, viewRetrievalDiagnostics, openInlinePreview,
-    loadDocumentScope, clearScope, loadMergeTarget, clearMergeTarget };
+    loadDocumentScope, clearScope, loadMergeTarget, clearMergeTarget,
+    markKnowledgeGap, loadKnowledgeGaps, dismissKnowledgeGap };
 }
 
 export function bootstrapAskUi(documentRef = document) {
