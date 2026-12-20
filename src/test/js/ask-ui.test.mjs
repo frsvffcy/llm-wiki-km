@@ -1511,3 +1511,60 @@ test("常駐問題重問預填問題並以 target 建立 MERGE 提案（#747）"
   assert.match(elements.toProposalHint.textContent, /更新提案/u);
   assert.match(elements.toProposalHint.textContent, /不會立即發布/u);
 });
+
+test("insufficient result offers explicit knowledge-gap marking without auto-recording (#749)", async () => {
+  const elements = uiElements();
+  elements.markGap = new FakeElement();
+  elements.markGapHint = new FakeElement();
+  elements.gapList = new FakeElement();
+  elements.gapHint = new FakeElement();
+  elements.gapRefresh = new FakeElement();
+  elements.question.value = "公司差旅上限是多少";
+  elements.retrievalMode.value = "HYBRID_FTS";
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), method: options?.method, body: options?.body });
+    if (String(url) === "/api/v1/ask") {
+      return { ok: true, async json() { return { data: {
+        status: "INSUFFICIENT_EVIDENCE", insufficientEvidence: true, citations: [],
+        executionMetadata: { contextDiagnostics: { retrievedEvidenceCount: 0,
+          admittedEvidenceCount: 0, answerContextBlockCount: 0,
+          providerUsageStatus: "NOT_ATTEMPTED" } } } }; } };
+    }
+    if (String(url) === "/api/v1/ask/knowledge-gaps" && options?.method === "POST") {
+      return { ok: true, async json() { return { data: {
+        id: 7, question: "公司差旅上限是多少", markCount: 1, repeated: false } }; } };
+    }
+    if (String(url) === "/api/v1/ask/knowledge-gaps") {
+      return { ok: true, async json() { return { data: { workspaceId: 1, items: [{
+        id: 7, question: "公司差旅上限是多少", outcome: "INSUFFICIENT_EVIDENCE",
+        markCount: 3, repeated: true, lastRetrievedEvidenceCount: 0,
+        firstSeenAt: "2026-12-01T00:00:00Z", lastSeenAt: "2026-12-18T00:00:00Z" }] } }; } };
+    }
+    return { ok: true, async json() { return { data: { disclosures: [] } }; } };
+  };
+  createAskController(elements, fetchImpl, routedDocument());
+  // 初始載入只讀清單；提問本身不記錄任何缺口（無被動 telemetry）。
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  assert.equal(elements.insufficient.hidden, false);
+  assert.equal(elements.markGap.disabled, false);
+  assert.equal(calls.filter(call => call.method === "POST"
+    && call.url === "/api/v1/ask/knowledge-gaps").length, 0);
+
+  await elements.markGap.handlers.get("click")();
+  const markCall = calls.find(call => call.method === "POST"
+    && call.url === "/api/v1/ask/knowledge-gaps");
+  assert.ok(markCall, "顯式點擊才送出標記");
+  const body = JSON.parse(markCall.body);
+  assert.deepEqual(body, { question: "公司差旅上限是多少",
+    outcome: "INSUFFICIENT_EVIDENCE", retrievedEvidenceCount: 0 });
+  assert.match(elements.markGapHint.textContent, /已標記為知識缺口/u);
+  assert.equal(elements.markGap.disabled, true);
+  // 清單 render 後端投影：次數、重複標示、dismiss 入口。
+  assert.equal(elements.gapList.children.length, 1);
+  const rendered = flatText(elements.gapList);
+  assert.match(rendered, /公司差旅上限是多少/u);
+  assert.match(rendered, /標記 3 次/u);
+  assert.match(rendered, /重複出現/u);
+  assert.match(rendered, /忽略此項目/u);
+});
