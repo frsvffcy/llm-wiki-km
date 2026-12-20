@@ -67,6 +67,7 @@ class GraphEvidenceVendorNeutralContractTest {
                 .extracting(component -> component.getType().getPackageName())
                 .allMatch(packageName -> packageName.equals("org.km.llmwiki.rag")
                         || packageName.equals("org.km.llmwiki.graph")
+                        || packageName.equals("org.km.llmwiki.search")
                         || packageName.equals("java.util"));
         assertThat(GraphEvidenceAdmissionResult.class.getRecordComponents())
                 .extracting(component -> component.getType().getPackageName())
