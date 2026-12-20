@@ -4,5 +4,5 @@ record SourceFtsSearchMatch(long workspaceId, long sourceChunkId, long documentI
                             String documentName, int chunkNo, Integer pageNo,
                             String section, String headingPath, String indexedContentHash,
                             String documentFingerprint, int eligibleChunkCount, String snippet,
-                            double rawRank) {
+                            double rawRank, String ingestedAt) {
 }

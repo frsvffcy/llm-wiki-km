@@ -6,13 +6,18 @@ import org.km.llmwiki.rag.RetrievalMode;
 import java.util.Set;
 
 /** Public request boundary for one stateless Ask operation. */
-public record AskApiRequest(String question, RetrievalMode retrievalMode, Long documentId) {
+public record AskApiRequest(String question, RetrievalMode retrievalMode, Long documentId,
+                            String publishedAfter, String publishedBefore) {
 
     private static final Set<String> ALLOWED_FIELDS = Set.of(
-            "question", "retrievalMode", "documentId");
+            "question", "retrievalMode", "documentId", "publishedAfter", "publishedBefore");
 
     public AskApiRequest(String question, RetrievalMode retrievalMode) {
-        this(question, retrievalMode, null);
+        this(question, retrievalMode, null, null, null);
+    }
+
+    public AskApiRequest(String question, RetrievalMode retrievalMode, Long documentId) {
+        this(question, retrievalMode, documentId, null, null);
     }
 
     static AskApiRequest fromJson(JsonNode body) {
@@ -47,10 +52,24 @@ public record AskApiRequest(String question, RetrievalMode retrievalMode, Long d
             }
             scopedDocumentId = documentId.longValue();
         }
-        return new AskApiRequest(question.textValue(), mode, scopedDocumentId);
+        return new AskApiRequest(question.textValue(), mode, scopedDocumentId,
+                optionalText(body, "publishedAfter"), optionalText(body, "publishedBefore"));
+    }
+
+    private static String optionalText(JsonNode body, String field) {
+        JsonNode node = body.get(field);
+        if (node == null) {
+            return null;
+        }
+        if (!node.isTextual()) {
+            throw new IllegalArgumentException(field + " must be a string");
+        }
+        return node.textValue();
     }
 
     public AskApiRequest {
+        // Fail-closed parse of the opt-in #751 system-time range at the public boundary.
+        org.km.llmwiki.search.SystemTimeRange.parse(publishedAfter, publishedBefore);
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("question must not be blank");
         }
@@ -67,6 +86,7 @@ public record AskApiRequest(String question, RetrievalMode retrievalMode, Long d
     }
 
     AskRequest toApplicationRequest() {
-        return AskRequest.defaults(question, retrievalMode, documentId);
+        return AskRequest.defaults(question, retrievalMode, documentId,
+                org.km.llmwiki.search.SystemTimeRange.parse(publishedAfter, publishedBefore));
     }
 }

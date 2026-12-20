@@ -49,6 +49,14 @@ public class SearchService {
     public PageResponse<List<SearchResult>> search(String query, String corpusValue,
                                                     String pageTypeValue, Long documentId,
                                                     Integer page, Integer size) {
+        return search(query, corpusValue, pageTypeValue, documentId, page, size, null, null);
+    }
+
+    public PageResponse<List<SearchResult>> search(String query, String corpusValue,
+                                                    String pageTypeValue, Long documentId,
+                                                    Integer page, Integer size,
+                                                    String publishedAfter, String publishedBefore) {
+        SystemTimeRange timeRange = SystemTimeRange.parse(publishedAfter, publishedBefore);
         SearchCorpus corpus = SearchCorpus.from(corpusValue);
         String pageType = validatePageType(pageTypeValue);
         Long validatedDocumentId = validateDocumentId(documentId);
@@ -56,7 +64,7 @@ public class SearchService {
         int pageNumber = validatePage(page);
         int pageSize = validateSize(size);
         SearchCandidatePage candidates = findCandidates(new SearchQuery(query, corpus, pageType,
-                validatedDocumentId, pageNumber, pageSize));
+                validatedDocumentId, pageNumber, pageSize, timeRange));
         return PageResponse.of(candidates.items().stream().map(SearchResult::from).toList(),
                 candidates.page(), candidates.size(), candidates.totalElements());
     }
@@ -116,12 +124,13 @@ public class SearchService {
         if (includesWiki(query.corpus()) && wikiTotal > 0) {
             addWikiResults(fused, provenance,
                     repository.searchWiki(workspace.id(), normalizedQuery, query.pageType(),
-                            (int) Math.min(wikiTotal, candidateLimit)));
+                            (int) Math.min(wikiTotal, candidateLimit), query.timeRange()));
         }
         if (includesSource(query.corpus()) && sourceTotal > 0) {
             addSourceResults(fused, provenance,
                     repository.searchSource(workspace.id(), effectiveQuery, query.documentId(),
-                            (int) Math.min(sourceTotal, candidateLimit), freshSourceDocumentIds));
+                            (int) Math.min(sourceTotal, candidateLimit), freshSourceDocumentIds,
+                            query.timeRange()));
         }
 
         fused.sort(RESULT_ORDER);
@@ -141,14 +150,15 @@ public class SearchService {
 
     private long countWiki(SearchQuery query, long workspaceId, String effectiveQuery) {
         return includesWiki(query.corpus())
-                ? repository.countWikiSearch(workspaceId, effectiveQuery, query.pageType()) : 0;
+                ? repository.countWikiSearch(workspaceId, effectiveQuery, query.pageType(),
+                        query.timeRange()) : 0;
     }
 
     private long countSource(SearchQuery query, long workspaceId, String effectiveQuery,
                              Set<Long> freshSourceDocumentIds) {
         return includesSource(query.corpus())
                 ? repository.countSourceSearch(workspaceId, effectiveQuery, query.documentId(),
-                freshSourceDocumentIds) : 0;
+                freshSourceDocumentIds, query.timeRange()) : 0;
     }
 
     private static boolean isScopedSourceQuery(SearchQuery query) {
@@ -193,7 +203,8 @@ public class SearchService {
                     SearchSnippet.bounded(match.snippet()), workspace,
                     match.knowledgeId(), match.title(), match.pageType(), match.path(), match.revision(),
                     match.indexedContentHash(), null, null,
-                    null, null, null, null, null, null, null));
+                    null, null, null, null, null, null, null)
+                    .withSystemTimestamps(match.publishedAt(), null));
         }
     }
 
@@ -208,7 +219,8 @@ public class SearchService {
                     null, null, null, null, null, match.indexedContentHash(),
                     match.documentFingerprint(), match.eligibleChunkCount(),
                     match.sourceChunkId(), match.documentId(), match.documentName(), match.chunkNo(),
-                    match.pageNo(), match.section(), match.headingPath()));
+                    match.pageNo(), match.section(), match.headingPath())
+                    .withSystemTimestamps(null, match.ingestedAt()));
         }
     }
 

@@ -381,7 +381,7 @@ class McpToolInputContractTest {
         McpToolResult valid = executor.execute("km_search",
                 parse("{\"query\":\"q\",\"corpus\":\"WIKI\"}"));
         assertThat(valid.isError()).isFalse();
-        verify(searchService).search("q", "WIKI", null, null, 0, 20);
+        verify(searchService).search("q", "WIKI", null, null, 0, 20, null, null);
     }
 
     @Test

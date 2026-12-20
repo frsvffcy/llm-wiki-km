@@ -25,16 +25,19 @@ public class RetrievalInspectorController {
 
     /** Compatibility entry used by internal parity tests and non-HTTP callers. */
     public ApiResponse<RetrievalInspectionResponse> inspect(String question, String mode) {
-        return inspect(question, mode, null);
+        return inspect(question, mode, null, null, null);
     }
 
     @GetMapping("/inspect")
     public ApiResponse<RetrievalInspectionResponse> inspect(
             @RequestParam(required = false) String question,
             @RequestParam(required = false) String mode,
-            @RequestParam(required = false) Long documentId) {
+            @RequestParam(required = false) Long documentId,
+            @RequestParam(required = false) String publishedAfter,
+            @RequestParam(required = false) String publishedBefore) {
         RetrievalInspectionReport report = inspectorService.inspect(
-                RetrievalInspectionMapper.validate(question, mode, documentId));
+                RetrievalInspectionMapper.validate(question, mode, documentId,
+                        publishedAfter, publishedBefore));
         return new ApiResponse<>(RetrievalInspectionMapper.toResponse(report));
     }
 }

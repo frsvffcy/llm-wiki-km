@@ -5,6 +5,7 @@ import {
   createInspectorController,
   errorMessage,
   renderInspection,
+  systemTimeBound,
   validateQuestion
 } from "../../main/resources/static/retrieval-inspector-ui.js";
 
@@ -467,4 +468,12 @@ test("白話說明區分本次檢視與先前回答的來源", async () => {
   assert.match(html, /最後可用來支持回答的來源（最終證據）/);
   assert.match(html, /不代表先前回答一定使用了這些來源/);
   assert.match(html, /系統用哪些問法找資料/);
+});
+
+test("#751 inspector systemTimeBound 留空不過濾、有值轉 ISO instant", async () => {
+  assert.equal(systemTimeBound(null), null);
+  assert.equal(systemTimeBound({ value: "  " }), null);
+  assert.match(systemTimeBound({ value: "2026-09-01T00:00" }), /^2026-08-31T|^2026-09-01T/u);
+  const html = await readFile(new URL("../../main/resources/static/index.html", import.meta.url), "utf8");
+  assert.match(html, /知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期/u);
 });

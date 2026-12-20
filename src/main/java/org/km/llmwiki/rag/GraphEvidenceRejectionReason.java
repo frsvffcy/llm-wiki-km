@@ -24,5 +24,7 @@ public enum GraphEvidenceRejectionReason {
     /** Path or entity provenance was built for a different projection version/snapshot. */
     STALE_PROVENANCE,
     /** Same canonical evidence identity was already admitted in this batch. */
-    DUPLICATE_IDENTITY
+    DUPLICATE_IDENTITY,
+    /** System timestamp outside the opt-in #751 time range. */
+    TIME_RANGE_EXCLUDED
 }

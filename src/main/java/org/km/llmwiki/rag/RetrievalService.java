@@ -152,7 +152,7 @@ public class RetrievalService {
         try {
             page = searchService.findCandidates(new SearchQuery(
                     request.query(), request.corpus(), null, scopedDocumentId(request),
-                    0, limits.candidateLimit()));
+                    0, limits.candidateLimit(), request.timeRange()));
         } catch (DataAccessException infrastructureFailure) {
             throw new RetrievalUnavailableException(
                     RetrievalUnavailableException.Dependency.SEARCH_INDEX,
@@ -261,7 +261,7 @@ public class RetrievalService {
         try {
             return searchService.findCandidates(new SearchQuery(
                     request.query(), request.corpus(), null, scopedDocumentId(request),
-                    0, limits.candidateLimit()));
+                    0, limits.candidateLimit(), request.timeRange()));
         } catch (DataAccessException infrastructureFailure) {
             throw new RetrievalUnavailableException(
                     RetrievalUnavailableException.Dependency.SEARCH_INDEX,
@@ -335,20 +335,20 @@ public class RetrievalService {
                     // candidate on the same workspace/currentness boundary; production
                     // (collector == null) performs no extra reads and keeps its selection.
                     RevalidationOutcome budgetOutcome = authorityRevalidator
-                            .revalidate(candidate, active.id(), sourceDocuments);
+                            .revalidate(candidate, active.id(), sourceDocuments, request.timeRange());
                     if (budgetOutcome.wasRejected()) {
                         collector.rejected(identity, budgetOutcome.rejectionReason().name());
                     } else {
                         collector.budgetExcluded(identity);
                     }
                     recordRemainingWithAuthority(ordered, index + 1, identities, active.id(),
-                            sourceDocuments, collector);
+                            sourceDocuments, collector, request.timeRange());
                 }
                 break;
             }
 
             RevalidationOutcome outcome = authorityRevalidator
-                    .revalidate(candidate, active.id(), sourceDocuments);
+                    .revalidate(candidate, active.id(), sourceDocuments, request.timeRange());
             if (outcome.wasRejected()) {
                 rejected++;
                 if (collector != null) {
@@ -369,7 +369,7 @@ public class RetrievalService {
                     // same authority-first attribution as the item-budget stop.
                     collector.budgetExcluded(identity);
                     recordRemainingWithAuthority(ordered, index + 1, identities, active.id(),
-                            sourceDocuments, collector);
+                            sourceDocuments, collector, request.timeRange());
                 }
                 break;
             }
@@ -384,7 +384,7 @@ public class RetrievalService {
             if (bounded.truncated() || evidence.size() >= limits.maxItems()) {
                 budgetTruncated |= hasFurtherUniqueCandidate(ordered, index + 1, identities);
                 recordRemainingWithAuthority(ordered, index + 1, identities, active.id(),
-                        sourceDocuments, collector);
+                        sourceDocuments, collector, request.timeRange());
                 break;
             }
         }
@@ -499,7 +499,8 @@ public class RetrievalService {
                                               Set<String> seen,
                                               long workspaceId,
                                               Map<Long, Optional<SourceSearchAuthorityDocument>> sourceDocuments,
-                                              RetrievalInspectionCollector collector) {
+                                              RetrievalInspectionCollector collector,
+                                              org.km.llmwiki.search.SystemTimeRange timeRange) {
         if (collector == null) {
             return;
         }
@@ -510,7 +511,7 @@ public class RetrievalService {
                 continue;
             }
             RevalidationOutcome outcome =
-                    authorityRevalidator.revalidate(candidate, workspaceId, sourceDocuments);
+                    authorityRevalidator.revalidate(candidate, workspaceId, sourceDocuments, timeRange);
             if (outcome.wasRejected()) {
                 collector.rejected(identity, outcome.rejectionReason().name());
             } else {

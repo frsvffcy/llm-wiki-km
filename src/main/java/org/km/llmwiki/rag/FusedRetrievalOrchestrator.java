@@ -77,11 +77,12 @@ public class FusedRetrievalOrchestrator {
     public EvidenceBundle retrieveFused(RetrievalRequest request,
                                         RetrievalInspectionCollector collector) {
         RetrievalBudgetPolicy.ResolvedBudget limits = RetrievalBudgetPolicy.resolve(request);
-        FusedEvidenceRequest fusedRequest = request.documentScope() == null
+        FusedEvidenceRequest fusedRequest = (request.documentScope() == null
                 ? FusedEvidenceRequest.of(request.query(), limits.maxItems(),
                         limits.maxCharacters(), true)
                 : FusedEvidenceRequest.scoped(request.query(), limits.maxItems(),
-                        limits.maxCharacters(), request.documentScope().documentId());
+                        limits.maxCharacters(), request.documentScope().documentId()))
+                .withTimeRange(request.timeRange());
         FusedEvidenceResult result = collector == null
                 ? fusedEvidenceService.fuse(fusedRequest)
                 : fusedEvidenceService.fuse(fusedRequest, collector);

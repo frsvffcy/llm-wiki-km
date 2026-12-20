@@ -25,7 +25,10 @@ public class SearchController {
             @RequestParam(required = false) String pageType,
             @RequestParam(required = false) Long documentId,
             @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size) {
-        return searchService.search(query, corpus, pageType, documentId, page, size);
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String publishedAfter,
+            @RequestParam(required = false) String publishedBefore) {
+        return searchService.search(query, corpus, pageType, documentId, page, size,
+                publishedAfter, publishedBefore);
     }
 }

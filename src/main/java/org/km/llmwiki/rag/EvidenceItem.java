@@ -25,7 +25,9 @@ public record EvidenceItem(
         Integer chunkNo,
         Integer pageNo,
         String section,
-        String headingPath
+        String headingPath,
+        String publishedAt,
+        String ingestedAt
 ) {
     public EvidenceItem {
         if (kind == null || stableId == null || stableId.isBlank() || workspace == null
@@ -33,6 +35,18 @@ public record EvidenceItem(
                 || contentHash == null || contentHash.isBlank()) {
             throw new IllegalArgumentException("Evidence identity, score, content, and hash are required");
         }
+    }
+
+    /** Compatibility constructor before #751 system-time exposure. */
+    public EvidenceItem(EvidenceKind kind, String stableId, EvidenceWorkspace workspace,
+                        double score, String content, String snippet, boolean contentTruncated,
+                        String contentHash, String knowledgeId, String title, String pageType,
+                        String path, Integer revision, Long sourceChunkId, Long documentId,
+                        String documentName, Integer chunkNo, Integer pageNo, String section,
+                        String headingPath) {
+        this(kind, stableId, workspace, score, content, snippet, contentTruncated, contentHash,
+                knowledgeId, title, pageType, path, revision, sourceChunkId, documentId,
+                documentName, chunkNo, pageNo, section, headingPath, null, null);
     }
 
     public String stableIdentity() {

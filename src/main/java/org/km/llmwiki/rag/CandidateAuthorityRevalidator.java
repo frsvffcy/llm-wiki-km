@@ -2,6 +2,7 @@ package org.km.llmwiki.rag;
 
 import org.jooq.exception.DataAccessException;
 import org.km.llmwiki.search.SearchCandidate;
+import org.km.llmwiki.search.SystemTimeRange;
 import org.km.llmwiki.search.SourceSearchAuthorityChunk;
 import org.km.llmwiki.search.SourceSearchAuthorityDocument;
 import org.km.llmwiki.search.SourceSearchAuthorityRepository;
@@ -38,12 +39,19 @@ final class CandidateAuthorityRevalidator {
 
     RevalidationOutcome revalidate(SearchCandidate candidate, long workspaceId,
             Map<Long, Optional<SourceSearchAuthorityDocument>> sourceDocuments) {
+        return revalidate(candidate, workspaceId, sourceDocuments, SystemTimeRange.none());
+    }
+
+    RevalidationOutcome revalidate(SearchCandidate candidate, long workspaceId,
+            Map<Long, Optional<SourceSearchAuthorityDocument>> sourceDocuments,
+            SystemTimeRange timeRange) {
         if (candidate.workspace() == null || candidate.workspace().id() != workspaceId) {
             return RevalidationOutcome.rejected(AuthorityRejectionReason.WORKSPACE_MISMATCH);
         }
         return switch (candidate.kind()) {
-            case WIKI -> revalidateWiki(candidate, workspaceId);
-            case SOURCE_CHUNK -> revalidateSource(candidate, workspaceId, sourceDocuments);
+            case WIKI -> revalidateWiki(candidate, workspaceId, timeRange);
+            case SOURCE_CHUNK -> revalidateSource(candidate, workspaceId, sourceDocuments,
+                    timeRange);
         };
     }
 
@@ -63,7 +71,8 @@ final class CandidateAuthorityRevalidator {
         };
     }
 
-    private RevalidationOutcome revalidateWiki(SearchCandidate candidate, long workspaceId) {
+    private RevalidationOutcome revalidateWiki(SearchCandidate candidate, long workspaceId,
+            SystemTimeRange timeRange) {
         if (candidate.knowledgeId() == null
                 || !candidate.stableId().equals(candidate.knowledgeId())) {
             return RevalidationOutcome.rejected(AuthorityRejectionReason.IDENTITY_MISMATCH);
@@ -87,6 +96,9 @@ final class CandidateAuthorityRevalidator {
                 || candidate.revision() != page.revision()) {
             return RevalidationOutcome.rejected(AuthorityRejectionReason.STALE_REVISION);
         }
+        if (!timeRange.contains(page.publishedAt())) {
+            return RevalidationOutcome.rejected(AuthorityRejectionReason.TIME_RANGE_EXCLUDED);
+        }
         try {
             return RevalidationOutcome.accepted(wikiAuthority(page,
                     publishedWikiContentReader.readSearchableContent(page)));
@@ -102,7 +114,8 @@ final class CandidateAuthorityRevalidator {
     private RevalidationOutcome revalidateSource(
             SearchCandidate candidate,
             long workspaceId,
-            Map<Long, Optional<SourceSearchAuthorityDocument>> documents) {
+            Map<Long, Optional<SourceSearchAuthorityDocument>> documents,
+            SystemTimeRange timeRange) {
         if (candidate.sourceChunkId() == null || candidate.documentId() == null
                 || !candidate.stableId().equals(candidate.sourceChunkId().toString())) {
             return RevalidationOutcome.rejected(AuthorityRejectionReason.IDENTITY_MISMATCH);
@@ -142,6 +155,9 @@ final class CandidateAuthorityRevalidator {
         }
         if (!candidate.indexedContentHash().equals(chunks.get(0).contentHash())) {
             return RevalidationOutcome.rejected(AuthorityRejectionReason.STALE_REVISION);
+        }
+        if (!timeRange.contains(document.get().ingestedAt())) {
+            return RevalidationOutcome.rejected(AuthorityRejectionReason.TIME_RANGE_EXCLUDED);
         }
         return RevalidationOutcome.accepted(sourceAuthority(document.get(), chunks.get(0)));
     }
@@ -220,7 +236,7 @@ final class CandidateAuthorityRevalidator {
         return new AuthorityEvidence(EvidenceKind.WIKI, page.knowledgeId(), content,
                 page.contentHash(), page.knowledgeId(), page.title(), page.pageType().name(),
                 page.markdownPath(), page.revision(), null, null, null, null,
-                null, null, null);
+                null, null, null, page.publishedAt(), null);
     }
 
     private static AuthorityEvidence sourceAuthority(
@@ -230,7 +246,8 @@ final class CandidateAuthorityRevalidator {
                 Long.toString(chunk.sourceChunkId()), chunk.normalizedContent(),
                 chunk.contentHash(), null, null, null, null, null,
                 chunk.sourceChunkId(), document.documentId(), document.documentName(),
-                chunk.chunkNo(), chunk.pageNo(), chunk.section(), chunk.headingPath());
+                chunk.chunkNo(), chunk.pageNo(), chunk.section(), chunk.headingPath(),
+                null, document.ingestedAt());
     }
 
     static BoundedText bound(String content, int maxCharacters) {
@@ -262,13 +279,16 @@ final class CandidateAuthorityRevalidator {
             Integer chunkNo,
             Integer pageNo,
             String section,
-            String headingPath
+            String headingPath,
+            String publishedAt,
+            String ingestedAt
     ) {
         EvidenceItem toItem(EvidenceWorkspace workspace, double score, String snippet,
                             String boundedContent, boolean truncated) {
             return new EvidenceItem(kind, stableId, workspace, score, boundedContent, snippet,
                     truncated, contentHash, knowledgeId, title, pageType, path, revision,
-                    sourceChunkId, documentId, documentName, chunkNo, pageNo, section, headingPath);
+                    sourceChunkId, documentId, documentName, chunkNo, pageNo, section, headingPath,
+                    publishedAt, ingestedAt);
         }
     }
 }

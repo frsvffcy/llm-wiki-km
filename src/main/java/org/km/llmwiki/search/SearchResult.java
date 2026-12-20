@@ -18,13 +18,16 @@ public record SearchResult(
         Integer chunkNo,
         Integer pageNo,
         String section,
-        String headingPath
+        String headingPath,
+        String publishedAt,
+        String ingestedAt
 ) {
     static SearchResult from(SearchCandidate candidate) {
         return new SearchResult(candidate.kind(), candidate.stableId(), candidate.score(),
                 candidate.snippet(), candidate.workspace(), candidate.knowledgeId(),
                 candidate.title(), candidate.pageType(), candidate.path(), candidate.revision(),
                 candidate.sourceChunkId(), candidate.documentId(), candidate.documentName(),
-                candidate.chunkNo(), candidate.pageNo(), candidate.section(), candidate.headingPath());
+                candidate.chunkNo(), candidate.pageNo(), candidate.section(), candidate.headingPath(),
+                candidate.publishedAt(), candidate.ingestedAt());
     }
 }

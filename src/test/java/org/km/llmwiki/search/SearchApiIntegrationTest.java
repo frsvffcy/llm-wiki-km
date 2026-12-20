@@ -319,6 +319,58 @@ class SearchApiIntegrationTest extends IsolatedIntegrationTest {
         }
     }
 
+    @Test
+    void exposesSystemTimestampsAndFiltersByOptInRange() throws Exception {
+        long workspaceId = insertWorkspace("time-range", "ACTIVE");
+        WikiFixture oldWiki = insertWiki(workspaceId, "old-wiki", "Old", "timerange token",
+                "CONCEPT", 1);
+        WikiFixture newWiki = insertWiki(workspaceId, "new-wiki", "New", "timerange token",
+                "CONCEPT", 1);
+        SourceFixture oldSource = insertSource(workspaceId, "old.txt", 1, null, null, null,
+                "timerange token");
+        SourceFixture newSource = insertSource(workspaceId, "new.txt", 1, null, null, null,
+                "timerange token");
+        db().sql("UPDATE knowledge_page SET published_at = '2026-01-15T00:00:00Z' WHERE id = :id")
+                .param("id", oldWiki.pageId()).update();
+        db().sql("UPDATE knowledge_page SET published_at = '2026-09-15T00:00:00Z' WHERE id = :id")
+                .param("id", newWiki.pageId()).update();
+        db().sql("UPDATE document SET created_at = '2026-01-15T00:00:00Z' WHERE id = :id")
+                .param("id", oldSource.documentId()).update();
+        db().sql("UPDATE document SET created_at = '2026-09-15T00:00:00Z' WHERE id = :id")
+                .param("id", newSource.documentId()).update();
+
+        // Filter off: unchanged behavior, system timestamps exposed per kind.
+        var unfiltered = searchService.search("timerange", "ALL", null, null, 0, 20);
+        assertThat(unfiltered.page().totalElements()).isEqualTo(4);
+        assertThat(unfiltered.data()).filteredOn(result -> result.kind() == SearchResultKind.WIKI)
+                .extracting(SearchResult::publishedAt)
+                .containsExactlyInAnyOrder("2026-01-15T00:00:00Z", "2026-09-15T00:00:00Z");
+        assertThat(unfiltered.data())
+                .filteredOn(result -> result.kind() == SearchResultKind.SOURCE_CHUNK)
+                .extracting(SearchResult::ingestedAt)
+                .containsExactlyInAnyOrder("2026-01-15T00:00:00Z", "2026-09-15T00:00:00Z");
+
+        // Range on: only September system timestamps survive, count included.
+        mockMvc.perform(get("/api/v1/search").param("query", "timerange").param("corpus", "ALL")
+                        .param("publishedAfter", "2026-09-01T00:00:00Z")
+                        .param("publishedBefore", "2026-10-01T00:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.data[0].ingestedAt").value("2026-09-15T00:00:00Z"))
+                .andExpect(jsonPath("$.data[1].publishedAt").value("2026-09-15T00:00:00Z"));
+
+        // Invalid bounds fail closed.
+        mockMvc.perform(get("/api/v1/search").param("query", "timerange")
+                        .param("publishedAfter", "not-a-date"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        mockMvc.perform(get("/api/v1/search").param("query", "timerange")
+                        .param("publishedAfter", "2026-10-01T00:00:00Z")
+                        .param("publishedBefore", "2026-09-01T00:00:00Z"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
     private long insertWorkspace(String suffix, String status) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         db().sql("""

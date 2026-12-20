@@ -14,7 +14,8 @@ public record AskRequest(
         Integer retrievalMaxCharacters,
         AnswerContextBudget contextBudget,
         AnswerGenerationOptions generationOptions,
-        DocumentRetrievalScope documentScope
+        DocumentRetrievalScope documentScope,
+        org.km.llmwiki.search.SystemTimeRange timeRange
 ) {
 
     public static final int MAX_RETRIEVAL_ITEMS = 50;
@@ -38,6 +39,17 @@ public record AskRequest(
         contextBudget = contextBudget == null ? AnswerContextBudget.DEFAULT : contextBudget;
         generationOptions = generationOptions == null
                 ? AnswerGenerationOptions.defaults() : generationOptions;
+        timeRange = timeRange == null
+                ? org.km.llmwiki.search.SystemTimeRange.none() : timeRange;
+    }
+
+    public AskRequest(String question, RetrievalMode retrievalMode,
+                      Integer retrievalMaxItems, Integer retrievalMaxCharacters,
+                      AnswerContextBudget contextBudget,
+                      AnswerGenerationOptions generationOptions,
+                      DocumentRetrievalScope documentScope) {
+        this(question, retrievalMode, retrievalMaxItems, retrievalMaxCharacters, contextBudget,
+                generationOptions, documentScope, null);
     }
 
     public AskRequest(String question, RetrievalMode retrievalMode) {
@@ -59,14 +71,20 @@ public record AskRequest(
 
     public static AskRequest defaults(String question, RetrievalMode retrievalMode,
                                       Long documentId) {
+        return defaults(question, retrievalMode, documentId, null);
+    }
+
+    public static AskRequest defaults(String question, RetrievalMode retrievalMode,
+                                      Long documentId,
+                                      org.km.llmwiki.search.SystemTimeRange timeRange) {
         return new AskRequest(question, retrievalMode, null, null,
                 AnswerContextBudget.DEFAULT, AnswerGenerationOptions.defaults(),
-                documentId == null ? null : new DocumentRetrievalScope(documentId));
+                documentId == null ? null : new DocumentRetrievalScope(documentId), timeRange);
     }
 
     public RetrievalRequest retrievalRequest() {
         return new RetrievalRequest(question, retrievalMode, retrievalMaxItems,
-                retrievalMaxCharacters, retrievalMode.strategy(), documentScope);
+                retrievalMaxCharacters, retrievalMode.strategy(), documentScope, timeRange);
     }
 
     private static void validateBound(Integer value, int minimum, int maximum, String field) {

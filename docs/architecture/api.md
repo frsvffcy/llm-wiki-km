@@ -22,6 +22,15 @@
   改寫查詢才命中的項目為 null）；頂層 `rerank` 為同一 second-stage rerank policy 的唯讀
   投影（`policyVersion`／`status`／`noOpReason` 與每項目重新排序前後 ordinal），
   最終證據順序維持重新排序前的交接順序。不暴露 raw score。
+- 系統時間暴露與 opt-in 範圍過濾（#751）：Search 結果、Ask citation provenance
+  與 Inspector 最終證據 additive 帶系統時間——知識頁為 `publishedAt`
+  （目前版本發佈時間）、來源文件為 `ingestedAt`（入庫時間）；兩者都是系統
+  時間，不是文件本身的日期。`GET /api/v1/search`、`POST /api/v1/ask`、
+  `GET /api/v1/retrieval/inspect` 與 MCP `km_search`／`km_ask`／
+  `km_retrieval_inspect` 接受可選 `publishedAfter`（含）／`publishedBefore`
+  （不含）ISO-8601 UTC instant，依上述系統時間過濾；預設不帶即不過濾、
+  行為與既有契約完全一致。格式錯誤或起訖倒置 fail-closed 回 typed 錯誤。
+  過濾只排除範圍外候選，不改變排序、不做 recency boost，deterministic 不變。
 - Search 回應的 `score` 是名次衍生的偽分數（`1 / (60 + 名次)`），只表達同一清單內的
   相對順序，不是相關性量測、不可跨查詢或跨清單比較，也不是 BM25／cosine 等原始分數。
 - MCP（`POST /api/mcp`）為唯讀優先、僅限 loopback 的 adapter；另一個 adapter，不是新的權威來源。

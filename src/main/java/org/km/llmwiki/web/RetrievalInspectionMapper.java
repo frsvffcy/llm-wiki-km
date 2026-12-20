@@ -36,6 +36,11 @@ public final class RetrievalInspectionMapper {
     }
 
     public static RetrievalRequest validate(String question, String mode, Long documentId) {
+        return validate(question, mode, documentId, null, null);
+    }
+
+    public static RetrievalRequest validate(String question, String mode, Long documentId,
+                                            String publishedAfter, String publishedBefore) {
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("question must not be blank");
         }
@@ -56,7 +61,9 @@ public final class RetrievalInspectionMapper {
             throw new IllegalArgumentException("documentId must be positive");
         }
         return RetrievalRequest.of(normalized, retrievalMode, retrievalMode.strategy(),
-                null, null, documentId == null ? null : new DocumentRetrievalScope(documentId));
+                null, null, documentId == null ? null : new DocumentRetrievalScope(documentId))
+                .withTimeRange(org.km.llmwiki.search.SystemTimeRange.parse(
+                        publishedAfter, publishedBefore));
     }
 
     /** Shared safe projection: an application report becomes the transport-neutral response. */
@@ -85,7 +92,8 @@ public final class RetrievalInspectionMapper {
                                 evidence.knowledgeId(), evidence.displayLabel(),
                                 evidence.currentness(),
                                 evidence.channels().stream().map(Enum::name).toList(),
-                                evidence.graphOnly(), evidence.fusedRank())).toList(),
+                                evidence.graphOnly(), evidence.fusedRank(),
+                                evidence.publishedAt(), evidence.ingestedAt())).toList(),
                 new RetrievalInspectionResponse.ModalityDiagnostics(
                         report.modalityDiagnostics().lexical().name(),
                         report.modalityDiagnostics().vector().name(),
