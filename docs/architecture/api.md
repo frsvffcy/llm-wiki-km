@@ -101,6 +101,10 @@ Owner session／Deployment readiness／MCP。`PUT /api/v1/workspaces/current` �
 `DELETE /api/v1/inbox/files/{documentId}` 為 current mapping（`WorkspaceController`、`InboxController`）。新增 holder（如 Wiki read、Ask／Repair ingress、Vault Lint、
 Owner session、Deployment readiness）皆經既有 Proposal → Draft → Human Review → Publish
 或 read-only observation／admission 語意，不擴大 canonical mutation 面。
+`GET /api/v1/vault-lint/findings` 回傳 typed findings（含 #753 的來源狀態
+`SOURCE_SUPERSEDED`／`SOURCE_RETRACTED`、重複標題／alias 衝突、超齡頁面
+`AGING_PAGE`，皆 WARNING、只標示不刪改已發布內容）與每頁衍生證據計數
+`pageEvidence`（衍生計數，即時推導、不持久化）；repair capability 仍由後端逐項判定。
 
 ## Typed errors 與 diagnostic boundary
 

@@ -140,11 +140,17 @@ function eligibleEntry(findingOverrides = {}) {
 }
 
 test("label maps cover the finding taxonomy with raw fallback", () => {
-  assert.deepEqual([...FINDING_CATEGORIES], ["REFERENCE", "CANONICAL_CONTENT"]);
+  assert.deepEqual([...FINDING_CATEGORIES], ["REFERENCE", "CANONICAL_CONTENT", "METADATA"]);
   assert.deepEqual([...FINDING_SEVERITIES], ["ERROR", "WARNING"]);
   assert.equal(categoryLabel("REFERENCE"), "參照");
+  assert.equal(categoryLabel("METADATA"), "中繼資料");
   assert.equal(severityLabel("ERROR"), "錯誤");
   assert.equal(codeLabel("BROKEN_INTERNAL_LINK"), "內部連結失效");
+  assert.equal(codeLabel("SOURCE_SUPERSEDED"), "來源已被取代");
+  assert.equal(codeLabel("SOURCE_RETRACTED"), "來源已刪除");
+  assert.equal(codeLabel("DUPLICATE_TITLE"), "標題重複");
+  assert.equal(codeLabel("ALIAS_CONFLICT"), "別名衝突");
+  assert.equal(codeLabel("AGING_PAGE"), "頁面長期未更新");
   assert.equal(codeLabel("FUTURE_CODE"), "FUTURE_CODE");
   assert.equal(severityLabel("INFO"), "INFO");
 });

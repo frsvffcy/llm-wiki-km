@@ -44,6 +44,7 @@ public class VaultLintController {
             }
         }
         return new ApiResponse<>(new VaultLintTriageReport(
-                report.workspaceId(), report.checkedPageCount(), views));
+                report.workspaceId(), report.checkedPageCount(), views,
+                report.pageEvidence()));
     }
 }
