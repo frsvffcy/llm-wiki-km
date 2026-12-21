@@ -4,16 +4,24 @@ package org.km.llmwiki.rag;
 public record RetrievalRequest(String query, RetrievalMode mode,
                                Integer maxItems, Integer maxCharacters,
                                RetrievalStrategy strategy,
-                               DocumentRetrievalScope documentScope) {
+                               DocumentRetrievalScope documentScope,
+                               org.km.llmwiki.search.SystemTimeRange timeRange) {
+
+    public RetrievalRequest(String query, RetrievalMode mode, Integer maxItems,
+                            Integer maxCharacters, RetrievalStrategy strategy,
+                            DocumentRetrievalScope documentScope) {
+        this(query, mode, maxItems, maxCharacters, strategy, documentScope, null);
+    }
 
     public RetrievalRequest(String query, RetrievalMode mode, Integer maxItems,
                             Integer maxCharacters, RetrievalStrategy strategy) {
-        this(query, mode, maxItems, maxCharacters, strategy, null);
+        this(query, mode, maxItems, maxCharacters, strategy, null, null);
     }
 
     public RetrievalRequest(String query, RetrievalMode mode,
                             Integer maxItems, Integer maxCharacters) {
-        this(query, mode, maxItems, maxCharacters, mode == null ? null : mode.strategy(), null);
+        this(query, mode, maxItems, maxCharacters, mode == null ? null : mode.strategy(), null,
+                null);
     }
 
     public RetrievalRequest {
@@ -26,6 +34,8 @@ public record RetrievalRequest(String query, RetrievalMode mode,
         if (strategy == null) {
             throw new IllegalArgumentException("Retrieval strategy is required");
         }
+        timeRange = timeRange == null
+                ? org.km.llmwiki.search.SystemTimeRange.none() : timeRange;
     }
 
     public static RetrievalRequest defaults(String query, RetrievalMode mode) {
@@ -42,6 +52,11 @@ public record RetrievalRequest(String query, RetrievalMode mode,
                                       Integer maxItems, Integer maxCharacters,
                                       DocumentRetrievalScope documentScope) {
         return new RetrievalRequest(query, mode, maxItems, maxCharacters, strategy, documentScope);
+    }
+
+    public RetrievalRequest withTimeRange(org.km.llmwiki.search.SystemTimeRange range) {
+        return new RetrievalRequest(query, mode, maxItems, maxCharacters, strategy,
+                documentScope, range);
     }
 
     /**

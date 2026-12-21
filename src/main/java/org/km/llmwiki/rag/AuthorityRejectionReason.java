@@ -12,5 +12,7 @@ public enum AuthorityRejectionReason {
     IDENTITY_MISMATCH,
     AUTHORITY_MISSING,
     STALE_REVISION,
-    INELIGIBLE
+    INELIGIBLE,
+    /** System timestamp outside the opt-in #751 time range. */
+    TIME_RANGE_EXCLUDED
 }

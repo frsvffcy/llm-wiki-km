@@ -159,7 +159,7 @@ public class FusedEvidenceService {
             lexicalCandidates = List.copyOf(searchService.findCandidates(new SearchQuery(
                     request.query(), request.documentId() == null ? SearchCorpus.ALL : SearchCorpus.SOURCE,
                     null, request.documentId(), 0,
-                    limits.candidateLimit())).items());
+                    limits.candidateLimit(), request.timeRange())).items());
         } catch (DataAccessException infrastructureFailure) {
             throw new RetrievalUnavailableException(
                     RetrievalUnavailableException.Dependency.SEARCH_INDEX,
@@ -189,13 +189,13 @@ public class FusedEvidenceService {
             }
         }
         RevalidatedChannel lexical = revalidateChannel(lexicalCandidates, workspaceId,
-                channelSourceCache, CandidateSignal.LEXICAL, collector);
+                channelSourceCache, CandidateSignal.LEXICAL, collector, request.timeRange());
         RevalidatedChannel vector = revalidateChannel(vectorCandidates, workspaceId,
-                channelSourceCache, CandidateSignal.VECTOR, collector);
+                channelSourceCache, CandidateSignal.VECTOR, collector, request.timeRange());
         int rejectedCount = lexical.rejected() + vector.rejected();
 
         GraphChannel graph = request.includeGraph()
-                ? runGraphChannel(active, workspace, limits, lexical, vector)
+                ? runGraphChannel(active, workspace, limits, lexical, vector, request.timeRange())
                 : GraphChannel.excluded();
         if (collector != null && request.includeGraph()) {
             collector.ensureChannel(CandidateSignal.GRAPH);
@@ -378,7 +378,8 @@ public class FusedEvidenceService {
                                                  Map<Long, Optional<SourceSearchAuthorityDocument>>
                                                          sourceCache,
                                                  CandidateSignal modality,
-                                                 RetrievalInspectionCollector collector) {
+                                                 RetrievalInspectionCollector collector,
+                                                 org.km.llmwiki.search.SystemTimeRange timeRange) {
         List<RevalidatedPair> pairs = new ArrayList<>();
         Set<String> seen = new java.util.HashSet<>();
         int rejected = 0;
@@ -391,7 +392,7 @@ public class FusedEvidenceService {
                 collector.channelCandidate(modality, identity);
             }
             RevalidationOutcome outcome =
-                    authorityRevalidator.revalidate(candidate, workspaceId, sourceCache);
+                    authorityRevalidator.revalidate(candidate, workspaceId, sourceCache, timeRange);
             if (outcome.wasRejected()) {
                 rejected++;
                 if (collector != null) {
@@ -415,7 +416,8 @@ public class FusedEvidenceService {
 
     private GraphChannel runGraphChannel(WorkspaceResponse active, EvidenceWorkspace workspace,
                                          RetrievalBudgetPolicy.ResolvedBudget limits,
-                                         RevalidatedChannel lexical, RevalidatedChannel vector) {
+                                         RevalidatedChannel lexical, RevalidatedChannel vector,
+                                         org.km.llmwiki.search.SystemTimeRange timeRange) {
         GraphProjectionVerification readiness;
         try {
             readiness = graphReadiness.readiness(new GraphWorkspaceScope(active.id()));
@@ -441,7 +443,7 @@ public class FusedEvidenceService {
                             ADMITTED_RELATIONS, GRAPH_BOUNDS,
                             GraphTraversalOrdering.DEPTH_SEED_ENTITY_PATH_V1, snapshot));
             GraphEvidenceAdmissionResult admitted = graphAdmissionService.admit(
-                    GraphEvidenceAdmissionRequest.of(workspace, traversal));
+                    new GraphEvidenceAdmissionRequest(workspace, traversal, null, timeRange));
             List<String> order = admitted.evidenceItems().stream()
                     .map(EvidenceItem::stableIdentity).toList();
             return new GraphChannel(
@@ -570,7 +572,8 @@ public class FusedEvidenceService {
                 boundedContent, snippet, truncated, item.contentHash(), item.knowledgeId(),
                 item.title(), item.pageType(), item.path(), item.revision(),
                 item.sourceChunkId(), item.documentId(), item.documentName(), item.chunkNo(),
-                item.pageNo(), item.section(), item.headingPath());
+                item.pageNo(), item.section(), item.headingPath(),
+                item.publishedAt(), item.ingestedAt());
     }
 
     private record RevalidatedPair(String identity, SearchCandidate candidate,

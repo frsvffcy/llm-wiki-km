@@ -354,6 +354,12 @@ public class FtsSearchIndexRepository {
     /** Counts authoritative Published Wiki matches for the workspace and controlled page-type filter. */
     @Transactional(readOnly = true)
     public long countWikiSearch(long workspaceId, String query, String pageType) {
+        return countWikiSearch(workspaceId, query, pageType, SystemTimeRange.none());
+    }
+
+    @Transactional(readOnly = true)
+    public long countWikiSearch(long workspaceId, String query, String pageType,
+                                SystemTimeRange timeRange) {
         String expression = FtsMatchQuery.literalExpression(normalizeQuery(query));
         if (!hasCurrentProjectionContract(KNOWLEDGE)) {
             return 0;
@@ -385,7 +391,10 @@ public class FtsSearchIndexRepository {
                            AND knowledge_fts.projection_version = {3}
                            AND knowledge_fts.content_hash = page.content_hash
                            AND ({2} IS NULL OR page.type = {2})
-                        """, expression, workspaceId, pageType, CjkBigramProjector.VERSION)
+                           AND ({4} IS NULL OR julianday(page.published_at) >= julianday({4}))
+                           AND ({5} IS NULL OR julianday(page.published_at) < julianday({5}))
+                        """, expression, workspaceId, pageType, CjkBigramProjector.VERSION,
+                        timeRange.afterText(), timeRange.beforeText())
                 .get("total", Long.class);
     }
 
@@ -396,6 +405,13 @@ public class FtsSearchIndexRepository {
     @Transactional(readOnly = true)
     public List<WikiFtsSearchMatch> searchWiki(long workspaceId, String query,
                                                String pageType, int limit) {
+        return searchWiki(workspaceId, query, pageType, limit, SystemTimeRange.none());
+    }
+
+    @Transactional(readOnly = true)
+    public List<WikiFtsSearchMatch> searchWiki(long workspaceId, String query,
+                                               String pageType, int limit,
+                                               SystemTimeRange timeRange) {
         String expression = FtsMatchQuery.literalExpression(normalizeQuery(query));
         if (!hasCurrentProjectionContract(KNOWLEDGE)) {
             return List.of();
@@ -407,6 +423,7 @@ public class FtsSearchIndexRepository {
                                page.type AS page_type,
                                page.markdown_path AS markdown_path,
                                page.revision AS revision,
+                               page.published_at AS published_at,
                                knowledge_fts.content_hash AS indexed_content_hash,
                                knowledge_fts.canonical_title AS canonical_title,
                                knowledge_fts.canonical_content AS canonical_content,
@@ -437,9 +454,12 @@ public class FtsSearchIndexRepository {
                            AND knowledge_fts.projection_version = {3}
                            AND knowledge_fts.content_hash = page.content_hash
                            AND ({2} IS NULL OR page.type = {2})
+                           AND ({5} IS NULL OR julianday(page.published_at) >= julianday({5}))
+                           AND ({6} IS NULL OR julianday(page.published_at) < julianday({6}))
                          ORDER BY raw_rank ASC, knowledge_fts.knowledge_id ASC
                          LIMIT {4}
-                        """, expression, workspaceId, pageType, CjkBigramProjector.VERSION, limit)
+                        """, expression, workspaceId, pageType, CjkBigramProjector.VERSION, limit,
+                        timeRange.afterText(), timeRange.beforeText())
                 .map(record -> new WikiFtsSearchMatch(
                         record.get("workspace_id", Long.class),
                         record.get("knowledge_id", String.class),
@@ -451,7 +471,8 @@ public class FtsSearchIndexRepository {
                         SearchSnippet.canonical(canonicalSnippetText(
                                 record.get("canonical_title", String.class),
                                 record.get("canonical_content", String.class)), query),
-                        record.get("raw_rank", Double.class)));
+                        record.get("raw_rank", Double.class),
+                        record.get("published_at", String.class)));
     }
 
     /** Finds query-matched Source document identities before the authority freshness check. */
@@ -488,6 +509,14 @@ public class FtsSearchIndexRepository {
     @Transactional(readOnly = true)
     public long countSourceSearch(long workspaceId, String query, Long documentId,
                                   Collection<Long> freshDocumentIds) {
+        return countSourceSearch(workspaceId, query, documentId, freshDocumentIds,
+                SystemTimeRange.none());
+    }
+
+    @Transactional(readOnly = true)
+    public long countSourceSearch(long workspaceId, String query, Long documentId,
+                                  Collection<Long> freshDocumentIds,
+                                  SystemTimeRange timeRange) {
         if (freshDocumentIds.isEmpty()) {
             return 0;
         }
@@ -530,8 +559,11 @@ public class FtsSearchIndexRepository {
                                 OR (source_fts.page_no IS NULL AND chunk.page_no IS NULL))
                            AND COALESCE(source_fts.section, '') = COALESCE(chunk.section, '')
                            AND COALESCE(source_fts.heading_path, '') = COALESCE(chunk.heading_path, '')
+                           AND ({5} IS NULL OR julianday(document.created_at) >= julianday({5}))
+                           AND ({6} IS NULL OR julianday(document.created_at) < julianday({6}))
                         """, expression, workspaceId, documentId,
-                        DSL.field("document.id", Long.class).in(freshDocumentIds), CjkBigramProjector.VERSION)
+                        DSL.field("document.id", Long.class).in(freshDocumentIds), CjkBigramProjector.VERSION,
+                        timeRange.afterText(), timeRange.beforeText())
                 .get("total", Long.class);
     }
 
@@ -540,6 +572,15 @@ public class FtsSearchIndexRepository {
     public List<SourceFtsSearchMatch> searchSource(long workspaceId, String query,
                                                    Long documentId, int limit,
                                                    Collection<Long> freshDocumentIds) {
+        return searchSource(workspaceId, query, documentId, limit, freshDocumentIds,
+                SystemTimeRange.none());
+    }
+
+    @Transactional(readOnly = true)
+    public List<SourceFtsSearchMatch> searchSource(long workspaceId, String query,
+                                                   Long documentId, int limit,
+                                                   Collection<Long> freshDocumentIds,
+                                                   SystemTimeRange timeRange) {
         if (freshDocumentIds.isEmpty()) {
             return List.of();
         }
@@ -559,6 +600,7 @@ public class FtsSearchIndexRepository {
                                source_fts.content_hash AS indexed_content_hash,
                                sync.indexed_fingerprint AS document_fingerprint,
                                sync.indexed_chunk_count AS eligible_chunk_count,
+                               document.created_at AS ingested_at,
                                source_fts.normalized_content AS canonical_content,
                                bm25(source_fts) AS raw_rank
                           FROM source_fts
@@ -594,10 +636,13 @@ public class FtsSearchIndexRepository {
                                 OR (source_fts.page_no IS NULL AND chunk.page_no IS NULL))
                            AND COALESCE(source_fts.section, '') = COALESCE(chunk.section, '')
                            AND COALESCE(source_fts.heading_path, '') = COALESCE(chunk.heading_path, '')
+                           AND ({6} IS NULL OR julianday(document.created_at) >= julianday({6}))
+                           AND ({7} IS NULL OR julianday(document.created_at) < julianday({7}))
                          ORDER BY raw_rank ASC, source_fts.source_chunk_id ASC
                          LIMIT {3}
                         """, expression, workspaceId, documentId, limit,
-                        DSL.field("document.id", Long.class).in(freshDocumentIds), CjkBigramProjector.VERSION)
+                        DSL.field("document.id", Long.class).in(freshDocumentIds), CjkBigramProjector.VERSION,
+                        timeRange.afterText(), timeRange.beforeText())
                 .map(record -> new SourceFtsSearchMatch(
                         record.get("workspace_id", Long.class),
                         record.get("source_chunk_id", Long.class),
@@ -611,7 +656,8 @@ public class FtsSearchIndexRepository {
                         record.get("document_fingerprint", String.class),
                         record.get("eligible_chunk_count", Integer.class),
                         SearchSnippet.canonical(record.get("canonical_content", String.class), query),
-                        record.get("raw_rank", Double.class)));
+                        record.get("raw_rank", Double.class),
+                        record.get("ingested_at", String.class)));
     }
 
     private void upsertIdentity(String corpus, long workspaceId, String stableId,

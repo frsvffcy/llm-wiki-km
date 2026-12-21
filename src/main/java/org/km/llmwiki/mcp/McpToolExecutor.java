@@ -131,7 +131,9 @@ public class McpToolExecutor {
                 arguments.stringOr("pageType", null),
                 arguments.longOrNull("documentId"),
                 arguments.intValue("page"),
-                arguments.intValue("size"));
+                arguments.intValue("size"),
+                arguments.stringOr("publishedAfter", null),
+                arguments.stringOr("publishedBefore", null));
         // Identical projection to the REST search contract: same DTO, same fields, zero
         // drift between the REST pipeline and the MCP tool (issue H).
         return McpToolResult.success(page, List.of());
@@ -144,7 +146,9 @@ public class McpToolExecutor {
         return McpToolResult.success(
                 RetrievalInspectionMapper.toResponse(retrievalInspectorService.inspect(
                         RetrievalInspectionMapper.validate(arguments.string("question"),
-                                arguments.string("mode")))),
+                                arguments.string("mode"), null,
+                                arguments.stringOr("publishedAfter", null),
+                                arguments.stringOr("publishedBefore", null)))),
                 List.of());
     }
 
@@ -171,6 +175,12 @@ public class McpToolExecutor {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("question", arguments.string("question"));
         body.put("retrievalMode", arguments.string("retrievalMode"));
+        if (arguments.stringOr("publishedAfter", null) != null) {
+            body.put("publishedAfter", arguments.string("publishedAfter"));
+        }
+        if (arguments.stringOr("publishedBefore", null) != null) {
+            body.put("publishedBefore", arguments.string("publishedBefore"));
+        }
         AskApiRequest request;
         try {
             // The MCP contract has no documentId field. Keeping the original adapter path

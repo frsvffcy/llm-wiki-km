@@ -78,17 +78,27 @@ public record RetrievalInspectionResponse(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
                                 String knowledgeId, String displayLabel, String currentness,
-                                List<String> channels, boolean graphOnly, Integer fusedRank) {
+                                List<String> channels, boolean graphOnly, Integer fusedRank,
+                                String publishedAt, String ingestedAt) {
         /** Compatibility constructor for projections built before the source projection. */
         public FinalEvidence(int ordinal, String identity) {
-            this(ordinal, identity, null, null, null, null, null, List.of(), false, null);
+            this(ordinal, identity, null, null, null, null, null, List.of(), false, null,
+                    null, null);
         }
 
         /** Compatibility constructor for projections built before channel observability. */
         public FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
                              String knowledgeId, String displayLabel, String currentness) {
             this(ordinal, identity, kind, sourceChunkId, knowledgeId, displayLabel, currentness,
-                    List.of(), false, null);
+                    List.of(), false, null, null, null);
+        }
+
+        /** Compatibility constructor for projections built before #751 time exposure. */
+        public FinalEvidence(int ordinal, String identity, String kind, Long sourceChunkId,
+                             String knowledgeId, String displayLabel, String currentness,
+                             List<String> channels, boolean graphOnly, Integer fusedRank) {
+            this(ordinal, identity, kind, sourceChunkId, knowledgeId, displayLabel, currentness,
+                    channels, graphOnly, fusedRank, null, null);
         }
     }
 

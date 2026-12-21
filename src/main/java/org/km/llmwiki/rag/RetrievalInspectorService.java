@@ -210,7 +210,8 @@ public class RetrievalInspectorService {
                     item.sourceChunkId(), item.knowledgeId(), displayLabel(item),
                     INSPECTION_TIME_CURRENTNESS, channels,
                     channels.equals(List.of(CandidateSignal.GRAPH)),
-                    fusedIndex < 0 ? null : fusedIndex + 1));
+                    fusedIndex < 0 ? null : fusedIndex + 1,
+                    item.publishedAt(), item.ingestedAt()));
         }
         return List.copyOf(evidence);
     }

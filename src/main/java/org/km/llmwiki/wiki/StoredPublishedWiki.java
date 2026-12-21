@@ -4,7 +4,7 @@ package org.km.llmwiki.wiki;
 public record StoredPublishedWiki(long id, long workspaceId, String knowledgeId, String title,
                                   String normalizedTitle, WikiPageType pageType, String markdownPath,
                                   PageStatus status, String contentHash, int revision,
-                                  String createdAt, String updatedAt) {
+                                  String createdAt, String updatedAt, String publishedAt) {
 
     public StoredPublishedWiki {
         if (id <= 0 || workspaceId <= 0 || knowledgeId == null || knowledgeId.isBlank()
@@ -14,5 +14,14 @@ public record StoredPublishedWiki(long id, long workspaceId, String knowledgeId,
                 || revision < 1 || createdAt == null || updatedAt == null) {
             throw new IllegalArgumentException("Stored published Wiki metadata is incomplete");
         }
+    }
+
+    /** Compatibility constructor before #751 system-time exposure. */
+    public StoredPublishedWiki(long id, long workspaceId, String knowledgeId, String title,
+                               String normalizedTitle, WikiPageType pageType, String markdownPath,
+                               PageStatus status, String contentHash, int revision,
+                               String createdAt, String updatedAt) {
+        this(id, workspaceId, knowledgeId, title, normalizedTitle, pageType, markdownPath,
+                status, contentHash, revision, createdAt, updatedAt, null);
     }
 }

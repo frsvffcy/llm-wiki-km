@@ -420,6 +420,17 @@
             </div>
             <button id="ask-submit" type="submit">取得回答</button>
           </div>
+          <div class="form-row">
+            <div class="field-group">
+              <label for="ask-published-after">系統時間起（選填）</label>
+              <input id="ask-published-after" type="datetime-local">
+            </div>
+            <div class="field-group">
+              <label for="ask-published-before">系統時間訖（選填，不含）</label>
+              <input id="ask-published-before" type="datetime-local">
+            </div>
+          </div>
+          <p class="form-hint">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
           <p id="form-hint" class="form-hint" role="status" aria-live="polite"></p>
           <div id="ai-egress" class="ai-egress" aria-labelledby="ai-egress-label" hidden>
             <button id="ai-egress-toggle" class="ai-egress-toggle" type="button"
@@ -606,6 +617,17 @@
             </div>
             <button id="inspector-submit" type="submit">檢視檢索過程</button>
           </div>
+          <div class="form-row">
+            <div class="field-group">
+              <label for="inspector-published-after">系統時間起（選填）</label>
+              <input id="inspector-published-after" type="datetime-local">
+            </div>
+            <div class="field-group">
+              <label for="inspector-published-before">系統時間訖（選填，不含）</label>
+              <input id="inspector-published-before" type="datetime-local">
+            </div>
+          </div>
+          <p class="form-hint">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
           <p id="inspector-hint" class="form-hint" role="status" aria-live="polite"></p>
         </form>
         <div id="inspector-result" class="inspector-result" hidden>

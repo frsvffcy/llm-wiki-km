@@ -93,6 +93,30 @@ class RetrievalInspectorApiTest {
     }
 
     @Test
+    void optionalSystemTimeRangeBuildsScopedRetrievalRequest() throws Exception {
+        when(inspectorService.inspect(any())).thenReturn(report());
+
+        mockMvc.perform(get("/api/v1/retrieval/inspect")
+                        .queryParam("question", "q")
+                        .queryParam("mode", "HYBRID_FTS")
+                        .queryParam("publishedAfter", "2026-09-01T00:00:00Z")
+                        .queryParam("publishedBefore", "2026-10-01T00:00:00Z"))
+                .andExpect(status().isOk());
+
+        verify(inspectorService).inspect(argThat((RetrievalRequest request) ->
+                request.timeRange().isActive()
+                        && request.timeRange().contains("2026-09-15T00:00:00Z")
+                        && !request.timeRange().contains("2026-01-15T00:00:00Z")));
+
+        mockMvc.perform(get("/api/v1/retrieval/inspect")
+                        .queryParam("question", "q")
+                        .queryParam("mode", "HYBRID_FTS")
+                        .queryParam("publishedAfter", "not-a-date"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
     void optionalDocumentIdBuildsTheSameScopedRetrievalRequest() throws Exception {
         when(inspectorService.inspect(any())).thenReturn(report());
 

@@ -82,6 +82,14 @@ function routeInspectionDocumentId(documentRef) {
   return Number.isSafeInteger(value) ? value : null;
 }
 
+// #751: datetime-local 輸入轉 ISO instant；留空或無效回 null（不過濾）。
+export function systemTimeBound(input) {
+  const value = input && typeof input.value === "string" ? input.value.trim() : "";
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 export function validateQuestion(question) {
   return typeof question === "string" && question.trim() ? null : "請先輸入查詢。";
 }
@@ -244,6 +252,14 @@ export function renderInspection(elements, payload, documentRef = document) {
         `命中方式：${channels.map(channel => CHANNEL_LABELS[channel]).join("、")}`
         + (evidence.graphOnly ? "（僅由知識圖譜找到）" : ""));
     }
+    if (evidence && evidence.publishedAt) {
+      appendTextElement(documentRef, item, "span", "inspector-final-time",
+        `發佈時間（系統）：${text(evidence.publishedAt)}`);
+    }
+    if (evidence && evidence.ingestedAt) {
+      appendTextElement(documentRef, item, "span", "inspector-final-time",
+        `入庫時間（系統）：${text(evidence.ingestedAt)}`);
+    }
     if (evidence && Number.isInteger(evidence.fusedRank)) {
       appendTextElement(documentRef, item, "span", "inspector-final-fused-rank",
         `合併排序第 ${evidence.fusedRank} 名`);
@@ -361,6 +377,10 @@ export function createInspectorController(elements, fetchImpl = fetch, documentR
       if (documentId !== null) {
         params.set("documentId", String(documentId));
       }
+      const publishedAfter = systemTimeBound(elements.publishedAfter);
+      const publishedBefore = systemTimeBound(elements.publishedBefore);
+      if (publishedAfter) params.set("publishedAfter", publishedAfter);
+      if (publishedBefore) params.set("publishedBefore", publishedBefore);
       const response = await fetchImpl(`${INSPECT_ENDPOINT}?${params.toString()}`, {
         method: "GET",
         headers: { Accept: "application/json" }
@@ -446,6 +466,8 @@ function elementsFrom(documentRef) {
     form: byId("inspector-form"),
     question: byId("inspector-question"),
     retrievalMode: byId("inspector-mode"),
+    publishedAfter: byId("inspector-published-after"),
+    publishedBefore: byId("inspector-published-before"),
     submit: byId("inspector-submit"),
     hint: byId("inspector-hint"),
     result: byId("inspector-result"),

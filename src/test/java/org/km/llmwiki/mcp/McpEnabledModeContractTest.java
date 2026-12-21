@@ -55,8 +55,11 @@ class McpEnabledModeContractTest extends IsolatedIntegrationTest {
                                     "io.modelcontextprotocol/serverInfo",
                                     "km_status", "km_search", "km_retrieval_inspect",
                                     "km_source_locator", "km_ask", "km_wiki_read")
-                            .doesNotContain("publish", "rebuild", "repair", "upload",
-                                    "proposal", "backup", TOKEN);
+                            // #751: publishedAfter/Before are read-only time bounds, so the
+                            // write-capability guard targets tool names, not the substring.
+                            .doesNotContain("\"km_publish", "rebuild", "repair", "upload",
+                                    "proposal", "backup", TOKEN)
+                            .contains("\"publishedAfter\"", "\"publishedBefore\"");
                     assertThat(occurrences(body, "\"name\":\"km_")).isEqualTo(6);
                     // The advertised schema comes from the same contract the runtime
                     // validates: typed properties, required markers, bounds, enums, and the

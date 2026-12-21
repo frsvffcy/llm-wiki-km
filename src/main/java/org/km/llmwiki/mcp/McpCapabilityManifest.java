@@ -86,7 +86,9 @@ public final class McpCapabilityManifest {
                         McpFieldContract.optionalEnum("pageType", wikiPageTypes(), null),
                         McpFieldContract.optionalLong("documentId", 1L, null),
                         McpFieldContract.optionalInt("page", 0, 0),
-                        McpFieldContract.optionalInt("size", 1, 200, 20)))));
+                        McpFieldContract.optionalInt("size", 1, 200, 20),
+                        McpFieldContract.optionalString("publishedAfter", 64, null),
+                        McpFieldContract.optionalString("publishedBefore", 64, null)))));
         tools.put(TOOL_RETRIEVAL_INSPECT, new McpToolDescriptor(
                 TOOL_RETRIEVAL_INSPECT, "檢索觀察",
                 "read-only retrieval inspection (safe typed outcomes only; no raw scores)",
@@ -95,7 +97,9 @@ public final class McpCapabilityManifest {
                 new McpToolInputContract(TOOL_RETRIEVAL_INSPECT, List.of(
                         McpFieldContract.requiredString("question", 4_000),
                         McpFieldContract.optionalEnum("mode", retrievalModes(),
-                                "HYBRID_GRAPH")))));
+                                "HYBRID_GRAPH"),
+                        McpFieldContract.optionalString("publishedAfter", 64, null),
+                        McpFieldContract.optionalString("publishedBefore", 64, null)))));
         tools.put(TOOL_SOURCE_LOCATOR, new McpToolDescriptor(
                 TOOL_SOURCE_LOCATOR, "來源定位",
                 "read-only source-chunk locator with currentness semantics; "
@@ -115,7 +119,9 @@ public final class McpCapabilityManifest {
                 new McpToolInputContract(TOOL_ASK, List.of(
                         McpFieldContract.requiredString("question", 4_000),
                         McpFieldContract.optionalEnum("retrievalMode", retrievalModes(),
-                                "HYBRID_FTS")))));
+                                "HYBRID_FTS"),
+                        McpFieldContract.optionalString("publishedAfter", 64, null),
+                        McpFieldContract.optionalString("publishedBefore", 64, null)))));
         tools.put(TOOL_WIKI_READ, new McpToolDescriptor(
                 TOOL_WIKI_READ, "Wiki 分層閱讀",
                 "read-only tiered reading projection of one Wiki page "

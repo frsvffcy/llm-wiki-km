@@ -60,6 +60,15 @@ function detail(label, value) {
   return valueText ? `${label}：${valueText}` : "";
 }
 
+// #751: datetime-local 輸入轉 ISO instant；留空或無效回 null（不過濾），
+// 後端仍會 fail-closed 驗證範圍。
+export function systemTimeBound(input) {
+  const value = input && typeof input.value === "string" ? input.value.trim() : "";
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 function provenanceTitle(provenance) {
   if (!provenance) return "未命名來源";
   return provenance.type === "WIKI"
@@ -72,14 +81,16 @@ function provenanceDetails(provenance) {
   if (provenance.type === "WIKI") {
     return [
       detail("路徑", provenance.path),
-      detail("版本", provenance.revision)
+      detail("版本", provenance.revision),
+      detail("發佈時間（系統）", provenance.publishedAt)
     ].filter(Boolean);
   }
   return [
     detail("頁碼", provenance.pageNo),
     detail("節次", provenance.section),
     detail("標題路徑", provenance.headingPath),
-    detail("片段編號", provenance.chunkNo)
+    detail("片段編號", provenance.chunkNo),
+    detail("入庫時間（系統）", provenance.ingestedAt)
   ].filter(Boolean);
 }
 
@@ -531,6 +542,8 @@ function elementsFrom(documentRef) {
     form: documentRef.getElementById("ask-form"),
     question: documentRef.getElementById("question"),
     retrievalMode: documentRef.getElementById("retrieval-mode"),
+    publishedAfter: documentRef.getElementById("ask-published-after"),
+    publishedBefore: documentRef.getElementById("ask-published-before"),
     submit: documentRef.getElementById("ask-submit"),
     hint: documentRef.getElementById("form-hint"),
     documentScope: documentRef.getElementById("ask-document-scope"),
@@ -780,6 +793,10 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
         retrievalMode: elements.retrievalMode.value
       };
       if (activeDocumentId !== null) requestBody.documentId = activeDocumentId;
+      const publishedAfter = systemTimeBound(elements.publishedAfter);
+      const publishedBefore = systemTimeBound(elements.publishedBefore);
+      if (publishedAfter) requestBody.publishedAfter = publishedAfter;
+      if (publishedBefore) requestBody.publishedBefore = publishedBefore;
       const response = await fetchImpl("/api/v1/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },

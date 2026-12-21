@@ -102,7 +102,7 @@ public class GraphEvidenceAdmissionService {
                 break;
             }
             RevalidatedCandidate revalidated =
-                    revalidate(candidate, workspace, expected, sourceDocuments);
+                    revalidate(candidate, workspace, expected, sourceDocuments, request.timeRange());
             if (revalidated.rejection() != null) {
                 rejections.add(revalidated.rejection());
                 continue;
@@ -147,7 +147,8 @@ public class GraphEvidenceAdmissionService {
                                             EvidenceWorkspace workspace,
                                             GraphProjectionSnapshot expected,
                                             Map<Long, Optional<SourceSearchAuthorityDocument>>
-                                                    sourceDocuments) {
+                                                    sourceDocuments,
+                                            org.km.llmwiki.search.SystemTimeRange timeRange) {
         GraphEntity entity = candidate.entity();
         GraphEntityIdentity identity = entity.identity();
         GraphWorkspaceScope scope = new GraphWorkspaceScope(workspace.id());
@@ -181,8 +182,8 @@ public class GraphEvidenceAdmissionService {
                     "canonical key does not match authority reference");
         }
         return switch (identity.type()) {
-            case WIKI_PAGE -> admitWiki(entity, workspace);
-            case SOURCE_CHUNK -> admitSourceChunk(entity, workspace, sourceDocuments);
+            case WIKI_PAGE -> admitWiki(entity, workspace, timeRange);
+            case SOURCE_CHUNK -> admitSourceChunk(entity, workspace, sourceDocuments, timeRange);
             case SOURCE_DOCUMENT -> admitSourceDocument(entity, workspace, sourceDocuments);
             case TAG, CONCEPT -> rejected(identity,
                     GraphEvidenceRejectionReason.NON_EVIDENCE_ENTITY,
@@ -190,7 +191,8 @@ public class GraphEvidenceAdmissionService {
         };
     }
 
-    private RevalidatedCandidate admitWiki(GraphEntity entity, EvidenceWorkspace workspace) {
+    private RevalidatedCandidate admitWiki(GraphEntity entity, EvidenceWorkspace workspace,
+                                           org.km.llmwiki.search.SystemTimeRange timeRange) {
         GraphAuthorityReference authority = entity.provenance().authority();
         if (authority.kind() != GraphAuthorityKind.WIKI_PAGE) {
             return rejected(entity.identity(), GraphEvidenceRejectionReason.MALFORMED_PROVENANCE,
@@ -235,14 +237,20 @@ public class GraphEvidenceAdmissionService {
             return rejected(entity.identity(), GraphEvidenceRejectionReason.AUTHORITY_INELIGIBLE,
                     authority.stableId());
         }
+        if (!timeRange.contains(page.publishedAt())) {
+            return rejected(entity.identity(), GraphEvidenceRejectionReason.TIME_RANGE_EXCLUDED,
+                    authority.stableId());
+        }
         return new RevalidatedCandidate(new AdmittedEvidence(
                 EvidenceKind.WIKI, page.knowledgeId(), content, page.contentHash(),
                 page.knowledgeId(), page.title(), page.pageType().name(), page.markdownPath(),
-                page.revision(), null, null, null, null, null, null, null), null);
+                page.revision(), null, null, null, null, null, null, null,
+                page.publishedAt(), null), null);
     }
 
     private RevalidatedCandidate admitSourceChunk(GraphEntity entity, EvidenceWorkspace workspace,
-            Map<Long, Optional<SourceSearchAuthorityDocument>> sourceDocuments) {
+            Map<Long, Optional<SourceSearchAuthorityDocument>> sourceDocuments,
+            org.km.llmwiki.search.SystemTimeRange timeRange) {
         GraphAuthorityReference authority = entity.provenance().authority();
         if (authority.kind() != GraphAuthorityKind.SOURCE_CHUNK) {
             return rejected(entity.identity(), GraphEvidenceRejectionReason.MALFORMED_PROVENANCE,
@@ -285,11 +293,16 @@ public class GraphEvidenceAdmissionService {
             return rejected(entity.identity(), GraphEvidenceRejectionReason.AUTHORITY_STALE,
                     authority.stableId());
         }
+        if (!timeRange.contains(doc.ingestedAt())) {
+            return rejected(entity.identity(), GraphEvidenceRejectionReason.TIME_RANGE_EXCLUDED,
+                    doc.documentName());
+        }
         return new RevalidatedCandidate(new AdmittedEvidence(
                 EvidenceKind.SOURCE_CHUNK, Long.toString(chunk.sourceChunkId()),
                 chunk.normalizedContent(), chunk.contentHash(), null, null, null, null, null,
                 chunk.sourceChunkId(), doc.documentId(), doc.documentName(), chunk.chunkNo(),
-                chunk.pageNo(), chunk.section(), chunk.headingPath()), null);
+                chunk.pageNo(), chunk.section(), chunk.headingPath(),
+                null, doc.ingestedAt()), null);
     }
 
     private RevalidatedCandidate admitSourceDocument(GraphEntity entity,
@@ -433,14 +446,14 @@ public class GraphEvidenceAdmissionService {
                                     String pageType, String path, Integer revision,
                                     Long sourceChunkId, Long documentId, String documentName,
                                     Integer chunkNo, Integer pageNo, String section,
-                                    String headingPath) {
+                                    String headingPath, String publishedAt, String ingestedAt) {
 
         EvidenceItem toItem(EvidenceWorkspace workspace, double score, String boundedContent,
                             boolean truncated) {
             return new EvidenceItem(kind, stableId, workspace, score, boundedContent, null,
                     truncated, contentHash, knowledgeId, title, pageType, path, revision,
                     sourceChunkId, documentId, documentName, chunkNo, pageNo, section,
-                    headingPath);
+                    headingPath, publishedAt, ingestedAt);
         }
     }
 

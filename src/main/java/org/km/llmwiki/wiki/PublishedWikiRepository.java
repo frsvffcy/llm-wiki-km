@@ -75,6 +75,6 @@ public class PublishedWikiRepository {
                 record.getKnowledgeId(), record.getTitle(), record.getNormalizedTitle(),
                 WikiPageType.valueOf(record.getType()), record.getMarkdownPath(),
                 PageStatus.valueOf(record.getStatus()), record.getContentHash(), record.getRevision(),
-                record.getCreatedAt(), record.getUpdatedAt());
+                record.getCreatedAt(), record.getUpdatedAt(), record.getPublishedAt());
     }
 }

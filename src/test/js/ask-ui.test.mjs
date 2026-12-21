@@ -6,6 +6,7 @@ import {
   errorMessage,
   loadAiEgress,
   renderAskResponse,
+  systemTimeBound,
   validateQuestion,
   RETRIEVAL_MODES
 } from "../../main/resources/static/ask-ui.js";
@@ -1567,4 +1568,11 @@ test("insufficient result offers explicit knowledge-gap marking without auto-rec
   assert.match(rendered, /標記 3 次/u);
   assert.match(rendered, /重複出現/u);
   assert.match(rendered, /忽略此項目/u);
+});
+
+test("#751 systemTimeBound 留空不過濾、有值轉 ISO instant", () => {
+  assert.equal(systemTimeBound(null), null);
+  assert.equal(systemTimeBound({ value: "" }), null);
+  assert.equal(systemTimeBound({ value: "not-a-date" }), null);
+  assert.match(systemTimeBound({ value: "2026-09-01T00:00" }), /^2026-08-31T|^2026-09-01T/u);
 });
