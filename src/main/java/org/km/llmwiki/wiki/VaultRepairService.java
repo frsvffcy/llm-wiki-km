@@ -194,6 +194,11 @@ public class VaultRepairService {
             case CANONICAL_CONTENT_UNREADABLE -> RepairRefusalReason.TARGET_NOT_READABLE;
             case DUPLICATE_IDENTITY -> RepairRefusalReason.AMBIGUOUS_IDENTITY;
             case DANGLING_PROVENANCE -> RepairRefusalReason.NO_RESOLVABLE_LINEAGE;
+            // #753 新 finding 皆需人類語意判斷（更新引用／修訂內文／改名／再驗證），
+            // 無確定性 restore plan，維持 triage-only；處置由人經既有 Ask MERGE／
+            // Proposal 流程進行，不擴大 repair eligibility。
+            case SOURCE_SUPERSEDED, SOURCE_RETRACTED, DUPLICATE_TITLE, ALIAS_CONFLICT,
+                 AGING_PAGE -> RepairRefusalReason.SEMANTIC_JUDGMENT_REQUIRED;
             case CANONICAL_CONTENT_INVALID -> throw new IllegalStateException(
                     "invalid content findings require lineage assessment, not a static refusal");
         };

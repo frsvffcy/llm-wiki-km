@@ -164,6 +164,81 @@ class VaultLintServiceIntegrationTest extends IsolatedIntegrationTest {
     }
 
     @Test
+    void supersededAndDeletedSourcesSurfaceWithDerivedEvidenceCounts() throws Exception {
+        Workspace ws = createWorkspace("active");
+        seedPublishedPage(ws, "wiki-cited", "Cited Page", "CONCEPT",
+                "# Cited Page\n\nbody");
+        long proposalId = seedProposalInWorkspace(ws.id());
+        db().sql("UPDATE knowledge_page SET proposal_id = :pid WHERE knowledge_id = :kid")
+                .param("pid", proposalId).param("kid", "wiki-cited").update();
+        seedPublishedDraft(ws.id(), proposalId, "Cited Page");
+        long supersededDoc = seedDocument(ws.id(), "SUPERSEDED");
+        long deletedDoc = seedDocument(ws.id(), "DELETED");
+        long currentDoc = seedDocument(ws.id(), "PROCESSED");
+        seedEvidence(proposalId, seedChunk(supersededDoc, 1));
+        seedEvidence(proposalId, seedChunk(deletedDoc, 1));
+        seedEvidence(proposalId, seedChunk(currentDoc, 1));
+        seedEvidence(proposalId, seedChunk(currentDoc, 2));
+
+        int pagesBefore = count("knowledge_page");
+        VaultLintReport report = lintService.lintActiveWorkspace();
+
+        List<VaultLintFinding> superseded =
+                findingsOf(report, VaultLintFinding.Code.SOURCE_SUPERSEDED);
+        assertThat(superseded).hasSize(1);
+        assertThat(superseded.get(0).knowledgeId()).isEqualTo("wiki-cited");
+        assertThat(superseded.get(0).severity()).isEqualTo(VaultLintFinding.Severity.WARNING);
+        assertThat(superseded.get(0).detail()).contains(String.valueOf(supersededDoc));
+        assertThat(superseded.get(0).detail()).doesNotContain(ws.root().toString());
+
+        List<VaultLintFinding> retracted =
+                findingsOf(report, VaultLintFinding.Code.SOURCE_RETRACTED);
+        assertThat(retracted).hasSize(1);
+        assertThat(retracted.get(0).detail()).contains(String.valueOf(deletedDoc));
+
+        // 衍生證據計數：4 個 distinct chunk、3 份 distinct document（derived，非真相）。
+        assertThat(report.pageEvidence()).containsExactly(
+                new VaultLintPageEvidence("wiki-cited", 4, 3));
+        // 只標示不刪改：頁面與文件狀態不變。
+        assertThat(count("knowledge_page")).isEqualTo(pagesBefore);
+        assertThat(db().sql("SELECT status FROM document WHERE id = :id")
+                .param("id", supersededDoc).query(String.class).single())
+                .isEqualTo("SUPERSEDED");
+    }
+
+    @Test
+    void duplicateTitlesAliasConflictsAndAgingPagesAreFlagged() throws Exception {
+        Workspace ws = createWorkspace("active");
+        Files.createDirectories(ws.root().resolve("vault/references"));
+        seedPublishedPage(ws, "wiki-dup-a", "Shared Title", "CONCEPT",
+                "# Shared Title\n\nbody a");
+        seedPublishedPage(ws, "wiki-dup-b", "Shared Title", "REFERENCE",
+                "# Shared Title\n\nbody b");
+        seedPageWithAliases(ws, "wiki-alias-a", "Alpha Page", List.of("Common Name"));
+        seedPageWithAliases(ws, "wiki-alias-b", "Beta Page", List.of("Common Name"));
+        seedPageWithAliases(ws, "wiki-alias-c", "Gamma Page", List.of("Alpha Page"));
+        seedPublishedPage(ws, "wiki-old", "Old Page", "CONCEPT", "# Old Page\n\nbody");
+        db().sql("UPDATE knowledge_page SET updated_at = '2020-01-01T00:00:00Z' "
+                + "WHERE knowledge_id = 'wiki-old'").update();
+
+        VaultLintReport report = lintService.lintActiveWorkspace();
+
+        assertThat(findingsOf(report, VaultLintFinding.Code.DUPLICATE_TITLE))
+                .extracting(VaultLintFinding::knowledgeId)
+                .containsExactlyInAnyOrder("wiki-dup-a", "wiki-dup-b");
+        // alias 被兩頁共用（a、b）與 alias 遮蔽他頁標題（c）皆衝突。
+        assertThat(findingsOf(report, VaultLintFinding.Code.ALIAS_CONFLICT))
+                .extracting(VaultLintFinding::knowledgeId)
+                .containsExactlyInAnyOrder("wiki-alias-a", "wiki-alias-b", "wiki-alias-c");
+        List<VaultLintFinding> aging = findingsOf(report, VaultLintFinding.Code.AGING_PAGE);
+        assertThat(aging).hasSize(1);
+        assertThat(aging.get(0).knowledgeId()).isEqualTo("wiki-old");
+        assertThat(aging.get(0).category()).isEqualTo(VaultLintFinding.Category.METADATA);
+        // 既有 ordering 不退化：finding 仍依 compareTo 全序排列。
+        assertThat(report.findings()).isSortedAccordingTo(VaultLintFinding::compareTo);
+    }
+
+    @Test
     void wikilinkTargetsNormalizeThroughTheSameAuthority() {
         // Extraction is per-occurrence (dedup happens in the service's reference set);
         // alias forms and empty targets are handled by the shared normalization.
@@ -171,6 +246,62 @@ class VaultLintServiceIntegrationTest extends IsolatedIntegrationTest {
                 "[[Healthy Page]] and [[Healthy Page|alias]] and [[ ]] and [[]]"))
                 .containsExactly("healthy page", "healthy page");
         assertThat(VaultLintService.extractWikilinkTargets("[[ ]] and [[]]")).isEmpty();
+    }
+
+    private void seedPageWithAliases(Workspace ws, String knowledgeId, String title,
+                                     List<String> aliases) throws Exception {
+        StringBuilder markdown = new StringBuilder("---\n")
+                .append("id: \"").append(knowledgeId).append("\"\n")
+                .append("title: \"").append(title).append("\"\n")
+                .append("type: \"CONCEPT\"\nstatus: \"PUBLISHED\"\naliases:\n");
+        aliases.forEach(alias -> markdown.append("  - \"").append(alias).append("\"\n"));
+        markdown.append("---\n\n# ").append(title).append("\n\nbody");
+        String stem = title.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", "-");
+        String logicalPath = "vault/concepts/" + stem + ".md";
+        Files.writeString(ws.root().resolve(logicalPath), markdown.toString());
+        insert("""
+                INSERT INTO knowledge_page (workspace_id, knowledge_id, title, normalized_title, type,
+                    markdown_path, status, content_hash, revision, created_at, updated_at)
+                VALUES (:ws, :knowledgeId, :title, :normalizedTitle, 'CONCEPT', :path,
+                    'PUBLISHED', :hash, 1, :now, :now)
+                """, "ws", ws.id(), "knowledgeId", knowledgeId, "title", title,
+                "normalizedTitle", WikiTargetReference.normalizeTitle(title),
+                "path", logicalPath, "hash", WikiContentHash.sha256(markdown.toString()),
+                "now", "2026-09-01T00:00:00Z");
+    }
+
+    private long seedDocument(long workspaceId, String status) {
+        return insert("""
+                INSERT INTO document (workspace_id, file_name, source_path, sha256, status, created_at, updated_at)
+                VALUES (:ws, 'src.txt', 'src.txt', 'sha', :status, :now, :now)
+                """, "ws", workspaceId, "status", status, "now", "2026-09-01T00:00:00Z");
+    }
+
+    private long seedChunk(long documentId, int chunkNo) {
+        return insert("""
+                INSERT INTO source_chunk (document_id, chunk_no, content, normalized_content,
+                    content_hash, created_at, updated_at)
+                VALUES (:doc, :no, 'content', 'content', 'hash', :now, :now)
+                """, "doc", documentId, "no", chunkNo, "now", "2026-09-01T00:00:00Z");
+    }
+
+    private void seedEvidence(long proposalId, long chunkId) {
+        db().sql("INSERT INTO knowledge_proposal_evidence (knowledge_proposal_id, source_chunk_id) "
+                        + "VALUES (:pid, :cid)")
+                .param("pid", proposalId).param("cid", chunkId).update();
+    }
+
+    private void seedPublishedDraft(long workspaceId, long proposalId, String title) {
+        insert("""
+                INSERT INTO wiki_draft (workspace_id, proposal_id, action, page_type, title,
+                    target_title, target_page_type, target_path, status, base_content_hash,
+                    rendered_content_hash, input_hash, structured_draft_json, base_content,
+                    rendered_content, created_at, updated_at)
+                VALUES (:ws, :pid, 'CREATE', 'CONCEPT', :title, :title, 'CONCEPT',
+                    'vault/concepts/cited-page.md', 'PUBLISHED', 'base', 'rendered', 'input',
+                    '{}', '', '', :now, :now)
+                """, "ws", workspaceId, "pid", proposalId, "title", title,
+                "now", "2026-09-01T00:00:00Z");
     }
 
     private List<VaultLintFinding> findingsOf(VaultLintReport report, VaultLintFinding.Code code) {

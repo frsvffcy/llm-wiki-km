@@ -12,11 +12,12 @@ const LINT_ENDPOINT = "/api/v1/vault-lint/findings";
 const WIKI_ENDPOINT = "/api/v1/wiki";
 const REPAIR_ENDPOINT = "/api/v1/repair/proposals";
 
-export const FINDING_CATEGORIES = Object.freeze(["REFERENCE", "CANONICAL_CONTENT"]);
+export const FINDING_CATEGORIES = Object.freeze(["REFERENCE", "CANONICAL_CONTENT", "METADATA"]);
 
 const CATEGORY_LABELS = Object.freeze({
   REFERENCE: "參照",
-  CANONICAL_CONTENT: "內容"
+  CANONICAL_CONTENT: "內容",
+  METADATA: "中繼資料"
 });
 
 export const FINDING_SEVERITIES = Object.freeze(["ERROR", "WARNING"]);
@@ -32,7 +33,12 @@ const CODE_LABELS = Object.freeze({
   CANONICAL_CONTENT_INVALID: "內容驗證失敗",
   CANONICAL_CONTENT_UNREADABLE: "內容無法讀取",
   DUPLICATE_IDENTITY: "識別重複",
-  DANGLING_PROVENANCE: "來源懸空"
+  DANGLING_PROVENANCE: "來源懸空",
+  SOURCE_SUPERSEDED: "來源已被取代",
+  SOURCE_RETRACTED: "來源已刪除",
+  DUPLICATE_TITLE: "標題重複",
+  ALIAS_CONFLICT: "別名衝突",
+  AGING_PAGE: "頁面長期未更新"
 });
 
 const ERROR_MESSAGES = Object.freeze({
@@ -124,11 +130,17 @@ export function renderFindingList(documentRef, listElement, findings) {
   });
 }
 
-export function renderFindingDetail(documentRef, elements, finding) {
+export function renderFindingDetail(documentRef, elements, finding, pageEvidence = null) {
   elements.triageDetailTitle.textContent =
     `${codeLabel(finding.code)} · ${text(finding.knowledgeId)}`;
+  // 衍生證據計數（derived）只表示發布時引用量，不代表證據目前仍有效。
+  const evidence = pageEvidence
+    && Number.isInteger(pageEvidence.derivedEvidenceChunkCount)
+    && Number.isInteger(pageEvidence.derivedEvidenceDocumentCount)
+    ? ` · 衍生證據（derived）：${pageEvidence.derivedEvidenceChunkCount} 個 chunk／${pageEvidence.derivedEvidenceDocumentCount} 份文件`
+    : "";
   elements.triageDetailMeta.textContent =
-    `類別：${categoryLabel(finding.category)} · 嚴重度：${severityLabel(finding.severity)} · 路徑：${text(finding.logicalPath)}`;
+    `類別：${categoryLabel(finding.category)} · 嚴重度：${severityLabel(finding.severity)} · 路徑：${text(finding.logicalPath)}${evidence}`;
   elements.triageDetailExplanation.textContent = text(finding.detail);
 }
 
@@ -148,7 +160,7 @@ async function readEnvelope(response) {
 }
 
 export function createQualityController(elements, fetchImpl = fetch, documentRef = document) {
-  const state = { category: "", severity: "", findings: [], checkedPageCount: 0, fetchedAt: "", selectedIndex: -1 };
+  const state = { category: "", severity: "", findings: [], pageEvidence: [], checkedPageCount: 0, fetchedAt: "", selectedIndex: -1 };
   const panelFocus = createDynamicPanelFocus({
     panel: elements.triageDetail,
     heading: elements.triageDetailHeading,
@@ -194,6 +206,7 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
     state.category = "";
     state.severity = "";
     state.findings = [];
+    state.pageEvidence = [];
     state.checkedPageCount = 0;
     state.fetchedAt = "";
     state.selectedIndex = -1;
@@ -237,6 +250,7 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
     }
     // 後端順序是確定性權威來源；使用者端不重新排序。
     state.findings = data.findings;
+    state.pageEvidence = Array.isArray(data.pageEvidence) ? data.pageEvidence : [];
     state.checkedPageCount = Number.isInteger(data.checkedPageCount) ? data.checkedPageCount : 0;
     state.fetchedAt = new Date().toISOString();
     state.selectedIndex = -1;
@@ -263,7 +277,8 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
     const context = panelFocus.begin(opener);
     const request = ++detailRequest;
     state.selectedIndex = index;
-    renderFindingDetail(documentRef, elements, finding);
+    renderFindingDetail(documentRef, elements, finding,
+      state.pageEvidence.find(entry => entry && entry.knowledgeId === finding.knowledgeId) || null);
     renderRepairCapability(entry);
     elements.triageDetail.hidden = false;
     elements.triagePageHint.textContent = "";

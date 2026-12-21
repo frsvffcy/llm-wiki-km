@@ -23,7 +23,14 @@ public record VaultLintFinding(Code code, Category category, Severity severity,
         CANONICAL_CONTENT_INVALID,
         CANONICAL_CONTENT_UNREADABLE,
         DUPLICATE_IDENTITY,
-        DANGLING_PROVENANCE
+        DANGLING_PROVENANCE,
+        // #753：新 code 一律附加在尾端，compareTo 以 ordinal 排序，
+        // 既有 finding 的相對 ordering 不得因擴充而改變（AC-03）。
+        SOURCE_SUPERSEDED,
+        SOURCE_RETRACTED,
+        DUPLICATE_TITLE,
+        ALIAS_CONFLICT,
+        AGING_PAGE
     }
 
     public enum Category {
