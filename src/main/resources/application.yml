@@ -69,6 +69,17 @@ app:
       max-metadata-characters: ${EXTRACTION_MAX_METADATA_CHARACTERS:100000}
     scanned-pdf:
       minimum-text-characters: ${EXTRACTION_SCANNED_PDF_MINIMUM_TEXT_CHARACTERS:50}
+    ocr:
+      # #760 本機 OCR：預設關閉（opt-in）。開啟需另行安裝 tesseract 與繁中語言包
+      # （例如 apt install tesseract-ocr tesseract-ocr-chi-tra）；引擎缺席時
+      # fail-closed 維持 NEED_OCR。文件內容不離開本機。
+      enabled: ${EXTRACTION_OCR_ENABLED:false}
+      binary-path: ${EXTRACTION_OCR_BINARY_PATH:tesseract}
+      language: ${EXTRACTION_OCR_LANGUAGE:chi_tra}
+      dpi: ${EXTRACTION_OCR_DPI:300}
+      max-pages: ${EXTRACTION_OCR_MAX_PAGES:200}
+      page-timeout-seconds: ${EXTRACTION_OCR_PAGE_TIMEOUT_SECONDS:30}
+      total-timeout-seconds: ${EXTRACTION_OCR_TOTAL_TIMEOUT_SECONDS:1800}
     normalization:
       # #412 versioned policy: v2-selected-cf-strip is the production default (GO subset
       # from #380). Rollback = set EXTRACTION_NORMALIZATION_POLICY_VERSION to

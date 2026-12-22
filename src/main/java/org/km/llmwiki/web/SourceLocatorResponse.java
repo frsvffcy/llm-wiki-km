@@ -19,5 +19,7 @@ public record SourceLocatorResponse(
         String currentness,
         String notCurrentReason,
         String preview,
-        boolean previewTruncated) {
+        boolean previewTruncated,
+        String textSource,
+        Double ocrAverageConfidence) {
 }

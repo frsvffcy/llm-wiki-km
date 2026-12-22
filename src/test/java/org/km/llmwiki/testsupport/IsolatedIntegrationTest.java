@@ -115,6 +115,7 @@ public abstract class IsolatedIntegrationTest {
             "processing_job",
             "source_chunk",
             "document_extracted_content",
+            "document_ocr_provenance",
             "document",
             "setting_duplicate_backup",
             "setting",

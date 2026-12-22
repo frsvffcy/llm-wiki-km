@@ -7,7 +7,8 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties({
         ExtractedContentNormalizationProperties.class,
         ScannedPdfDetectionProperties.class,
-        ExtractionResourceProperties.class
+        ExtractionResourceProperties.class,
+        OcrProperties.class
 })
 class ExtractedContentNormalizationConfiguration {
 }

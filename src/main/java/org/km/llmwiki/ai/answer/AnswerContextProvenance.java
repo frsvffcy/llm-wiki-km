@@ -22,13 +22,20 @@ public sealed interface AnswerContextProvenance
     }
 
     record Source(String documentName, Long documentId, Long sourceChunkId, Integer chunkNo,
-                  Integer pageNo, String section, String headingPath, String ingestedAt)
+                  Integer pageNo, String section, String headingPath, String ingestedAt,
+                  String textSource, Double ocrAverageConfidence)
             implements AnswerContextProvenance {
 
         public Source(String documentName, Long documentId, Long sourceChunkId, Integer chunkNo,
                       Integer pageNo, String section, String headingPath) {
             this(documentName, documentId, sourceChunkId, chunkNo, pageNo, section, headingPath,
-                    null);
+                    null, null, null);
+        }
+
+        public Source(String documentName, Long documentId, Long sourceChunkId, Integer chunkNo,
+                      Integer pageNo, String section, String headingPath, String ingestedAt) {
+            this(documentName, documentId, sourceChunkId, chunkNo, pageNo, section, headingPath,
+                    ingestedAt, null, null);
         }
 
         public Source {

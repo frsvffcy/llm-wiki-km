@@ -49,6 +49,8 @@ public class SourceChunkController {
                 locator.currentness().name(),
                 locator.notCurrentReason(),
                 locator.preview(),
-                locator.previewTruncated());
+                locator.previewTruncated(),
+                locator.textSource(),
+                locator.ocrAverageConfidence());
     }
 }

@@ -77,17 +77,21 @@ public record AskApiResponse(
             String section,
             String headingPath,
             String publishedAt,
-            String ingestedAt
+            String ingestedAt,
+            String textSource,
+            Double ocrAverageConfidence
     ) {
         static Provenance from(AnswerContextProvenance provenance) {
             return switch (provenance) {
                 case AnswerContextProvenance.Wiki wiki -> new Provenance(
                         "WIKI", wiki.title(), safeWikiPath(wiki.path()), wiki.revision(),
-                        null, null, null, null, null, null, null, wiki.publishedAt(), null);
+                        null, null, null, null, null, null, null, wiki.publishedAt(), null,
+                        null, null);
                 case AnswerContextProvenance.Source source -> new Provenance(
                         "SOURCE", null, null, null, source.documentName(), source.documentId(),
                         source.sourceChunkId(), source.chunkNo(), source.pageNo(), source.section(),
-                        source.headingPath(), null, source.ingestedAt());
+                        source.headingPath(), null, source.ingestedAt(),
+                        source.textSource(), source.ocrAverageConfidence());
             };
         }
 

@@ -573,7 +573,8 @@ public class FusedEvidenceService {
                 item.title(), item.pageType(), item.path(), item.revision(),
                 item.sourceChunkId(), item.documentId(), item.documentName(), item.chunkNo(),
                 item.pageNo(), item.section(), item.headingPath(),
-                item.publishedAt(), item.ingestedAt());
+                item.publishedAt(), item.ingestedAt(), item.textSource(),
+                item.ocrAverageConfidence());
     }
 
     private record RevalidatedPair(String identity, SearchCandidate candidate,

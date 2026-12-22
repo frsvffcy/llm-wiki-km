@@ -22,6 +22,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 @Service
 public class ExtractedContentService {
@@ -43,6 +46,8 @@ public class ExtractedContentService {
     private final SourceChunkIndexingService sourceChunkIndexingService;
     private final EmbeddingProjectionJobService embeddingProjectionJobService;
     private final ExtractionResourceProperties extractionResourceProperties;
+    private final TesseractOcrService ocrService;
+    private final OcrProvenanceRepository ocrProvenanceRepository;
 
     public ExtractedContentService(WorkspaceService workspaceService, DocumentRepository documentRepository,
                                    DocumentParserRegistry parserRegistry,
@@ -54,7 +59,9 @@ public class ExtractedContentService {
                                    SourceChunkRepository sourceChunkRepository,
                                    SourceChunkIndexingService sourceChunkIndexingService,
                                    EmbeddingProjectionJobService embeddingProjectionJobService,
-                                   ExtractionResourceProperties extractionResourceProperties) {
+                                   ExtractionResourceProperties extractionResourceProperties,
+                                   TesseractOcrService ocrService,
+                                   OcrProvenanceRepository ocrProvenanceRepository) {
         this.workspaceService = workspaceService;
         this.documentRepository = documentRepository;
         this.parserRegistry = parserRegistry;
@@ -67,6 +74,8 @@ public class ExtractedContentService {
         this.sourceChunkIndexingService = sourceChunkIndexingService;
         this.embeddingProjectionJobService = embeddingProjectionJobService;
         this.extractionResourceProperties = extractionResourceProperties;
+        this.ocrService = ocrService;
+        this.ocrProvenanceRepository = ocrProvenanceRepository;
     }
 
     @Transactional(noRollbackFor = DocumentExtractionException.class)
@@ -76,10 +85,22 @@ public class ExtractedContentService {
 
     @Transactional(noRollbackFor = DocumentExtractionException.class)
     public ExtractionResponse extractForWorkspace(long workspaceId, long documentId) {
-        return extractIn(workspaceService.get(workspaceId), documentId);
+        return extractIn(workspaceService.get(workspaceId), documentId, message -> { });
+    }
+
+    /** 非同步 ingest 路徑：OCR 逐頁進度經 callback 寫入 processing_log。 */
+    @Transactional(noRollbackFor = DocumentExtractionException.class)
+    public ExtractionResponse extractForWorkspace(long workspaceId, long documentId,
+                                                  Consumer<String> ocrProgress) {
+        return extractIn(workspaceService.get(workspaceId), documentId, ocrProgress);
     }
 
     private ExtractionResponse extractIn(WorkspaceResponse workspace, long documentId) {
+        return extractIn(workspace, documentId, message -> { });
+    }
+
+    private ExtractionResponse extractIn(WorkspaceResponse workspace, long documentId,
+                                         Consumer<String> ocrProgress) {
         DocumentExtractionTarget document = target(workspace, documentId);
         scheduleSourceIndexSync(workspace.id(), document.documentId());
         DocumentParser parser = parserRegistry.findParser(document.mimeType(), document.fileName())
@@ -103,14 +124,59 @@ public class ExtractedContentService {
                     extractedContentNormalizer.canonicalize(parsed.content());
             String normalizedContent = canonicalNormalization.content();
             validateOutputSize(normalizedContent, limits);
-            if (scannedPdfDetector.requiresOcr(source, document.mimeType(), document.fileName(), normalizedContent)) {
-                extractedContentRepository.deleteByDocumentId(document.documentId());
-                sourceChunkRepository.deleteByDocumentId(document.documentId());
-                documentRepository.markExtractionFailed(document.documentId(), DocumentStatus.NEED_OCR,
-                        "OCR_REQUIRED", "PDF 缺乏可用文字層，需先進行 OCR");
-                return new ExtractionResponse(document.documentId(), DocumentStatus.NEED_OCR.name(), 0,
-                        normalizationPolicies.activeVersion(),
-                        "OCR_REQUIRED", "PDF 缺乏可用文字層，需先進行 OCR");
+            OcrProvenance ocrProvenance = null;
+            boolean wholeDocumentOcr = scannedPdfDetector.requiresOcr(
+                    source, document.mimeType(), document.fileName(), normalizedContent);
+            if (scannedPdfDetector.isPdf(document.mimeType(), document.fileName())
+                    && (wholeDocumentOcr || ocrService.enabled())) {
+                List<ScannedPdfDetector.PdfPageInfo> pages = scannedPdfDetector.pageInfos(source);
+                Set<Integer> ocrPages = wholeDocumentOcr
+                        ? pages.stream().map(ScannedPdfDetector.PdfPageInfo::pageNo)
+                                .collect(Collectors.toSet())
+                        : pages.stream()
+                                .filter(page -> page.hasImage() && page.textCharacters()
+                                        < scannedPdfDetector.minimumTextCharacters())
+                                .map(ScannedPdfDetector.PdfPageInfo::pageNo)
+                                .collect(Collectors.toSet());
+                if (wholeDocumentOcr && pages.isEmpty()) {
+                    // 頁數超過逐頁偵測天花板或無法讀取：OCR 上限 typed 失敗或維持 NEED_OCR。
+                    if (!ocrService.enabled()) {
+                        return needOcr(document);
+                    }
+                    throw extractionFailure(document, DocumentStatus.FAILED,
+                            OcrException.Code.OCR_RESOURCE_LIMIT.name(),
+                            "PDF 頁數超過 OCR 上限");
+                }
+                if (!ocrPages.isEmpty()) {
+                    if (!ocrService.enabled()) {
+                        return needOcr(document);
+                    }
+                    try {
+                        TesseractOcrService.OcrOutcome outcome = ocrService.recognize(
+                                source, document.documentId(),
+                                Path.of(workspace.rootPath()).resolve("temp"),
+                                pages, ocrPages, limits.maxOutputCharacters(), ocrProgress);
+                        parsed = outcome.parsed();
+                        ocrProvenance = outcome.provenance();
+                        canonicalNormalization =
+                                extractedContentNormalizer.canonicalize(parsed.content());
+                        normalizedContent = canonicalNormalization.content();
+                        validateOutputSize(normalizedContent, limits);
+                    } catch (OcrException exception) {
+                        if (exception.code() == OcrException.Code.OCR_ENGINE_UNAVAILABLE
+                                && wholeDocumentOcr) {
+                            // 引擎缺席 fail-closed：與功能關閉時行為一致。
+                            return needOcr(document);
+                        }
+                        if (exception.code() == OcrException.Code.OCR_ENGINE_UNAVAILABLE) {
+                            // 混合型 PDF 引擎缺席維持現行行為（文字頁照常處理）。
+                            ocrProvenance = null;
+                        } else {
+                            throw extractionFailure(document, DocumentStatus.FAILED,
+                                    exception.code().name(), exception.getMessage());
+                        }
+                    }
+                }
             }
             int chunkCount = chunkCount(normalizedContent);
             // Atomic lineage write (#412 C): extracted bytes, chunk rows and their
@@ -120,6 +186,11 @@ public class ExtractedContentService {
             String normalizationVersion = normalizationPolicies.activeVersion();
             extractedContentRepository.save(document.documentId(), normalizedContent, chunkCount,
                     normalizationVersion);
+            if (ocrProvenance != null) {
+                ocrProvenanceRepository.save(ocrProvenance);
+            } else {
+                ocrProvenanceRepository.deleteByDocumentId(document.documentId());
+            }
             sourceChunkRepository.replaceForDocument(document.documentId(),
                     chunkingPolicies.active().chunk(parsed, canonicalNormalization));
             documentRepository.markExtractionSucceeded(document.documentId(), sha256(normalizedContent));
@@ -159,11 +230,23 @@ public class ExtractedContentService {
                 .orElseThrow(() -> new DocumentNotFoundException(documentId));
     }
 
+    private ExtractionResponse needOcr(DocumentExtractionTarget document) {
+        extractedContentRepository.deleteByDocumentId(document.documentId());
+        sourceChunkRepository.deleteByDocumentId(document.documentId());
+        ocrProvenanceRepository.deleteByDocumentId(document.documentId());
+        documentRepository.markExtractionFailed(document.documentId(), DocumentStatus.NEED_OCR,
+                "OCR_REQUIRED", "PDF 缺乏可用文字層，需先進行 OCR");
+        return new ExtractionResponse(document.documentId(), DocumentStatus.NEED_OCR.name(), 0,
+                normalizationPolicies.activeVersion(),
+                "OCR_REQUIRED", "PDF 缺乏可用文字層，需先進行 OCR");
+    }
+
     private DocumentExtractionException extractionFailure(DocumentExtractionTarget document,
                                                           DocumentStatus parseStatus,
                                                           String errorCode, String message) {
         extractedContentRepository.deleteByDocumentId(document.documentId());
         sourceChunkRepository.deleteByDocumentId(document.documentId());
+        ocrProvenanceRepository.deleteByDocumentId(document.documentId());
         documentRepository.markExtractionFailed(document.documentId(), parseStatus, errorCode, message);
         return new DocumentExtractionException(errorCode, message);
     }
@@ -173,6 +256,7 @@ public class ExtractedContentService {
         String errorMessage = "不支援此文件類型的文字抽取";
         extractedContentRepository.deleteByDocumentId(document.documentId());
         sourceChunkRepository.deleteByDocumentId(document.documentId());
+        ocrProvenanceRepository.deleteByDocumentId(document.documentId());
         documentRepository.markExtractionFailed(document.documentId(), DocumentStatus.UNSUPPORTED,
                 errorCode, errorMessage);
         return new ExtractionResponse(document.documentId(), DocumentStatus.UNSUPPORTED.name(), 0,

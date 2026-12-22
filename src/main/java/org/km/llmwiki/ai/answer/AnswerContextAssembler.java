@@ -117,7 +117,8 @@ public final class AnswerContextAssembler {
                     item.publishedAt());
             case SOURCE_CHUNK -> new AnswerContextProvenance.Source(item.documentName(), item.documentId(),
                     item.sourceChunkId(), item.chunkNo(), item.pageNo(), item.section(),
-                    item.headingPath(), item.ingestedAt());
+                    item.headingPath(), item.ingestedAt(), item.textSource(),
+                    item.ocrAverageConfidence());
         };
     }
 }

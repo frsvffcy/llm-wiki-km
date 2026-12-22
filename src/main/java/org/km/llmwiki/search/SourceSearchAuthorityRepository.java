@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.km.llmwiki.persistence.jooq.generated.Tables.DOCUMENT;
+import static org.km.llmwiki.persistence.jooq.generated.Tables.DOCUMENT_OCR_PROVENANCE;
 import static org.km.llmwiki.persistence.jooq.generated.Tables.SOURCE_CHUNK;
 import static org.jooq.impl.DSL.coalesce;
 
@@ -23,8 +24,12 @@ public class SourceSearchAuthorityRepository {
     public Optional<SourceSearchAuthorityDocument> findDocument(long workspaceId, long documentId) {
         var document = dsl.select(DOCUMENT.ID,
                         coalesce(DOCUMENT.ORIGINAL_FILE_NAME, DOCUMENT.FILE_NAME).as("document_name"),
-                        DOCUMENT.SHA256, DOCUMENT.STATUS, DOCUMENT.PARSE_STATUS, DOCUMENT.CREATED_AT)
+                        DOCUMENT.SHA256, DOCUMENT.STATUS, DOCUMENT.PARSE_STATUS, DOCUMENT.CREATED_AT,
+                        DOCUMENT_OCR_PROVENANCE.EXTRACTION_METHOD,
+                        DOCUMENT_OCR_PROVENANCE.AVERAGE_CONFIDENCE)
                 .from(DOCUMENT)
+                .leftJoin(DOCUMENT_OCR_PROVENANCE)
+                .on(DOCUMENT_OCR_PROVENANCE.DOCUMENT_ID.eq(DOCUMENT.ID))
                 .where(DOCUMENT.WORKSPACE_ID.eq(Math.toIntExact(workspaceId)))
                 .and(DOCUMENT.ID.eq(Math.toIntExact(documentId)))
                 .fetchOne();
@@ -54,7 +59,10 @@ public class SourceSearchAuthorityRepository {
                 document.get("document_name", String.class),
                 document.get(DOCUMENT.SHA256), document.get(DOCUMENT.STATUS),
                 document.get(DOCUMENT.PARSE_STATUS), chunks,
-                document.get(DOCUMENT.CREATED_AT)));
+                document.get(DOCUMENT.CREATED_AT),
+                document.get(DOCUMENT_OCR_PROVENANCE.EXTRACTION_METHOD),
+                document.get(DOCUMENT_OCR_PROVENANCE.AVERAGE_CONFIDENCE) == null ? null
+                        : document.get(DOCUMENT_OCR_PROVENANCE.AVERAGE_CONFIDENCE).doubleValue()));
     }
 
     public Optional<SourceSearchAuthorityDocument> findDocumentByChunk(long workspaceId,
