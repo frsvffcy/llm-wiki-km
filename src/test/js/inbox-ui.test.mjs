@@ -61,6 +61,7 @@ function uiElements() {
     list: new FakeElement("ul"),
     empty: new FakeElement("p"),
     hint: new FakeElement("p"),
+    announcement: new FakeElement("p"),
     pageInfo: new FakeElement("span"),
     prevPage: new FakeElement("button"),
     nextPage: new FakeElement("button"),
@@ -89,6 +90,7 @@ function fakeDocument() {
   return {
     createElement: () => new FakeElement(),
     listeners,
+    activeElement: null,
     addEventListener(name, handler) {
       listeners.set(name, handler);
     }
@@ -394,6 +396,120 @@ test("processing rows schedule an authoritative refresh until backend reports re
   assert.equal(listCalls, 2);
   assert.match(flatText(elements.list), /可以開始使用/u);
   assert.equal(scheduled, null);
+});
+
+test("輪詢重繪保留焦點節點 identity，就緒只播報一次（#762 F19）", async () => {
+  const elements = uiElements();
+  const documentRef = fakeDocument();
+  let listCalls = 0;
+  let scheduled = null;
+  const timers = {
+    set(fn) { scheduled = fn; return 1; },
+    clear() { scheduled = null; }
+  };
+  let announcementSets = 0;
+  let announcementText = "";
+  Object.defineProperty(elements.announcement, "textContent", {
+    get() { return announcementText; },
+    set(value) { announcementSets += 1; announcementText = value; }
+  });
+  const fetchImpl = async () => {
+    listCalls += 1;
+    const usability = listCalls < 3
+      ? { status: "PROCESSING", searchReady: false, nextAction: "WAIT" }
+      : { status: "READY_TO_USE", searchReady: true, nextAction: "START_USING" };
+    return jsonResponse(true, 200, {
+      data: [row({ fileName: "poll.pdf", usability,
+        parseStatus: usability.status === "READY_TO_USE" ? "PROCESSED" : null })],
+      page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }
+    });
+  };
+  const controller = createInboxController(elements, fetchImpl, documentRef, timers);
+  await controller.refresh();
+  const itemBefore = elements.list.children[0];
+  const removeButton = itemBefore.children
+    .find(child => child.className === "inbox-actions").children
+    .find(child => child.className === "inbox-remove");
+  documentRef.activeElement = removeButton;
+
+  // 第一次 poll：仍 PROCESSING，列與按鈕節點 identity 不變、焦點不被碰。
+  let callback = scheduled;
+  scheduled = null;
+  await callback();
+  assert.equal(elements.list.children[0], itemBefore);
+  const removeAfter = elements.list.children[0].children
+    .find(child => child.className === "inbox-actions").children
+    .find(child => child.className === "inbox-remove");
+  assert.equal(removeAfter, removeButton);
+  assert.equal(removeButton.focusCount, 0);
+  assert.equal(announcementText, "");
+
+  // 第二次 poll：轉 READY，播報一次；焦點所在的移除按鈕仍在同列保留。
+  callback = scheduled;
+  scheduled = null;
+  await callback();
+  assert.match(flatText(elements.list), /可以開始使用/u);
+  assert.equal(announcementText, "「poll.pdf」可以開始使用。");
+  assert.equal(announcementSets, 1);
+  const actionsAfter = elements.list.children[0].children
+    .find(child => child.className === "inbox-actions").children;
+  assert.ok(actionsAfter.includes(removeButton),
+    "動作集合改變後同鍵動作仍是同一節點");
+
+  // 維持 READY 再刷新：不重複播報。
+  await controller.refresh();
+  assert.equal(announcementSets, 1);
+});
+
+test("動作集合改變且焦點動作消失時，焦點移到同列第一個動作（#762 F19）", async () => {
+  const elements = uiElements();
+  const documentRef = fakeDocument();
+  let listCalls = 0;
+  let scheduled = null;
+  const timers = {
+    set(fn) { scheduled = fn; return 1; },
+    clear() { scheduled = null; }
+  };
+  const fetchImpl = async () => {
+    listCalls += 1;
+    const usability = listCalls === 1
+      ? { status: "PROCESSING", searchReady: false, nextAction: "RETRY_PROCESSING" }
+      : { status: "READY_TO_USE", searchReady: true, nextAction: "START_USING" };
+    return jsonResponse(true, 200, {
+      data: [row({ fileName: "focus.pdf", usability,
+        parseStatus: usability.status === "READY_TO_USE" ? "PROCESSED" : null })],
+      page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }
+    });
+  };
+  const controller = createInboxController(elements, fetchImpl, documentRef, timers);
+  await controller.refresh();
+  const extractButton = elements.list.children[0].children
+    .find(child => child.className === "inbox-actions").children
+    .find(child => child.className === "inbox-extract");
+  documentRef.activeElement = extractButton;
+
+  const callback = scheduled;
+  scheduled = null;
+  await callback();
+
+  const actions = elements.list.children[0].children
+    .find(child => child.className === "inbox-actions").children;
+  assert.equal(actions[0].className, "wiki-handoff inbox-use list-action");
+  assert.equal(actions[0].focusCount, 1,
+    "焦點不掉回 body，而是繼承到同列第一個動作");
+  assert.equal(elements.announcement.textContent, "「focus.pdf」可以開始使用。");
+});
+
+test("首次載入已就緒不播報（#762 F19）", async () => {
+  const elements = uiElements();
+  const fetchImpl = async () => jsonResponse(true, 200, {
+    data: [row({ parseStatus: "PROCESSED",
+      usability: { status: "READY_TO_USE", searchReady: true, nextAction: "START_USING" } })],
+    page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }
+  });
+  const controller = createInboxController(elements, fetchImpl, fakeDocument());
+  await controller.refresh();
+  assert.equal(elements.announcement.textContent, "");
 });
 
 test("預設 Browser timer adapter 以正確 receiver 排程 PROCESSING poll", async () => {

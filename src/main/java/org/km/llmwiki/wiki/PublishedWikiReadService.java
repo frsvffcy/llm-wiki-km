@@ -55,7 +55,9 @@ public class PublishedWikiReadService {
                 WikiTieredReadingProjector.summary(canonical.markdown()),
                 WikiTieredReadingProjector.outline(canonical.searchableContent()),
                 repository.findStandingQuestion(page.workspaceId(), page.knowledgeId())
-                        .orElse(null));
+                        .orElse(null),
+                WikiLinkResolution.resolveAll(canonical.searchableContent(),
+                        repository.findAllPublished(page.workspaceId())));
     }
 
     /**

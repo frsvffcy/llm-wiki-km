@@ -59,7 +59,11 @@
   新發佈頁 frontmatter 保留受控 `summary` 欄位；舊頁無此欄位仍可讀取。
   MCP `km_wiki_read`（`knowledgeId`＋可選 `tier`，預設 `L0`）共用同一 projection。
   單頁讀取另 additive 帶 `standingQuestion`：頁面源自 Ask ingress 時的原始問題
-  （供一鍵重問預填），非 Ask 來源為 null。
+  （供一鍵重問預填），非 Ask 來源為 null。單頁讀取另 additive 帶 `links`：
+  內文 wikilink 的後端解析結果（`targetTitle`／`label`／`knowledgeId`），
+  以正規化標題在同一 workspace 已發布頁精確比對（與 Vault Lint broken-link
+  同一規則）；目標未發布或重複標題歧義時 `knowledgeId` 為 null，Browser
+  只依此呈現可導覽或不可導覽，不自行解析連結目標（#762）。
 - Ask → Proposal ingress（`POST /api/v1/ask/proposals`）為獨立的人觸發 mutation
   command，Ask 本身維持唯讀。可選 `targetKnowledgeId` 指定常駐問題更新目標：
   缺席時建立 CREATE proposal；提供時後端在 mutation 當下重新驗證 target 為目前

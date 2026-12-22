@@ -204,8 +204,172 @@ export function formatFileSize(bytes) {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * F19（#762）：輪詢重繪不得銷毀鍵盤焦點。以 documentId 為鍵重用列節點並
+ * 原地更新徽章／說明／動作；動作集合不變時按鈕節點 identity 不變，焦點
+ * 自然保留。動作集合改變（例如處理完成後「重新處理」換成「開始提問」）且
+ * 焦點原在該列動作上時，把焦點移到同列的同鍵動作，缺席則移到同列第一個
+ * 動作，不讓焦點掉回 body。快取以 list 元素為鍵，workspace 切換的 reset
+ * 必須清除，避免跨 workspace 重用同 documentId 的舊列。
+ */
+const inboxRowCache = new WeakMap();
+
+export function clearInboxRowCache(list) {
+  if (list) inboxRowCache.delete(list);
+}
+
+function removeChildElement(parent, child) {
+  if (typeof parent.removeChild === "function") {
+    parent.removeChild(child);
+    return;
+  }
+  const index = parent.children.indexOf(child);
+  if (index >= 0) parent.children.splice(index, 1);
+}
+
+function insertChildElement(parent, child, index) {
+  if (typeof parent.insertBefore === "function") {
+    parent.insertBefore(child, parent.children[index] || null);
+    return;
+  }
+  parent.children.splice(index, 0, child);
+}
+
+function createInboxRowEntry(documentRef) {
+  const item = documentRef.createElement("li");
+  item.className = "inbox-item";
+  const name = appendTextElement(documentRef, item, "p", "inbox-file-name", "");
+  const metadata = documentRef.createElement("p");
+  metadata.className = "inbox-item-meta";
+  const metaText = appendTextElement(documentRef, metadata, "span", "inbox-item-meta-text", "");
+  const badge = appendTextElement(documentRef, metadata, "span", "status-badge", "");
+  item.append(metadata);
+  const detail = appendTextElement(documentRef, item, "p", "inbox-usability-detail", "");
+  return {
+    item, name, metaText, badge, detail,
+    error: null, actionRow: null, actionSignature: null,
+    actionElements: new Map(), actions: {}, documentId: null
+  };
+}
+
+function desiredInboxActions(data, usability, actions) {
+  const parseKey = typeof data.parseStatus === "string" ? data.parseStatus.toUpperCase() : "";
+  const nextAction = typeof usability.nextAction === "string"
+    ? usability.nextAction.toUpperCase() : "";
+  const desired = [];
+  if (nextAction === "START_USING") desired.push("use");
+  if (nextAction === "RETRY_PROCESSING" && typeof actions.onExtract === "function") {
+    desired.push("extract");
+  }
+  if (parseKey === "PROCESSED" && typeof actions.onPreview === "function") {
+    desired.push("preview");
+  }
+  // #569：已抽取文件提供整理入口；實際面板由 organize-ui 經 open-organize 事件開啟，
+  // 此處不持有 organize 狀態、不做任何分類推導。
+  if (parseKey === "PROCESSED" && typeof actions.onOrganize === "function") {
+    desired.push("organize");
+  }
+  if (typeof actions.onRemove === "function" && isDeletable(data.status)) {
+    desired.push("remove");
+  }
+  return desired;
+}
+
+function createInboxActionElement(documentRef, entry, key) {
+  // 處理器一律經 entry.actions／entry.documentId 派發，重用節點時不會
+  // 捕捉到過期的 actions 物件。
+  if (key === "use") {
+    const use = documentRef.createElement("a");
+    use.className = "wiki-handoff inbox-use list-action";
+    use.textContent = "開始提問";
+    return use;
+  }
+  const button = documentRef.createElement("button");
+  button.type = "button";
+  if (key === "extract") {
+    button.className = "inbox-extract";
+    button.textContent = "重新處理";
+    button.addEventListener("click", () => entry.actions.onExtract(entry.documentId));
+  } else if (key === "preview") {
+    button.className = "inbox-preview";
+    button.textContent = "檢視處理內容";
+    button.addEventListener("click", event =>
+      entry.actions.onPreview(entry.documentId, event && event.currentTarget));
+  } else if (key === "organize") {
+    button.className = "inbox-organize";
+    button.textContent = "整理與標籤";
+    button.addEventListener("click", event =>
+      entry.actions.onOrganize(entry.documentId, event && event.currentTarget));
+  } else {
+    button.className = "inbox-remove";
+    button.textContent = "從收件匣移除";
+    button.addEventListener("click", () => entry.actions.onRemove(entry.documentId));
+  }
+  return button;
+}
+
+function updateInboxRow(documentRef, entry, data, actions, focusedActionKey) {
+  entry.actions = actions;
+  entry.documentId = data.documentId;
+  entry.name.textContent = text(data.fileName);
+  entry.metaText.textContent =
+    `${text(data.extension)} · ${formatFileSize(data.fileSize)} · 建立於 ${text(data.createdAt)}`;
+  const usability = data.usability && typeof data.usability === "object" ? data.usability : {};
+  const usabilityKey = typeof usability.status === "string"
+    ? usability.status.toUpperCase() : "";
+  entry.badge.className =
+    `status-badge status-badge--usability-${usabilityKey.toLowerCase() || "unknown"}`;
+  entry.badge.textContent = usabilityLabel(usability);
+  entry.badge.setAttribute("data-usability-status", usabilityKey);
+  entry.detail.textContent = usabilityDetail(usability);
+  if (data.errorCode) {
+    if (!entry.error) {
+      entry.error = documentRef.createElement("p");
+      entry.error.className = "inbox-item-error";
+      insertChildElement(entry.item, entry.error, 3);
+    }
+    entry.error.textContent =
+      `${text(data.errorCode)}${data.errorMessage ? `：${text(data.errorMessage)}` : ""}`;
+  } else if (entry.error) {
+    removeChildElement(entry.item, entry.error);
+    entry.error = null;
+  }
+  const desired = desiredInboxActions(data, usability, actions);
+  const signature = desired.join(",");
+  if (signature !== entry.actionSignature) {
+    if (entry.actionRow) {
+      removeChildElement(entry.item, entry.actionRow);
+      entry.actionRow = null;
+    }
+    const previousActions = entry.actionElements;
+    entry.actionElements = new Map();
+    if (desired.length > 0) {
+      const actionRow = documentRef.createElement("div");
+      actionRow.className = "inbox-actions";
+      desired.forEach(key => {
+        // 同鍵動作重用原節點：狀態改變時焦點所在的按鈕 identity 不變。
+        const element = previousActions.get(key)
+          || createInboxActionElement(documentRef, entry, key);
+        entry.actionElements.set(key, element);
+        actionRow.append(element);
+      });
+      entry.actionRow = actionRow;
+      entry.item.append(actionRow);
+    }
+    entry.actionSignature = signature;
+    if (focusedActionKey !== null && entry.actionElements.size > 0) {
+      const successor = entry.actionElements.get(focusedActionKey)
+        || entry.actionElements.values().next().value;
+      successor.focus();
+    }
+  }
+  const use = entry.actionElements.get("use");
+  if (use) {
+    use.href = `#/ask?documentId=${encodeURIComponent(String(data.documentId))}`;
+  }
+}
+
 export function renderInboxList(elements, rows, pageMeta, documentRef = document, actions = {}) {
-  elements.list.replaceChildren();
   const items = Array.isArray(rows) ? rows : [];
   // Pager state stays honest on every render, including the empty list.
   const meta = pageMeta && typeof pageMeta === "object" ? pageMeta : {};
@@ -216,87 +380,56 @@ export function renderInboxList(elements, rows, pageMeta, documentRef = document
   elements.nextPage.disabled = Number.isFinite(meta.totalPages)
     ? !(meta.number < meta.totalPages - 1) : true;
   if (items.length === 0) {
+    clearInboxRowCache(elements.list);
+    elements.list.replaceChildren();
     elements.empty.hidden = false;
     return;
   }
   elements.empty.hidden = true;
-  items.forEach(row => {
+  let cache = inboxRowCache.get(elements.list);
+  if (!cache) {
+    cache = new Map();
+    inboxRowCache.set(elements.list, cache);
+  }
+  const active = documentRef ? documentRef.activeElement : null;
+  const nextCache = new Map();
+  const orderedItems = [];
+  items.forEach((row, index) => {
     const data = row && typeof row === "object" ? row : {};
-    const item = documentRef.createElement("li");
-    item.className = "inbox-item";
-    const statusKey = typeof data.status === "string" ? data.status.toUpperCase() : "";
-    const parseKey = typeof data.parseStatus === "string" ? data.parseStatus.toUpperCase() : "";
-    appendTextElement(documentRef, item, "p", "inbox-file-name", text(data.fileName));
-    const metadata = documentRef.createElement("p");
-    metadata.className = "inbox-item-meta";
-    appendTextElement(documentRef, metadata, "span", "inbox-item-meta-text",
-      `${text(data.extension)} · ${formatFileSize(data.fileSize)} · 建立於 ${text(data.createdAt)}`);
-    const usability = data.usability && typeof data.usability === "object" ? data.usability : {};
-    const usabilityKey = typeof usability.status === "string"
-      ? usability.status.toUpperCase() : "";
-    const usabilityBadge = appendTextElement(documentRef, metadata, "span",
-      `status-badge status-badge--usability-${usabilityKey.toLowerCase() || "unknown"}`,
-      usabilityLabel(usability));
-    usabilityBadge.setAttribute("data-usability-status", usabilityKey);
-    item.append(metadata);
-    appendTextElement(documentRef, item, "p", "inbox-usability-detail",
-      usabilityDetail(usability));
-    if (data.errorCode) {
-      appendTextElement(documentRef, item, "p", "inbox-item-error",
-        `${text(data.errorCode)}${data.errorMessage ? `：${text(data.errorMessage)}` : ""}`);
+    const key = data.documentId === null || data.documentId === undefined
+      ? `row-${index}` : String(data.documentId);
+    let entry = cache.get(key);
+    if (!entry) entry = createInboxRowEntry(documentRef);
+    let focusedActionKey = null;
+    if (active) {
+      for (const [actionKey, element] of entry.actionElements) {
+        if (element === active) focusedActionKey = actionKey;
+      }
     }
-    const actionRow = documentRef.createElement("div");
-    actionRow.className = "inbox-actions";
-    const nextAction = typeof usability.nextAction === "string"
-      ? usability.nextAction.toUpperCase() : "";
-    if (nextAction === "START_USING") {
-      const use = documentRef.createElement("a");
-      use.className = "wiki-handoff inbox-use list-action";
-      use.href = `#/ask?documentId=${encodeURIComponent(String(data.documentId))}`;
-      use.textContent = "開始提問";
-      actionRow.append(use);
-    }
-    if (nextAction === "RETRY_PROCESSING" && typeof actions.onExtract === "function") {
-      const extract = documentRef.createElement("button");
-      extract.type = "button";
-      extract.className = "inbox-extract";
-      extract.textContent = "重新處理";
-      extract.addEventListener("click", () => actions.onExtract(data.documentId));
-      actionRow.append(extract);
-    }
-    if (parseKey === "PROCESSED" && typeof actions.onPreview === "function") {
-      const preview = documentRef.createElement("button");
-      preview.type = "button";
-      preview.className = "inbox-preview";
-      preview.textContent = "檢視處理內容";
-      preview.addEventListener("click", event =>
-        actions.onPreview(data.documentId, event && event.currentTarget));
-      actionRow.append(preview);
-    }
-    // #569：已抽取文件提供整理入口；實際面板由 organize-ui 經 open-organize 事件開啟，
-    // 此處不持有 organize 狀態、不做任何分類推導。
-    if (parseKey === "PROCESSED" && typeof actions.onOrganize === "function") {
-      const organize = documentRef.createElement("button");
-      organize.type = "button";
-      organize.className = "inbox-organize";
-      organize.textContent = "整理與標籤";
-      organize.addEventListener("click", event =>
-        actions.onOrganize(data.documentId, event && event.currentTarget));
-      actionRow.append(organize);
-    }
-    if (typeof actions.onRemove === "function" && isDeletable(data.status)) {
-      const remove = documentRef.createElement("button");
-      remove.type = "button";
-      remove.className = "inbox-remove";
-      remove.textContent = "從收件匣移除";
-      remove.addEventListener("click", () => actions.onRemove(data.documentId));
-      actionRow.append(remove);
-    }
-    if (actionRow.children.length > 0) {
-      item.append(actionRow);
-    }
-    elements.list.append(item);
+    updateInboxRow(documentRef, entry, data, actions, focusedActionKey);
+    nextCache.set(key, entry);
+    orderedItems.push(entry.item);
   });
+  inboxRowCache.set(elements.list, nextCache);
+  // 列集合與順序未變時完全不碰 list 子節點，焦點與捲動位置都不受輪詢干擾；
+  // 改變時才重排，並在焦點因移除而遺失時以 documentId＋動作鍵還原。
+  const currentItems = Array.from(elements.list.children || []);
+  const unchanged = currentItems.length === orderedItems.length
+    && currentItems.every((item, index) => item === orderedItems[index]);
+  if (!unchanged) {
+    let focusRestore = null;
+    if (active) {
+      for (const entry of nextCache.values()) {
+        for (const element of entry.actionElements.values()) {
+          if (element === active) focusRestore = element;
+        }
+      }
+    }
+    elements.list.replaceChildren(...orderedItems);
+    if (focusRestore && documentRef.activeElement !== focusRestore) {
+      focusRestore.focus();
+    }
+  }
 }
 
 export function renderBatchResult(elements, batch, documentRef = document) {
@@ -384,6 +517,30 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
   let processingRefreshTimer = null;
   let previewRequest = 0;
   let previewContext = null;
+  // F19（#762）：記住每份文件上次觀察到的 usability，只在轉為
+  // READY_TO_USE 的那一次以 polite live region 播報；首次載入已就緒
+  // 不播報，維持就緒不重複播報。
+  const knownUsability = new Map();
+
+  function announceReadyTransitions(rows) {
+    const readyNames = [];
+    rows.forEach(row => {
+      if (!row || row.documentId === null || row.documentId === undefined) return;
+      const key = String(row.documentId);
+      const status = row.usability && typeof row.usability.status === "string"
+        ? row.usability.status.toUpperCase() : "";
+      const previous = knownUsability.get(key);
+      if (previous !== undefined && previous !== "READY_TO_USE"
+          && status === "READY_TO_USE") {
+        readyNames.push(text(row.fileName));
+      }
+      knownUsability.set(key, status);
+    });
+    if (readyNames.length > 0 && elements.announcement) {
+      elements.announcement.textContent =
+        readyNames.map(name => `「${name}」可以開始使用。`).join("");
+    }
+  }
 
   function scheduleProcessingRefresh(rows) {
     const processing = rows.some(row => row && row.usability
@@ -435,6 +592,9 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     }
     previewRequest += 1;
     previewContext = null;
+    knownUsability.clear();
+    if (elements.announcement) elements.announcement.textContent = "";
+    clearInboxRowCache(elements.list);
     panelFocus.dismiss();
     state.page = 0;
     state.status = "";
@@ -495,6 +655,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       showClientFailure("RENDER");
       return false;
     }
+    announceReadyTransitions(rows);
     try {
       scheduleProcessingRefresh(rows);
     } catch {
@@ -783,6 +944,7 @@ function elementsFrom(documentRef) {
     list: byId("inbox-list"),
     empty: byId("inbox-empty"),
     hint: byId("inbox-hint"),
+    announcement: byId("inbox-announcement"),
     pageInfo: byId("inbox-page-info"),
     prevPage: byId("inbox-prev-page"),
     nextPage: byId("inbox-next-page"),

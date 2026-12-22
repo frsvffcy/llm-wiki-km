@@ -202,7 +202,7 @@ input[type="text"]:focus, input[type="password"]:focus, input[type="search"]:foc
 button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; border-color: var(--primary); }
 /* #494 shared focus-visible: keyboard focus is always discernible, not color-only. */
 a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible,
-button:focus-visible {
+button:focus-visible, summary:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -939,7 +939,6 @@ button:disabled {
 .wiki-read-meta .wiki-read-meta { color: var(--foreground-muted); }
 .wiki-read-hash { font-size: 0.75rem; color: var(--foreground-muted); word-break: break-all; }
 .wiki-read-body {
-  white-space: pre-wrap;
   font-family: inherit;
   font-size: 0.92rem;
   line-height: 1.55;
@@ -949,6 +948,82 @@ button:disabled {
   padding: 14px;
   max-height: 560px;
   overflow: auto;
+  overflow-wrap: anywhere;
+}
+/* #762 F20：安全 Markdown 子集的語意元素呈現；knowledgeId/contentHash
+   移入折疊詳細資訊，不佔據閱讀第一哩。 */
+.wiki-read-details { margin-top: 4px; }
+.wiki-read-details > summary {
+  cursor: pointer;
+  color: var(--foreground-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.wiki-read-id { font-size: 0.75rem; color: var(--foreground-muted); word-break: break-all; }
+.wiki-md-heading { margin: 14px 0 6px; line-height: 1.35; }
+.wiki-md-heading:first-child { margin-top: 0; }
+h4.wiki-md-heading { font-size: 1.05rem; }
+h5.wiki-md-heading { font-size: 0.98rem; }
+h6.wiki-md-heading { font-size: 0.92rem; }
+.wiki-md-p { margin: 0 0 10px; white-space: pre-wrap; }
+.wiki-md-list { margin: 0 0 10px; padding-left: 22px; }
+.wiki-md-list .wiki-md-list { margin-bottom: 0; }
+.wiki-md-item { margin-bottom: 4px; }
+.wiki-md-task { margin-right: 6px; }
+.wiki-md-quote {
+  margin: 0 0 10px;
+  padding: 2px 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--foreground-muted);
+}
+.wiki-md-pre {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-compact);
+  overflow: auto;
+  white-space: pre;
+}
+.wiki-md-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--surface-muted);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.wiki-md-code-block { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; }
+.wiki-md-table { border-collapse: collapse; margin: 0 0 10px; }
+.wiki-md-table th, .wiki-md-table td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+}
+.wiki-md-table th { background: var(--surface-muted); }
+.wiki-md-hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+.wiki-md-wikilink { color: var(--primary); }
+.wiki-md-wikilink--unresolved {
+  color: var(--foreground-muted);
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+}
+.wiki-md-image-alt { color: var(--foreground-muted); font-style: italic; }
+/* #762 F19：就緒播報專用 live region，視覺隱藏但螢幕閱讀器可讀
+   （不可用 display:none，否則不會播報）。 */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* --- Inline citation source preview (#381) --- */

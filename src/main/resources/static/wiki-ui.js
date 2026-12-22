@@ -82,7 +82,6 @@ export function renderWikiList(elements, rows, pageMeta, documentRef = document,
     appendTextElement(documentRef, item, "p", "wiki-item-title", text(data.title));
     appendTextElement(documentRef, item, "p", "wiki-item-meta",
       `${pageTypeLabel(data.pageType)} · 版本 ${text(data.revision)} · 更新於 ${text(data.updatedAt)}`);
-    appendTextElement(documentRef, item, "p", "wiki-item-id", text(data.knowledgeId));
     if (typeof actions.onOpen === "function") {
       const open = documentRef.createElement("button");
       open.type = "button";
@@ -96,16 +95,335 @@ export function renderWikiList(elements, rows, pageMeta, documentRef = document,
   });
 }
 
+/**
+ * F20（#762）：安全 Markdown 子集渲染。canonical 內文是不可信輸入——
+ * 一律以 createElement＋textContent 組裝語意元素，永不以字串注入標記；
+ * 原始 HTML（script、img onerror 等）只會成為惰性文字。外部連結只允許
+ * http／https／mailto，其餘 scheme（javascript:、data: 等）降級為純文字；
+ * 圖片不載入外部資源，只呈現 alt 文字。wikilink 是否可導覽以後端
+ * `links` 解析投影為準（#762），Browser 不自行解析連結目標；未解析
+ * （目標未發布或重複標題歧義）誠實呈現為不可導覽標示。
+ */
+const SAFE_LINK_SCHEMES = Object.freeze(["http:", "https:", "mailto:"]);
+
+function safeLinkHref(url) {
+  const trimmed = text(url).trim();
+  const schemeMatch = /^([a-z][a-z0-9+.-]*:)/iu.exec(trimmed);
+  if (!schemeMatch) return null;
+  return SAFE_LINK_SCHEMES.includes(schemeMatch[1].toLowerCase()) ? trimmed : null;
+}
+
+function appendInline(documentRef, parent, source, linkIndex, depth = 0) {
+  const input = text(source);
+  if (!input) return;
+  if (depth > 3) {
+    parent.append(documentRef.createTextNode
+      ? documentRef.createTextNode(input)
+      : Object.assign(documentRef.createElement("span"), { textContent: input }));
+    return;
+  }
+  const pattern = new RegExp([
+    "\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~])", // 跳脫字元
+    "`([^`]+)`", // 程式碼片段
+    "!\\[([^\\]]*)\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)", // 圖片（只呈現 alt）
+    "\\[\\[([^\\]]+)\\]\\]", // wikilink
+    "\\[([^\\]]+)\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)", // Markdown 連結
+    "<((?:https?|mailto):[^>\\s]+)>", // autolink
+    "\\*\\*([^*]+)\\*\\*", // 粗體
+    "~~([^~]+)~~", // 刪除線
+    "\\*([^*]+)\\*", // 斜體
+    "_([^_]+)_" // 斜體（底線）
+  ].join("|"), "gu");
+  let lastIndex = 0;
+  let match;
+  const appendText = value => {
+    if (!value) return;
+    if (typeof documentRef.createTextNode === "function") {
+      parent.append(documentRef.createTextNode(value));
+    } else {
+      appendTextElement(documentRef, parent, "span", "wiki-md-text", value);
+    }
+  };
+  while ((match = pattern.exec(input)) !== null) {
+    appendText(input.slice(lastIndex, match.index));
+    lastIndex = pattern.lastIndex;
+    const [, escaped, code, imageAlt, , wikilink, linkLabel, linkUrl,
+      autolink, bold, strike, italicStar, italicUnderscore] = match;
+    if (escaped !== undefined) {
+      appendText(escaped);
+    } else if (code !== undefined) {
+      appendTextElement(documentRef, parent, "code", "wiki-md-code", code);
+    } else if (imageAlt !== undefined) {
+      appendTextElement(documentRef, parent, "span", "wiki-md-image-alt",
+        imageAlt ? `圖片：${imageAlt}` : "圖片");
+    } else if (wikilink !== undefined) {
+      appendWikilink(documentRef, parent, wikilink, linkIndex);
+    } else if (linkLabel !== undefined) {
+      const href = safeLinkHref(linkUrl);
+      if (href === null) {
+        appendInline(documentRef, parent, linkLabel, linkIndex, depth + 1);
+      } else {
+        const anchor = documentRef.createElement("a");
+        anchor.className = "wiki-md-link";
+        anchor.setAttribute("href", href);
+        if (/^https?:/iu.test(href)) {
+          anchor.setAttribute("target", "_blank");
+          anchor.setAttribute("rel", "noopener noreferrer");
+        }
+        appendInline(documentRef, anchor, linkLabel, linkIndex, depth + 1);
+        parent.append(anchor);
+      }
+    } else if (autolink !== undefined) {
+      const anchor = documentRef.createElement("a");
+      anchor.className = "wiki-md-link";
+      anchor.setAttribute("href", autolink);
+      if (/^https?:/iu.test(autolink)) {
+        anchor.setAttribute("target", "_blank");
+        anchor.setAttribute("rel", "noopener noreferrer");
+      }
+      anchor.textContent = autolink;
+      parent.append(anchor);
+    } else if (bold !== undefined) {
+      const strong = documentRef.createElement("strong");
+      appendInline(documentRef, strong, bold, linkIndex, depth + 1);
+      parent.append(strong);
+    } else if (strike !== undefined) {
+      const del = documentRef.createElement("del");
+      appendInline(documentRef, del, strike, linkIndex, depth + 1);
+      parent.append(del);
+    } else {
+      const em = documentRef.createElement("em");
+      appendInline(documentRef, em, italicStar ?? italicUnderscore, linkIndex, depth + 1);
+      parent.append(em);
+    }
+  }
+  appendText(input.slice(lastIndex));
+}
+
+function appendWikilink(documentRef, parent, raw, linkIndex) {
+  const parts = raw.split("|", 2);
+  const targetTitle = parts[0].trim();
+  const label = parts.length > 1 && parts[1].trim() ? parts[1].trim() : targetTitle;
+  const resolved = linkIndex.get(`${targetTitle}\0${label}`);
+  if (resolved) {
+    const anchor = documentRef.createElement("a");
+    anchor.className = "wiki-md-wikilink";
+    anchor.setAttribute("href",
+      `#/wiki?knowledgeId=${encodeURIComponent(resolved)}`);
+    anchor.textContent = label;
+    parent.append(anchor);
+    return;
+  }
+  const span = appendTextElement(documentRef, parent, "span",
+    "wiki-md-wikilink wiki-md-wikilink--unresolved", label);
+  span.setAttribute("title", "目標頁面尚未發布或無法解析");
+}
+
+function splitTableRow(line) {
+  return line.trim().replace(/^\|/u, "").replace(/\|$/u, "")
+    .split("|").map(cell => cell.trim());
+}
+
+function isTableSeparator(line) {
+  return /^\s*\|?[\s:|-]+\|?\s*$/u.test(line) && line.includes("-");
+}
+
+export function renderWikiMarkdown(documentRef, container, markdown, links) {
+  const linkIndex = new Map();
+  (Array.isArray(links) ? links : []).forEach(link => {
+    if (link && typeof link.targetTitle === "string"
+        && typeof link.knowledgeId === "string" && link.knowledgeId) {
+      const label = typeof link.label === "string" && link.label
+        ? link.label : link.targetTitle;
+      linkIndex.set(`${link.targetTitle}\0${label}`, link.knowledgeId);
+    }
+  });
+  const lines = text(markdown).replace(/\r\n?/gu, "\n").split("\n");
+  const blocks = [];
+  let index = 0;
+  const isBlank = line => line.trim() === "";
+  while (index < lines.length) {
+    const line = lines[index];
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
+    const fence = /^\s*```/u.exec(line);
+    if (fence) {
+      const codeLines = [];
+      index += 1;
+      while (index < lines.length && !/^\s*```/u.test(lines[index])) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      index += 1; // 結束 fence（缺席時越界即結束）
+      const pre = documentRef.createElement("pre");
+      pre.className = "wiki-md-pre";
+      appendTextElement(documentRef, pre, "code", "wiki-md-code-block",
+        codeLines.join("\n"));
+      blocks.push(pre);
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/u.exec(line);
+    if (heading) {
+      // 面板標題已是 h3，內文標題整體下移，避免跳級。
+      const level = Math.min(6, heading[1].length + 3);
+      const element = documentRef.createElement(`h${level}`);
+      element.className = "wiki-md-heading";
+      appendInline(documentRef, element, heading[2], linkIndex);
+      blocks.push(element);
+      index += 1;
+      continue;
+    }
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u.test(line)) {
+      const hr = documentRef.createElement("hr");
+      hr.className = "wiki-md-hr";
+      blocks.push(hr);
+      index += 1;
+      continue;
+    }
+    if (/^\s*>/u.test(line)) {
+      const quoteLines = [];
+      while (index < lines.length && /^\s*>/u.test(lines[index])) {
+        quoteLines.push(lines[index].replace(/^\s*>\s?/u, ""));
+        index += 1;
+      }
+      const quote = documentRef.createElement("blockquote");
+      quote.className = "wiki-md-quote";
+      const paragraph = documentRef.createElement("p");
+      paragraph.className = "wiki-md-p";
+      appendInline(documentRef, paragraph, quoteLines.join("\n"), linkIndex);
+      quote.append(paragraph);
+      blocks.push(quote);
+      continue;
+    }
+    if (line.includes("|") && index + 1 < lines.length
+        && isTableSeparator(lines[index + 1])) {
+      const headerCells = splitTableRow(line);
+      index += 2;
+      const bodyRows = [];
+      while (index < lines.length && !isBlank(lines[index])
+          && lines[index].includes("|")) {
+        bodyRows.push(splitTableRow(lines[index]));
+        index += 1;
+      }
+      const table = documentRef.createElement("table");
+      table.className = "wiki-md-table";
+      const thead = documentRef.createElement("thead");
+      const headRow = documentRef.createElement("tr");
+      headerCells.forEach(cell => {
+        const th = documentRef.createElement("th");
+        appendInline(documentRef, th, cell, linkIndex);
+        headRow.append(th);
+      });
+      thead.append(headRow);
+      table.append(thead);
+      const tbody = documentRef.createElement("tbody");
+      bodyRows.forEach(cells => {
+        const tr = documentRef.createElement("tr");
+        headerCells.forEach((_, cellIndex) => {
+          const td = documentRef.createElement("td");
+          appendInline(documentRef, td, cells[cellIndex] || "", linkIndex);
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      table.append(tbody);
+      blocks.push(table);
+      continue;
+    }
+    const listItem = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/u.exec(line);
+    if (listItem) {
+      const rootList = buildMarkdownList(documentRef, lines, index, linkIndex);
+      blocks.push(rootList.element);
+      index = rootList.nextIndex;
+      continue;
+    }
+    const paragraphLines = [line.trim()];
+    index += 1;
+    while (index < lines.length && !isBlank(lines[index])
+        && !/^(#{1,6})\s+/u.test(lines[index])
+        && !/^\s*```/u.test(lines[index])
+        && !/^\s*>/u.test(lines[index])
+        && !/^(\s*)(?:[-*+]|\d+[.)])\s+/u.test(lines[index])
+        && !(lines[index].includes("|") && index + 1 < lines.length
+          && isTableSeparator(lines[index + 1]))) {
+      paragraphLines.push(lines[index].trim());
+      index += 1;
+    }
+    const paragraph = documentRef.createElement("p");
+    paragraph.className = "wiki-md-p";
+    appendInline(documentRef, paragraph, paragraphLines.join("\n"), linkIndex);
+    blocks.push(paragraph);
+  }
+  container.replaceChildren(...blocks);
+}
+
+function buildMarkdownList(documentRef, lines, startIndex, linkIndex) {
+  let index = startIndex;
+  const rootIndent = /^(\s*)/u.exec(lines[index])[1].length;
+  const rootOrdered = /^\s*\d+[.)]\s+/u.test(lines[index]);
+  const root = documentRef.createElement(rootOrdered ? "ol" : "ul");
+  root.className = "wiki-md-list";
+  const stack = [{ indent: rootIndent, list: root, ordered: rootOrdered }];
+  while (index < lines.length) {
+    const match = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/u.exec(lines[index]);
+    if (!match) break;
+    const indent = match[1].length;
+    const ordered = /\d/u.test(match[2]);
+    if (indent < rootIndent) break;
+    while (stack.length > 1 && indent < stack[stack.length - 1].indent) {
+      stack.pop();
+    }
+    let current = stack[stack.length - 1];
+    if (indent > current.indent) {
+      const nested = documentRef.createElement(ordered ? "ol" : "ul");
+      nested.className = "wiki-md-list";
+      const parentItem = current.list.children[current.list.children.length - 1];
+      if (!parentItem) break;
+      parentItem.append(nested);
+      current = { indent, list: nested, ordered };
+      stack.push(current);
+    } else if (ordered !== current.ordered && stack.length === 1) {
+      break;
+    }
+    const item = documentRef.createElement("li");
+    item.className = "wiki-md-item";
+    let content = match[3];
+    const task = /^\[([ xX])\]\s+(.*)$/u.exec(content);
+    if (task) {
+      const checkbox = documentRef.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.disabled = true;
+      checkbox.checked = task[1].toLowerCase() === "x";
+      checkbox.className = "wiki-md-task";
+      item.append(checkbox);
+      content = task[2];
+    }
+    appendInline(documentRef, item, content, linkIndex);
+    current.list.append(item);
+    index += 1;
+  }
+  return { element: root, nextIndex: index };
+}
+
 export function renderWikiPage(elements, page, documentRef = document) {
   const data = page && typeof page === "object" ? page : {};
   elements.wikiReadPanel.hidden = false;
   elements.wikiReadMeta.replaceChildren();
   appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-title", text(data.title));
   appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-meta",
-    `${pageTypeLabel(data.pageType)} · knowledgeId：${text(data.knowledgeId)} · 版本 ${text(data.revision)}`
+    `${pageTypeLabel(data.pageType)} · 版本 ${text(data.revision)}`
     + ` · 更新於 ${text(data.updatedAt)}`);
-  appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-hash",
+  const details = documentRef.createElement("details");
+  details.className = "wiki-read-details";
+  appendTextElement(documentRef, details, "summary", "wiki-read-details-summary",
+    "詳細資訊");
+  appendTextElement(documentRef, details, "p", "wiki-read-id",
+    `knowledgeId：${text(data.knowledgeId)}`);
+  appendTextElement(documentRef, details, "p", "wiki-read-hash",
     `contentHash：${text(data.contentHash)}`);
+  elements.wikiReadMeta.append(details);
   if (typeof data.summary === "string" && data.summary.trim()) {
     appendTextElement(documentRef, elements.wikiReadMeta, "p", "wiki-read-summary",
       `摘要：${data.summary}`);
@@ -125,7 +443,7 @@ export function renderWikiPage(elements, page, documentRef = document) {
     });
     elements.wikiReadMeta.append(list);
   }
-  elements.wikiReadBody.textContent = text(data.markdown);
+  renderWikiMarkdown(documentRef, elements.wikiReadBody, data.markdown, data.links);
   // #747 常駐問題：一鍵預填原始問題重問；新答案經審核後 MERGE 更新此頁。
   // 路由值只是導航提示，target 由後端 ingress 重新驗證。
   if (typeof data.standingQuestion === "string" && data.standingQuestion.trim()
