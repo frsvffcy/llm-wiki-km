@@ -31,3 +31,6 @@ log/
 *.db-wal
 
 .ignored-*.log
+
+### Historical eval local-only fixtures (#757) ###
+historical-eval-local/
