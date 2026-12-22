@@ -83,6 +83,36 @@ class PublishedWikiApiIntegrationTest extends IsolatedIntegrationTest {
     }
 
     @Test
+    void readResolvesWikilinksServerSideAndLeavesBrokenOrAmbiguousUnresolved() throws Exception {
+        Workspace active = createWorkspace("active");
+        seedPublishedPage(active, "wiki-target", "Target Page", "CONCEPT",
+                "# Target Page\n\nTarget body.");
+        // 重複標題（#753 DUPLICATE_TITLE）：解析歧義，後端不得猜測其中一頁。
+        seedPublishedPage(active, "wiki-dup-a", "Duplicate Title", "CONCEPT",
+                "# Duplicate Title\n\nFirst.");
+        seedPublishedPage(active, "wiki-dup-b", "Duplicate Title", "HOWTO",
+                "# Duplicate Title\n\nSecond.");
+        seedPublishedPage(active, "wiki-source", "Source Page", "CONCEPT",
+                "# Source Page\n\nSee [[Target Page]] and [[target page|目標頁]] "
+                        + "and [[Missing Page]] and [[Duplicate Title]] and [[Target Page]].");
+
+        mockMvc.perform(get("/api/v1/wiki/{knowledgeId}", "wiki-source"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.links.length()").value(4))
+                .andExpect(jsonPath("$.data.links[0].targetTitle").value("Target Page"))
+                .andExpect(jsonPath("$.data.links[0].label").value("Target Page"))
+                .andExpect(jsonPath("$.data.links[0].knowledgeId").value("wiki-target"))
+                .andExpect(jsonPath("$.data.links[1].label").value("目標頁"))
+                .andExpect(jsonPath("$.data.links[1].knowledgeId").value("wiki-target"))
+                .andExpect(jsonPath("$.data.links[2].targetTitle").value("Missing Page"))
+                .andExpect(jsonPath("$.data.links[2].knowledgeId").value(
+                        org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.links[3].targetTitle").value("Duplicate Title"))
+                .andExpect(jsonPath("$.data.links[3].knowledgeId").value(
+                        org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
     void tieredProjectionServesL0L1L2AndOldPagesWithoutSummaryStillRead() throws Exception {
         Workspace active = createWorkspace("active");
         seedPublishedPage(active, "wiki-arch", "Transformer Architecture", "CONCEPT",

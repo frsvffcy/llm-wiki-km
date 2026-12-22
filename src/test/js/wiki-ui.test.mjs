@@ -6,6 +6,7 @@ import {
   createWikiController,
   pageTypeLabel,
   renderWikiList,
+  renderWikiMarkdown,
   wikiErrorMessage,
   WIKI_PAGE_TYPES
 } from "../../main/resources/static/wiki-ui.js";
@@ -45,7 +46,7 @@ function uiElements() {
     wikiReadPanel: new FakeElement("section"),
     wikiReadHeading: new FakeElement("h3"),
     wikiReadMeta: new FakeElement("div"),
-    wikiReadBody: new FakeElement("pre"),
+    wikiReadBody: new FakeElement("div"),
     wikiReadClose: new FakeElement("button")
   };
   elements.wikiReadPanel.hidden = true;
@@ -63,7 +64,7 @@ function fakeDocument(hash = "#/wiki") {
     addEventListener(name, handler) { viewListeners.set(name, handler); }
   };
   return {
-    createElement: () => new FakeElement(),
+    createElement: tag => new FakeElement(tag),
     defaultView: view,
     listeners,
     viewListeners,
@@ -115,7 +116,8 @@ test("list renders typed rows with open actions and honest pager state", () => {
   const text = flatText(elements.wikiList);
   assert.match(text, /Transformer Architecture/u);
   assert.match(text, /概念 · 版本 2/u);
-  assert.match(text, /wiki-arch/u);
+  assert.doesNotMatch(text, /wiki-arch/u,
+    "knowledgeId 不佔據清單第一哩（#762 F20）");
   assert.equal(elements.wikiEmpty.hidden, true);
   assert.equal(elements.wikiPageInfo.textContent, "第 1 / 3 頁（共 42 筆）");
   assert.equal(elements.wikiPrevPage.disabled, true);
@@ -144,11 +146,13 @@ test("refresh pages and filters through the existing read contract", async () =>
   assert.equal(calls.at(-1), "/api/v1/wiki?page=1&size=20&pageType=HOWTO");
 });
 
-test("read renders the canonical markdown as inert text with metadata hand-offs", async () => {
+test("read renders semantic markdown, raw HTML stays inert, ids fold into details (#762)", async () => {
   const elements = uiElements();
   const fetchImpl = async url => {
     if (String(url) === "/api/v1/wiki/wiki-arch") {
-      return jsonResponse(200, { data: pageRow({ markdown: "# Transformer Architecture\n\n<script>alert(1)</script>" }) });
+      return jsonResponse(200, { data: pageRow({
+        markdown: "# Transformer Architecture\n\n<script>alert(1)</script>"
+      }) });
     }
     return jsonResponse(200, listPayload([]));
   };
@@ -156,10 +160,137 @@ test("read renders the canonical markdown as inert text with metadata hand-offs"
   await controller.openPage("wiki-arch");
 
   assert.equal(elements.wikiReadPanel.hidden, false);
-  assert.match(flatText(elements.wikiReadMeta), /knowledgeId：wiki-arch/u);
-  assert.equal(elements.wikiReadBody.textContent,
-    "# Transformer Architecture\n\n<script>alert(1)</script>",
-    "markdown is inert text, never injected markup");
+  const [heading, paragraph] = elements.wikiReadBody.children;
+  assert.equal(heading.tagName, "h4");
+  assert.match(flatText(heading), /Transformer Architecture/u);
+  assert.equal(paragraph.tagName, "p");
+  assert.match(flatText(paragraph), /<script>alert\(1\)<\/script>/u,
+    "raw HTML is inert text, never injected markup");
+  const details = elements.wikiReadMeta.children
+    .find(child => child.className === "wiki-read-details");
+  assert.ok(details, "knowledgeId/contentHash 移入折疊詳細資訊");
+  assert.match(flatText(details), /knowledgeId：wiki-arch/u);
+  assert.match(flatText(details), /contentHash：a{64}/u);
+  const metaLine = elements.wikiReadMeta.children
+    .find(child => child.className === "wiki-read-meta");
+  assert.doesNotMatch(metaLine.textContent, /knowledgeId|contentHash/u);
+});
+
+function collectElements(element, found = []) {
+  found.push(element);
+  element.children.forEach(child => collectElements(child, found));
+  return found;
+}
+
+test("markdown subset renders headings, lists, code, table, quote and safe links (#762)", () => {
+  const container = new FakeElement("div");
+  const documentRef = { createElement: tag => new FakeElement(tag) };
+  renderWikiMarkdown(documentRef, container, [
+    "## 背景",
+    "",
+    "這是 **粗體**、*斜體*、`code` 與 [官方文件](https://example.com/docs)。",
+    "",
+    "- 第一項",
+    "- 第二項",
+    "  - 巢狀項",
+    "- [x] 已完成",
+    "",
+    "1. 步驟一",
+    "2. 步驟二",
+    "",
+    "> 引言文字",
+    "",
+    "| 欄位 | 值 |",
+    "| --- | --- |",
+    "| 型別 | CONCEPT |",
+    "",
+    "```java",
+    "var x = \"<b>not markup</b>\";",
+    "```",
+    "",
+    "---"
+  ].join("\n"), []);
+
+  const all = collectElements(container);
+  const byTag = tag => all.filter(element => element.tagName === tag);
+  assert.equal(byTag("h5").length, 1);
+  assert.match(flatText(byTag("h5")[0]), /背景/u);
+  assert.equal(byTag("strong").length, 1);
+  assert.equal(byTag("em").length, 1);
+  assert.ok(byTag("code").some(element => element.textContent === "code"));
+  const external = byTag("a").find(element => element.attr_href === "https://example.com/docs");
+  assert.ok(external);
+  assert.equal(external.attr_rel, "noopener noreferrer");
+  assert.equal(byTag("ul").length, 2, "巢狀清單獨立成列");
+  assert.equal(byTag("ol").length, 1);
+  const checkbox = byTag("input")[0];
+  assert.equal(checkbox.type, "checkbox");
+  assert.equal(checkbox.checked, true);
+  assert.equal(checkbox.disabled, true);
+  assert.equal(byTag("blockquote").length, 1);
+  assert.equal(byTag("th").length, 2);
+  assert.equal(byTag("td").length, 2);
+  assert.match(flatText(byTag("pre")[0]), /<b>not markup<\/b>/u);
+  assert.equal(byTag("b").length, 0, "程式碼區塊內容不成為標記");
+  assert.equal(byTag("hr").length, 1);
+});
+
+test("malicious markdown cannot create executable nodes or unsafe hrefs (#762)", () => {
+  const container = new FakeElement("div");
+  const documentRef = { createElement: tag => new FakeElement(tag) };
+  renderWikiMarkdown(documentRef, container, [
+    "<script>alert(1)</script>",
+    "",
+    "<img src=x onerror=alert(1)>",
+    "",
+    "[點我](javascript:alert(1)) 與 [資料](data:text/html;base64,PHNjcmlwdD4=)",
+    "",
+    "![替代文字](https://example.com/x.png)",
+    "",
+    "[正常](mailto:someone@example.com)"
+  ].join("\n"), []);
+
+  const all = collectElements(container);
+  assert.equal(all.filter(element => element.tagName === "script").length, 0);
+  assert.equal(all.filter(element => element.tagName === "img").length, 0,
+    "圖片不載入外部資源，只呈現 alt");
+  assert.match(flatText(container), /圖片：替代文字/u);
+  assert.match(flatText(container), /onerror=alert\(1\)/u,
+    "原始 HTML 以惰性文字呈現");
+  const hrefs = all.filter(element => element.tagName === "a")
+    .map(element => element.attr_href);
+  assert.deepEqual(hrefs, ["mailto:someone@example.com"],
+    "javascript:/data: 連結降級為純文字，不產生 href");
+  assert.match(flatText(container), /點我/u);
+});
+
+test("wikilink navigability follows backend links projection only (#762)", () => {
+  const container = new FakeElement("div");
+  const documentRef = { createElement: tag => new FakeElement(tag) };
+  renderWikiMarkdown(documentRef, container,
+    "見 [[Target Page]]、[[Target Page|目標頁]] 與 [[Missing Page]]。", [
+      { targetTitle: "Target Page", label: "Target Page", knowledgeId: "wiki-target" },
+      { targetTitle: "Target Page", label: "目標頁", knowledgeId: "wiki-target" },
+      { targetTitle: "Missing Page", label: "Missing Page", knowledgeId: null }
+    ]);
+
+  const all = collectElements(container);
+  const anchors = all.filter(element => element.tagName === "a");
+  assert.equal(anchors.length, 2);
+  assert.ok(anchors.every(anchor =>
+    anchor.attr_href === "#/wiki?knowledgeId=wiki-target"),
+    "已解析 wikilink 是可鍵盤啟用的錨點");
+  const unresolved = all.find(element =>
+    element.className === "wiki-md-wikilink wiki-md-wikilink--unresolved");
+  assert.ok(unresolved, "未解析目標誠實呈現為不可導覽");
+  assert.equal(unresolved.textContent, "Missing Page");
+  assert.equal(unresolved.attr_href, undefined);
+
+  const legacy = new FakeElement("div");
+  renderWikiMarkdown(documentRef, legacy, "見 [[Target Page]]。", undefined);
+  assert.equal(collectElements(legacy)
+    .filter(element => element.tagName === "a").length, 0,
+    "無 links 投影時不自行猜測目標");
 });
 
 test("read renders summary and outline when present, omits them for legacy pages", async () => {
