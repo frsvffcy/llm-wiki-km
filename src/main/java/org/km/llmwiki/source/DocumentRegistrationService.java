@@ -29,13 +29,28 @@ public class DocumentRegistrationService {
     public RegistrationResult register(long workspaceId, String originalFileName, String storedFileName,
                                        String sourcePath, String sha256, Long fileSize, String mimeType,
                                        Long parentVersionDocumentId) {
+        return register(workspaceId, originalFileName, storedFileName, sourcePath,
+                sha256, fileSize, mimeType, parentVersionDocumentId, null);
+    }
+
+    /** 網頁剪藏註冊（#764）：額外記錄來源 URL provenance。 */
+    public RegistrationResult register(long workspaceId, String originalFileName, String storedFileName,
+                                       String sourcePath, String sha256, Long fileSize, String mimeType,
+                                       Long parentVersionDocumentId, String sourceUrl) {
         return doRegister(workspaceId, originalFileName, storedFileName, sourcePath,
-                sha256, fileSize, mimeType, parentVersionDocumentId);
+                sha256, fileSize, mimeType, parentVersionDocumentId, sourceUrl);
     }
 
     private RegistrationResult doRegister(long workspaceId, String originalFileName, String storedFileName,
                                           String sourcePath, String sha256, Long fileSize, String mimeType,
                                           Long parentVersionDocumentId) {
+        return doRegister(workspaceId, originalFileName, storedFileName, sourcePath,
+                sha256, fileSize, mimeType, parentVersionDocumentId, null);
+    }
+
+    private RegistrationResult doRegister(long workspaceId, String originalFileName, String storedFileName,
+                                          String sourcePath, String sha256, Long fileSize, String mimeType,
+                                          Long parentVersionDocumentId, String sourceUrl) {
         Optional<DocumentSummary> original = documentRepository.findActiveByWorkspaceAndSha256(workspaceId, sha256);
         String status = original.isPresent()
                 ? DocumentStatus.DUPLICATE.name()
@@ -45,7 +60,7 @@ public class DocumentRegistrationService {
         long id = documentRepository.insert(workspaceId, storedFileName, originalFileName,
                 normalizeExtension(storedFileName), sourcePath, sha256,
                 fileSize, mimeType, DateTimeFormatter.ISO_INSTANT.format(Instant.now()),
-                status, duplicateOf, parentVersionDocumentId);
+                status, duplicateOf, parentVersionDocumentId, sourceUrl);
         return new RegistrationResult(id, status, duplicateOf);
     }
 

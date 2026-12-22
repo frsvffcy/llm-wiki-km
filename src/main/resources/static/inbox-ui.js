@@ -11,6 +11,24 @@ import { createDynamicPanelFocus } from "./dynamic-panel-focus.js";
  */
 
 const INBOX_ENDPOINT = "/api/v1/inbox";
+
+/**
+ * 網頁剪藏 egress 揭露（#764）：擷取前明示將連線的網站。
+ * 只解析主機名呈現，不做任何連線；不合法網址回到一般揭露文案。
+ */
+export function clipDisclosureText(url) {
+  const base = "剪藏會由本機後端連線至該網站擷取公開 HTML，"
+    + "不帶登入憑證與 cookie；需要登入的頁面無法剪藏。";
+  if (typeof url !== "string" || url.trim() === "") return base;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return base;
+    return `剪藏將連線至 ${parsed.host} 擷取公開 HTML，`
+      + "不帶登入憑證與 cookie；需要登入的頁面無法剪藏。";
+  } catch {
+    return base;
+  }
+}
 const DOCUMENTS_ENDPOINT_BASE = "/api/v1/documents";
 const PAGE_SIZE = 20;
 
@@ -247,7 +265,7 @@ function createInboxRowEntry(documentRef) {
   const detail = appendTextElement(documentRef, item, "p", "inbox-usability-detail", "");
   return {
     item, name, metaText, badge, detail,
-    error: null, actionRow: null, actionSignature: null,
+    error: null, sourceLink: null, actionRow: null, actionSignature: null,
     actionElements: new Map(), actions: {}, documentId: null
   };
 }
@@ -322,6 +340,21 @@ function updateInboxRow(documentRef, entry, data, actions, focusedActionKey) {
   entry.badge.textContent = usabilityLabel(usability);
   entry.badge.setAttribute("data-usability-status", usabilityKey);
   entry.detail.textContent = usabilityDetail(usability);
+  const sourceUrl = typeof data.sourceUrl === "string" ? data.sourceUrl : "";
+  if (/^https?:\/\//i.test(sourceUrl)) {
+    if (!entry.sourceLink) {
+      entry.sourceLink = documentRef.createElement("a");
+      entry.sourceLink.className = "inbox-source-link";
+      entry.sourceLink.textContent = "來源連結";
+      entry.sourceLink.target = "_blank";
+      entry.sourceLink.rel = "noopener noreferrer";
+      insertChildElement(entry.item, entry.sourceLink, 3);
+    }
+    entry.sourceLink.href = sourceUrl;
+  } else if (entry.sourceLink) {
+    removeChildElement(entry.item, entry.sourceLink);
+    entry.sourceLink = null;
+  }
   if (data.errorCode) {
     if (!entry.error) {
       entry.error = documentRef.createElement("p");
@@ -745,6 +778,51 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     }
   }
 
+  async function clipWebPage(event) {
+    event.preventDefault();
+    if (inFlight) return;
+    const url = elements.clipInput && typeof elements.clipInput.value === "string"
+      ? elements.clipInput.value.trim() : "";
+    if (!url) {
+      elements.hint.textContent = "請先貼上要剪藏的公開網頁網址。";
+      return;
+    }
+    inFlight = true;
+    elements.hint.textContent = "剪藏中…";
+    try {
+      const response = await fetchImpl(INBOX_ENDPOINT + "/clips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, autoProcess: true })
+      });
+      const envelope = await readEnvelope(response);
+      if (!response.ok) {
+        showTypedError(envelope && envelope.error ? envelope.error : undefined);
+        return;
+      }
+      const clipped = envelope.data || {};
+      const successMessage = clipped.duplicate
+        ? `「${text(clipped.fileName)}」為重複內容：與既有文件相同。`
+        : `已剪藏「${text(clipped.fileName)}」，系統會自動處理；完成後即可開始提問。`;
+      elements.clipInput.value = "";
+      updateClipDisclosure();
+      const listOk = await fetchList();
+      if (!listOk) return;
+      elements.hint.textContent = successMessage;
+    } catch {
+      showTypedError(undefined);
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  function updateClipDisclosure() {
+    if (!elements.clipDisclosure) return;
+    const url = elements.clipInput && typeof elements.clipInput.value === "string"
+      ? elements.clipInput.value.trim() : "";
+    elements.clipDisclosure.textContent = clipDisclosureText(url);
+  }
+
   async function rescan() {
     if (inFlight) return;
     inFlight = true;
@@ -916,6 +994,13 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
 
   elements.filterForm.addEventListener("submit", applyFilter);
   elements.uploadForm.addEventListener("submit", uploadSingle);
+  if (elements.clipForm) {
+    elements.clipForm.addEventListener("submit", clipWebPage);
+    if (elements.clipInput && typeof elements.clipInput.addEventListener === "function") {
+      elements.clipInput.addEventListener("input", updateClipDisclosure);
+    }
+    updateClipDisclosure();
+  }
   elements.batchForm.addEventListener("submit", uploadBatch);
   elements.rescan.addEventListener("click", rescan);
   elements.prevPage.addEventListener("click", prevPage);
@@ -930,7 +1015,8 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     });
   }
   return {
-    refresh, reset, uploadSingle, uploadBatch, rescan, extract, openPreview, closePreview, remove,
+    refresh, reset, uploadSingle, uploadBatch, clipWebPage, updateClipDisclosure, rescan,
+    extract, openPreview, closePreview, remove,
     applyFilter, nextPage, prevPage
   };
 }
@@ -952,6 +1038,9 @@ function elementsFrom(documentRef) {
     fileInput: byId("inbox-file-input"),
     batchForm: byId("inbox-batch-form"),
     batchInput: byId("inbox-batch-input"),
+    clipForm: byId("inbox-clip-form"),
+    clipInput: byId("inbox-clip-input"),
+    clipDisclosure: byId("inbox-clip-disclosure"),
     rescan: byId("inbox-rescan"),
     batchResult: byId("inbox-batch-result"),
     rescanResult: byId("inbox-rescan-result"),

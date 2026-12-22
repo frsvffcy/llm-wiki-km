@@ -116,6 +116,13 @@ Owner session／Deployment readiness／MCP。`PUT /api/v1/workspaces/current` �
 `DELETE /api/v1/inbox/files/{documentId}` 為 current mapping（`WorkspaceController`、`InboxController`）。新增 holder（如 Wiki read、Ask／Repair ingress、Vault Lint、
 Owner session、Deployment readiness）皆經既有 Proposal → Draft → Human Review → Publish
 或 read-only observation／admission 語意，不擴大 canonical mutation 面。
+`POST /api/v1/inbox/clips` 為網頁剪藏入口（#764）：使用者明確觸發的 egress，
+後端以 SSRF 防護擷取公開 HTML（僅 http/https、拒絕 URL 內嵌 userinfo、
+DNS 解析位址全數公開才連線且綁定已驗證位址防 rebinding、重導向逐跳
+重驗、大小／逾時有界、Content-Type＋內容嗅探僅接受 HTML、不帶
+Authorization／Cookie），成功後存入 inbox 並記錄 `document.source_url`
+provenance（V38），走既有 extraction 管線；失敗為 typed
+`WEB_CLIP_*` 錯誤且不建立文件。Inbox 列投影 additive 帶 `sourceUrl`。
 `GET /api/v1/vault-lint/findings` 回傳 typed findings（含 #753 的來源狀態
 `SOURCE_SUPERSEDED`／`SOURCE_RETRACTED`、重複標題／alias 衝突、超齡頁面
 `AGING_PAGE`，皆 WARNING、只標示不刪改已發布內容）與每頁衍生證據計數

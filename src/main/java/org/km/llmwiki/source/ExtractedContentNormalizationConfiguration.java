@@ -8,7 +8,8 @@ import org.springframework.context.annotation.Configuration;
         ExtractedContentNormalizationProperties.class,
         ScannedPdfDetectionProperties.class,
         ExtractionResourceProperties.class,
-        OcrProperties.class
+        OcrProperties.class,
+        WebClipProperties.class
 })
 class ExtractedContentNormalizationConfiguration {
 }

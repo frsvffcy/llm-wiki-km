@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   createBrowserTimers,
+  clipDisclosureText,
   createInboxController,
   DELETABLE_STATUSES,
   extractActionLabel,
@@ -69,6 +70,9 @@ function uiElements() {
     fileInput: new FakeElement("input"),
     batchForm: new FakeElement("form"),
     batchInput: new FakeElement("input"),
+    clipForm: new FakeElement("form"),
+    clipInput: new FakeElement("input"),
+    clipDisclosure: new FakeElement("p"),
     rescan: new FakeElement("button"),
     batchResult: new FakeElement("div"),
     rescanResult: new FakeElement("p"),
@@ -1090,4 +1094,43 @@ test("mutation failure keeps typed error without optimistic rows (#517)", async 
   assert.match(elements.hint.textContent, /要求不正確|收件匣操作失敗/u);
   assert.doesNotMatch(flatText(elements.list), /bad\.pdf/u,
     "failed upload must not invent a local row");
+});
+
+test("web clip discloses the target site before fetching and posts to the clip endpoint", async () => {
+  assert.match(clipDisclosureText("https://example.com/article"),
+    /將連線至 example\.com/u);
+  assert.match(clipDisclosureText(""), /不帶登入憑證與 cookie/u);
+  assert.match(clipDisclosureText("ftp://example.com/x"), /該網站/u);
+
+  const elements = uiElements();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), method: options?.method, body: options?.body });
+    if (String(url) === "/api/v1/inbox/clips") {
+      return jsonResponse(true, 201, {
+        data: {
+          documentId: 9, fileName: "example.com-article.html", status: "PENDING",
+          duplicate: false, sourceUrl: "https://example.com/article"
+        }
+      });
+    }
+    return jsonResponse(true, 200, {
+      data: [row({ documentId: 9, fileName: "example.com-article.html",
+        sourceUrl: "https://example.com/article" })],
+      page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }
+    });
+  };
+  createInboxController(elements, fetchImpl, fakeDocument());
+  elements.clipInput.value = "https://example.com/article";
+  elements.clipInput.handlers.get("input")();
+  assert.match(elements.clipDisclosure.textContent, /將連線至 example\.com/u);
+  assert.match(elements.clipDisclosure.textContent, /不帶登入憑證與 cookie/u);
+
+  await elements.clipForm.handlers.get("submit")({ preventDefault() {} });
+  const clipCall = calls.find(call => call.url === "/api/v1/inbox/clips");
+  assert.equal(clipCall.method, "POST");
+  assert.deepEqual(JSON.parse(clipCall.body),
+    { url: "https://example.com/article", autoProcess: true });
+  assert.match(elements.hint.textContent, /已剪藏/u);
+  assert.match(flatText(elements.list), /來源連結/u);
 });
