@@ -79,7 +79,12 @@ export function renderLocator(elements, payload, documentRef = document) {
     detail("片段編號", data.chunkNo),
     detail("頁碼", data.pageNo),
     detail("節次", data.section),
-    detail("標題路徑", data.headingPath)
+    detail("標題路徑", data.headingPath),
+    data.textSource === "OCR"
+      ? detail("文字來源", typeof data.ocrAverageConfidence === "number"
+          ? `OCR 辨識文字（平均信心 ${data.ocrAverageConfidence.toFixed(1)}）`
+          : "OCR 辨識文字")
+      : ""
   ].filter(Boolean);
   appendTextElement(documentRef, elements.metadata, "p", "inspector-metadata-line",
     metadataParts.join(" · "));

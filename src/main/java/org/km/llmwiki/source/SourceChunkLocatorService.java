@@ -64,7 +64,8 @@ public class SourceChunkLocatorService {
         return new SourceLocator(authorityChunk.sourceChunkId(), authority.documentId(),
                 authority.documentName(), authorityChunk.chunkNo(), authorityChunk.pageNo(),
                 authorityChunk.section(), authorityChunk.headingPath(),
-                ChunkCurrentness.CURRENT, null, preview.text(), preview.truncated());
+                ChunkCurrentness.CURRENT, null, preview.text(), preview.truncated(),
+                authority.textSource(), authority.ocrAverageConfidence());
     }
 
     /** Navigation metadata stays honest: it comes from the persisted chunk, never from callers. */

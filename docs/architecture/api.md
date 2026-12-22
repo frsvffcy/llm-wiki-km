@@ -31,6 +31,17 @@
   （不含）ISO-8601 UTC instant，依上述系統時間過濾；預設不帶即不過濾、
   行為與既有契約完全一致。格式錯誤或起訖倒置 fail-closed 回 typed 錯誤。
   過濾只排除範圍外候選，不改變排序、不做 recency boost，deterministic 不變。
+- 本機 OCR（#760）：掃描 PDF 抽取預設維持 `NEED_OCR`＋`OCR_REQUIRED`；
+  設定 `EXTRACTION_OCR_ENABLED=true` 且外部 `tesseract` binary 可用時，
+  抽取走 PDFBox 逐頁渲染＋subprocess OCR 分支（混合型 PDF 僅對缺文字的
+  影像頁 OCR），進既有 normalization／chunking／索引，chunk 帶正確
+  `pageNo`。頁數／單頁與總逾時／渲染像素／輸出字元上限 fail-closed，
+  typed 錯誤 `OCR_RESOURCE_LIMIT`／`OCR_ENGINE_UNAVAILABLE`／`OCR_FAILED`，
+  不產生半套 chunks；引擎缺席時行為與未啟用一致。OCR provenance
+  （`textSource=OCR`、引擎版本、`ocr-policy-v1`、平均信心）保存於
+  文件層，locator 與 Ask citation provenance additive 帶
+  `textSource`／`ocrAverageConfidence`，引用身分不變。文件內容
+  不離開本機。
 - Search 回應的 `score` 是名次衍生的偽分數（`1 / (60 + 名次)`），只表達同一清單內的
   相對順序，不是相關性量測、不可跨查詢或跨清單比較，也不是 BM25／cosine 等原始分數。
 - MCP（`POST /api/mcp`）為唯讀優先、僅限 loopback 的 adapter；另一個 adapter，不是新的權威來源。

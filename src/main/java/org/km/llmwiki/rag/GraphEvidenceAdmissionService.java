@@ -245,7 +245,7 @@ public class GraphEvidenceAdmissionService {
                 EvidenceKind.WIKI, page.knowledgeId(), content, page.contentHash(),
                 page.knowledgeId(), page.title(), page.pageType().name(), page.markdownPath(),
                 page.revision(), null, null, null, null, null, null, null,
-                page.publishedAt(), null), null);
+                page.publishedAt(), null, null, null), null);
     }
 
     private RevalidatedCandidate admitSourceChunk(GraphEntity entity, EvidenceWorkspace workspace,
@@ -302,7 +302,8 @@ public class GraphEvidenceAdmissionService {
                 chunk.normalizedContent(), chunk.contentHash(), null, null, null, null, null,
                 chunk.sourceChunkId(), doc.documentId(), doc.documentName(), chunk.chunkNo(),
                 chunk.pageNo(), chunk.section(), chunk.headingPath(),
-                null, doc.ingestedAt()), null);
+                null, doc.ingestedAt(), doc.textSource(),
+                doc.ocrAverageConfidence()), null);
     }
 
     private RevalidatedCandidate admitSourceDocument(GraphEntity entity,
@@ -446,14 +447,16 @@ public class GraphEvidenceAdmissionService {
                                     String pageType, String path, Integer revision,
                                     Long sourceChunkId, Long documentId, String documentName,
                                     Integer chunkNo, Integer pageNo, String section,
-                                    String headingPath, String publishedAt, String ingestedAt) {
+                                    String headingPath, String publishedAt, String ingestedAt,
+                                    String textSource, Double ocrAverageConfidence) {
 
         EvidenceItem toItem(EvidenceWorkspace workspace, double score, String boundedContent,
                             boolean truncated) {
             return new EvidenceItem(kind, stableId, workspace, score, boundedContent, null,
                     truncated, contentHash, knowledgeId, title, pageType, path, revision,
                     sourceChunkId, documentId, documentName, chunkNo, pageNo, section,
-                    headingPath, publishedAt, ingestedAt);
+                    headingPath, publishedAt, ingestedAt, textSource,
+                    ocrAverageConfidence);
         }
     }
 

@@ -236,7 +236,7 @@ final class CandidateAuthorityRevalidator {
         return new AuthorityEvidence(EvidenceKind.WIKI, page.knowledgeId(), content,
                 page.contentHash(), page.knowledgeId(), page.title(), page.pageType().name(),
                 page.markdownPath(), page.revision(), null, null, null, null,
-                null, null, null, page.publishedAt(), null);
+                null, null, null, page.publishedAt(), null, null, null);
     }
 
     private static AuthorityEvidence sourceAuthority(
@@ -247,7 +247,8 @@ final class CandidateAuthorityRevalidator {
                 chunk.contentHash(), null, null, null, null, null,
                 chunk.sourceChunkId(), document.documentId(), document.documentName(),
                 chunk.chunkNo(), chunk.pageNo(), chunk.section(), chunk.headingPath(),
-                null, document.ingestedAt());
+                null, document.ingestedAt(), document.textSource(),
+                document.ocrAverageConfidence());
     }
 
     static BoundedText bound(String content, int maxCharacters) {
@@ -281,14 +282,16 @@ final class CandidateAuthorityRevalidator {
             String section,
             String headingPath,
             String publishedAt,
-            String ingestedAt
+            String ingestedAt,
+            String textSource,
+            Double ocrAverageConfidence
     ) {
         EvidenceItem toItem(EvidenceWorkspace workspace, double score, String snippet,
                             String boundedContent, boolean truncated) {
             return new EvidenceItem(kind, stableId, workspace, score, boundedContent, snippet,
                     truncated, contentHash, knowledgeId, title, pageType, path, revision,
                     sourceChunkId, documentId, documentName, chunkNo, pageNo, section, headingPath,
-                    publishedAt, ingestedAt);
+                    publishedAt, ingestedAt, textSource, ocrAverageConfidence);
         }
     }
 }

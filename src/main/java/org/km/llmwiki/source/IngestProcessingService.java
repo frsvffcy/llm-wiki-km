@@ -94,7 +94,9 @@ public class IngestProcessingService {
         items.markRunning(item.itemId(), STEP);
         try {
             ExtractionResponse response = extraction.extractForWorkspace(
-                    launch.workspaceId(), item.documentId());
+                    launch.workspaceId(), item.documentId(),
+                    message -> logs.append(launch.job().id(), item.itemId(), item.documentId(),
+                            "OCR", "RUNNING", message, "{\"reason\":\"OCR_PROGRESS\"}"));
             String parseStatus = response.parseStatus();
             if (DocumentStatus.PROCESSED.name().equals(parseStatus)) {
                 var sync = syncRepository.find(launch.workspaceId(), item.documentId());

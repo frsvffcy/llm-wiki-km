@@ -90,7 +90,12 @@ function provenanceDetails(provenance) {
     detail("節次", provenance.section),
     detail("標題路徑", provenance.headingPath),
     detail("片段編號", provenance.chunkNo),
-    detail("入庫時間（系統）", provenance.ingestedAt)
+    detail("入庫時間（系統）", provenance.ingestedAt),
+    provenance.textSource === "OCR"
+      ? detail("文字來源", typeof provenance.ocrAverageConfidence === "number"
+          ? `OCR 辨識文字（平均信心 ${provenance.ocrAverageConfidence.toFixed(1)}）`
+          : "OCR 辨識文字")
+      : ""
   ].filter(Boolean);
 }
 

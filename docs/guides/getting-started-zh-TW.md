@@ -68,6 +68,13 @@ mvn spring-boot:run
 
 只有顯示「可以開始使用」時，才代表目前文件已通過可搜尋的現行性檢查。這時可以直接按「開始提問」。
 
+顯示「需要 OCR」代表這是缺乏文字層的掃描 PDF。本機 OCR 預設關閉；要啟用，先安裝
+tesseract 與繁中語言包（例如 Ubuntu／Debian：`sudo apt install tesseract-ocr
+tesseract-ocr-chi-tra`），再以 `EXTRACTION_OCR_ENABLED=true` 重新啟動
+llm-wiki-km，然後對該文件重新處理。OCR 在本機執行、文件不離開這台電腦；
+辨識文字會在引用來源標示「OCR 辨識文字」與平均信心，它不是原文逐字校對
+等級。未安裝引擎時行為不變，文件維持「需要 OCR」。
+
 整理／分類／標籤是可選操作，不會阻塞你先使用文件內容。
 
 ### 提問前的一次性設定：啟用回答服務

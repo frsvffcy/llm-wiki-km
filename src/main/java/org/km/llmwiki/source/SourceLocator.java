@@ -20,7 +20,18 @@ public record SourceLocator(
         ChunkCurrentness currentness,
         String notCurrentReason,
         String preview,
-        boolean previewTruncated) {
+        boolean previewTruncated,
+        String textSource,
+        Double ocrAverageConfidence) {
+
+    /** Compatibility constructor before #760 OCR provenance. */
+    public SourceLocator(long sourceChunkId, long documentId, String documentName, int chunkNo,
+                         Integer pageNo, String section, String headingPath,
+                         ChunkCurrentness currentness, String notCurrentReason, String preview,
+                         boolean previewTruncated) {
+        this(sourceChunkId, documentId, documentName, chunkNo, pageNo, section, headingPath,
+                currentness, notCurrentReason, preview, previewTruncated, null, null);
+    }
 
     public SourceLocator {
         if (currentness == null) {

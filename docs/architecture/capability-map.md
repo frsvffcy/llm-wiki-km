@@ -50,6 +50,7 @@ org.km.llmwiki
 | Wiki 唯讀匯出 | `wiki/` | `WikiExportController`（`GET /api/v1/wiki/export`，ZIP 下載） | 無（唯讀投影；canonical Markdown＋對照表） | #741；Refs #736 |
 | 知識缺口標記與清單 | `wiki/` | `KnowledgeGapController`（`POST/GET /api/v1/ask/knowledge-gaps`＋`{id}/dismiss`） | `knowledge_gap`（V36；hash 聚合計數、顯式標記才存問題文字、不存答案） | #749；Refs #735；無被動 telemetry、不自動建 Proposal |
 | 系統時間暴露與 opt-in 範圍過濾 | `search/`＋`rag/` | Search／Ask／Inspector 與 MCP `km_search`／`km_ask`／`km_retrieval_inspect` 的可選 `publishedAfter`／`publishedBefore` | 無新表（讀 `knowledge_page.published_at`／`document.created_at`） | #751；Refs #735；系統時間非文件日期、不改排序、無 recency boost |
+| 本機 OCR（opt-in） | `source/` | `ExtractedContentService` OCR 分支＋`TesseractOcrService` subprocess；locator／Ask provenance 標示 | `document_ocr_provenance` | #760；Refs #759；預設關閉、引擎缺席 fail-closed 維持 NEED_OCR、typed 上限失敗 |
 | Wiki 三層閱讀 projection | `wiki/`＋`mcp/` | `PublishedWikiController`（`GET /api/v1/wiki/{knowledgeId}/projection?tier=L0\|L1\|L2`）；MCP `km_wiki_read` 共用 | 無（即時確定性投影；不持久化摘要真相；frontmatter 受控 `summary` 由發佈保留） | #745；Refs #735 |
 | Provider egress disclosure | `ai/`＋`system/` | `SystemStatusController`（`ai-provider-egress`） | 無（allowlisted metadata only） | #323；#310 execution 分離 |
 | Owner authentication／session boundary | `web/security/`（application-owned；無 multi-user schema） | `OwnerAuthController`（session＋rotation；local-only 預設關閉） | 無 canonical table（in-memory sessions；credential 為 config-owned verifier） | #417；credential hardening #423 |
