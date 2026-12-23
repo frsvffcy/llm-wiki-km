@@ -155,7 +155,7 @@ L0 Canonical files（archive/ + vault/ + authoritative metadata/content）
 - Execution fact（#310 `ProviderUsageStatus`）：本次是否實際呼叫 provider，與 configuration disclosure 分開呈現；
   缺失 counter 標 `UNAVAILABLE`，不偽裝 `AVAILABLE`。
 - Browser indicator 在 Ask 輸入區附近以 safe text 呈現（insecure opt-in 醒目、disabled 不偽裝本機、
-  disclosure 不可得時隱藏且不擋 Ask、submit 後 refresh 防 stale）。
+  disclosure 不可得時顯示可見警告且不擋 Ask（#766）、submit 後 refresh 防 stale）。
 
 ## 11. MCP 唯讀能力
 

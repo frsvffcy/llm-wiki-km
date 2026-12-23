@@ -216,6 +216,23 @@ function egressRows(descriptor) {
   return rows;
 }
 
+// #766：揭露不可得時不得靜默消失——顯示可見警告說明無法確認去向；
+// 警告不阻擋提問，但使用者是在知情下送出。
+function renderEgressUnavailable(elements, documentRef) {
+  elements.aiEgressLabel.textContent = "AI 設定不可用";
+  elements.aiEgress.className = "ai-egress ai-egress--unavailable";
+  elements.aiEgress.hidden = false;
+  const wrapper = documentRef.createElement("div");
+  wrapper.className = "ai-egress-metric";
+  const title = documentRef.createElement("dt");
+  title.textContent = "資料去向";
+  const content = documentRef.createElement("dd");
+  content.textContent =
+    "無法取得 AI 資料傳輸揭露，無法確認問題與證據的去向；提問仍可送出。";
+  wrapper.append(title, content);
+  elements.aiEgressDetail.replaceChildren(wrapper);
+}
+
 /**
  * Loads the application-owned provider egress disclosure and renders a low-noise trust
  * indicator next to the Ask input. Renders safe text only: no endpoints, no credentials, no
@@ -229,13 +246,14 @@ export async function loadAiEgress(elements, fetchImpl = fetch, documentRef = do
       headers: { Accept: "application/json" }
     });
     if (!response.ok) {
-      elements.aiEgress.hidden = true;
+      renderEgressUnavailable(elements, documentRef);
       return;
     }
     const payload = await response.json();
-    const descriptors = Array.isArray(payload && payload.data) ? payload.data : [];
+    const descriptors = (Array.isArray(payload && payload.data) ? payload.data : [])
+      .filter(item => item && item.destinationClass);
     if (descriptors.length === 0) {
-      elements.aiEgress.hidden = true;
+      renderEgressUnavailable(elements, documentRef);
       return;
     }
     const byPurpose = new Map(descriptors.map(item => [item.purpose, item]));
@@ -243,7 +261,6 @@ export async function loadAiEgress(elements, fetchImpl = fetch, documentRef = do
     // The collapsed headline must never hide the most severe boundary (e.g. answer local but
     // embedding remote insecure); it always surfaces the worst destination across both.
     const worst = descriptors
-      .filter(item => item && item.destinationClass)
       .reduce((severe, item) => egressSeverity(item.destinationClass) >
               egressSeverity(severe.destinationClass) ? item : severe, answer);
     elements.aiEgressLabel.textContent = egressDestinationLabel(worst.destinationClass);
@@ -272,8 +289,9 @@ export async function loadAiEgress(elements, fetchImpl = fetch, documentRef = do
         return wrapper;
       }));
   } catch (error) {
-    // Transparency is best-effort: a network failure must never block asking or leak details.
-    elements.aiEgress.hidden = true;
+    // A network failure must never block asking or leak details, but the missing
+    // disclosure stays visible (#766) instead of silently disappearing.
+    renderEgressUnavailable(elements, documentRef);
   }
 }
 
@@ -358,6 +376,13 @@ export function renderAskResponse(elements, payload, documentRef = document) {
     if (elements.markGap) {
       elements.markGap.disabled = false;
     }
+    // #766：證據不足沒有可保存的回答，交接動作保持停用。
+    if (elements.toProposal) {
+      elements.toProposal.disabled = true;
+    }
+    if (elements.viewRetrieval) {
+      elements.viewRetrieval.disabled = true;
+    }
     if (elements.markGapHint) {
       elements.markGapHint.textContent = "";
     }
@@ -378,6 +403,9 @@ export function renderAskResponse(elements, payload, documentRef = document) {
     elements.toProposal.disabled = false;
     elements.toProposalHint.textContent = "";
   }
+  if (elements.viewRetrieval) {
+    elements.viewRetrieval.disabled = false;
+  }
   // #570：同一審核工作流的直接 handoff；新回答尚未保存時不顯示。
   if (elements.toReview) {
     elements.toReview.hidden = true;
@@ -394,7 +422,7 @@ export function renderAskResponse(elements, payload, documentRef = document) {
     appendTextElement(documentRef, item, "span", "citation-number", index + 1);
     const content = documentRef.createElement("div");
     appendTextElement(documentRef, content, "p", "citation-kind",
-      citationData.evidenceKind === "SOURCE_CHUNK" ? "SOURCE" : "WIKI");
+      citationData.evidenceKind === "SOURCE_CHUNK" ? "來源文件" : "知識頁面");
     appendTextElement(documentRef, content, "p", "citation-title",
       provenanceTitle(citationData.provenance));
     const details = provenanceDetails(citationData.provenance).join(" · ");
@@ -484,12 +512,19 @@ function showError(elements, error) {
   elements.citationCount.textContent = "";
   elements.metadata.hidden = true;
   elements.metadata.replaceChildren();
+  // #766：錯誤後沒有可保存的回答——交接動作隱藏並停用，不得重新啟用舊回答。
   if (elements.toProposal) {
-    elements.toProposal.hidden = false;
-    elements.toProposal.disabled = false;
+    elements.toProposal.hidden = true;
+    elements.toProposal.disabled = true;
   }
   if (elements.toProposalHint) {
     elements.toProposalHint.textContent = "";
+  }
+  if (elements.viewRetrieval) {
+    elements.viewRetrieval.disabled = true;
+  }
+  if (elements.markGap) {
+    elements.markGap.disabled = true;
   }
   if (elements.toReview) {
     elements.toReview.hidden = true;
@@ -789,6 +824,10 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
     inFlight = true;
     elements.hint.textContent = "正在搜尋並整理回答…";
     elements.submit.disabled = true;
+    // #766：新問題處理中停用結果區動作，避免保存／標記上一題的舊結果。
+    if (elements.toProposal) elements.toProposal.disabled = true;
+    if (elements.viewRetrieval) elements.viewRetrieval.disabled = true;
+    if (elements.markGap) elements.markGap.disabled = true;
     elements.submit.textContent = "處理中…";
     elements.result.setAttribute("aria-busy", "true");
     const submissionEpoch = workspaceEpoch;
@@ -815,14 +854,18 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
       }
       if (submissionEpoch !== workspaceEpoch) return;
       if (!response.ok || !payload.data) {
+        lastGroundedSubmission = null;
+        lastInsufficientSubmission = null;
         showError(elements, payload.error, documentRef);
       } else {
-        lastGroundedSubmission = {
+        // #766：只有有效 grounded 回答可交接；證據不足／無效 payload 清除舊提交，
+        // propose 與檢索診斷交接一律 no-op。
+        lastGroundedSubmission = isValidAnsweredPayload(payload.data) ? {
           question: question.trim(),
           retrievalMode: requestBody.retrievalMode,
           documentId: activeDocumentId,
           data: payload.data
-        };
+        } : null;
         const diagnostics = payload.data.executionMetadata
           && payload.data.executionMetadata.contextDiagnostics;
         lastInsufficientSubmission =
@@ -837,6 +880,8 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
         renderAskResponse(elements, payload, documentRef);
       }
     } catch {
+      lastGroundedSubmission = null;
+      lastInsufficientSubmission = null;
       showError(elements, undefined, documentRef);
     } finally {
       inFlight = false;
@@ -854,7 +899,7 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
   // Saving never publishes: review, approval, and the explicit publish gate stay
   // in the review workspace, linked directly from here.
   async function proposeFromAnswer() {
-    if (proposalInFlight || !lastGroundedSubmission) return;
+    if (inFlight || proposalInFlight || !lastGroundedSubmission) return;
     const data = lastGroundedSubmission.data;
     const citations = (data.citations || []).map(citation => ({
       evidenceId: citation.citationId,
@@ -918,7 +963,7 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
   // #749 顯式標記知識缺口：獨立的人觸發 mutation，Ask 本身不記錄任何訊號。
   // 只送問題與 outcome／retrieved 數，不送答案或完整對話；不自動建 Proposal。
   async function markKnowledgeGap() {
-    if (gapMarkInFlight || !lastInsufficientSubmission) return;
+    if (inFlight || gapMarkInFlight || !lastInsufficientSubmission) return;
     gapMarkInFlight = true;
     if (elements.markGap) elements.markGap.disabled = true;
     if (elements.markGapHint) elements.markGapHint.textContent = "標記中…";
@@ -1002,9 +1047,9 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
   // Diagnostics hand-off (#375): jump to the retrieval inspector with the same query,
   // so the user can see why this evidence was found. Read-only navigation only.
   function viewRetrievalDiagnostics() {
+    if (inFlight || !lastGroundedSubmission) return;
     const inspectorQuestion = documentRef.getElementById("inspector-question");
     const inspectorMode = documentRef.getElementById("inspector-mode");
-    if (!lastGroundedSubmission) return;
     if (inspectorQuestion) {
       inspectorQuestion.value = lastGroundedSubmission.question;
     }

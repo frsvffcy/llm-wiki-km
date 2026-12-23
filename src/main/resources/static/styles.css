@@ -528,6 +528,14 @@ button:disabled {
 .ai-egress--remote .ai-egress-label::before { content: "☁ "; }
 .ai-egress--local .ai-egress-label::before { content: "⌂ "; }
 .ai-egress--off .ai-egress-label::before { content: "○ "; }
+/* #766：揭露不可得的可見警告（不阻擋提問，但不靜默）。 */
+.ai-egress--unavailable {
+  border-color: var(--notice-strong);
+  border-width: 2px;
+  background: var(--notice-soft);
+}
+.ai-egress--unavailable .ai-egress-label::before { content: "⚠ "; color: var(--notice-strong); }
+.ai-egress--unavailable .ai-egress-label { font-weight: 700; }
 .ai-egress-detail { margin: 0; padding: 4px 12px 10px; }
 .ai-egress-metric { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
 .ai-egress-metric dt { font-weight: 600; }
