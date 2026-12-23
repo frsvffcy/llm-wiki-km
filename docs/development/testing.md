@@ -1117,7 +1117,7 @@ config 兩個 boundary 皆 `DISABLED` 且無任何 provider 細節）。Executio
 unavailable 維持 null/typed semantics。Browser：`ask-ui.test.mjs`（Node 內建 runner，PR
 Fast job）持有 egress indicator 契約——local／remote secure／remote insecure opt-in／
 disabled 的 label 與 class（不只顏色；insecure 以雙倍邊框+警示記號醒目）、detail 只渲染
-safe text（無 endpoint/credential）、disclosure 不可得時隱藏且永不擋 Ask、每次 submit 後
+safe text（無 endpoint/credential）、disclosure 不可得時顯示可見警告且永不擋 Ask（#766）、每次 submit 後
 refresh（provider 切換後不保留 stale destination）、UI 模組的唯一非 ask endpoint 僅限
 read-only `system/ai-provider-egress`。
 

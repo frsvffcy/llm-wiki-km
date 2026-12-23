@@ -719,8 +719,9 @@ test("keeps server citation order without re-ranking citations in the browser", 
       { citationId: "E1", evidenceKind: "WIKI", provenance: { type: "WIKI", title: "a" } }
     ]
   } }, documentRef);
-  assert.equal(elements.citations.children[0].children[1].children[0].textContent, "SOURCE");
-  assert.equal(elements.citations.children[1].children[1].children[0].textContent, "WIKI");
+  // #766：引用種類標籤中文化，不顯示英文 SOURCE／WIKI。
+  assert.equal(elements.citations.children[0].children[1].children[0].textContent, "來源文件");
+  assert.equal(elements.citations.children[1].children[1].children[0].textContent, "知識頁面");
 });
 
 test("does not add persistence, unsafe HTML APIs, vendor internals, or graph endpoints to the UI module", async () => {
@@ -815,18 +816,32 @@ test("marks insecure explicit opt-in transport prominently and disabled as not l
   assert.doesNotMatch(disabled.aiEgress.className, /local/);
 });
 
-test("hides the indicator when egress disclosure is unavailable and never blocks asking", async () => {
+test("shows a visible warning when egress disclosure is unavailable and never blocks asking (#766)", async () => {
   const networkFailure = { aiEgress: new FakeElement(), aiEgressLabel: new FakeElement(),
     aiEgressDetail: new FakeElement() };
   await loadAiEgress(networkFailure, async () => { throw new Error("network down"); },
     documentRef);
-  assert.equal(networkFailure.aiEgress.hidden, true);
+  assert.equal(networkFailure.aiEgress.hidden, false,
+    "missing disclosure must not silently disappear");
+  assert.equal(networkFailure.aiEgressLabel.textContent, "AI 設定不可用");
+  assert.match(networkFailure.aiEgress.className, /ai-egress--unavailable/);
+  assert.match(diagnosticsText(networkFailure.aiEgressDetail), /無法確認問題與證據的去向/);
+  assert.match(diagnosticsText(networkFailure.aiEgressDetail), /提問仍可送出/);
 
   const notFound = { aiEgress: new FakeElement(), aiEgressLabel: new FakeElement(),
     aiEgressDetail: new FakeElement() };
   await loadAiEgress(notFound, async () => ({ ok: false, json: async () => ({}) }),
     documentRef);
-  assert.equal(notFound.aiEgress.hidden, true);
+  assert.equal(notFound.aiEgress.hidden, false);
+  assert.equal(notFound.aiEgressLabel.textContent, "AI 設定不可用");
+
+  const empty = { aiEgress: new FakeElement(), aiEgressLabel: new FakeElement(),
+    aiEgressDetail: new FakeElement() };
+  await loadAiEgress(empty, async () => ({ ok: true, json: async () => ({ data: [] }) }),
+    documentRef);
+  assert.equal(empty.aiEgress.hidden, false,
+    "an empty descriptor list is also a visible unavailable warning");
+  assert.equal(empty.aiEgressLabel.textContent, "AI 設定不可用");
 });
 
 test("refreshes the indicator after every completed submit to avoid stale destinations", async () => {
@@ -1003,6 +1018,102 @@ test("a duplicated save reuses task copy and still hands into review", async () 
   assert.equal(elements.toReview.hidden, false);
   assert.equal(elements.toReview.getAttribute("href"), "#/review?proposalId=77",
     "deduplicated saves hand off to the authoritative existing proposal");
+});
+
+test("result actions are disabled and no-op while a new question is in flight (#766)", async () => {
+  const elements = uiElements();
+  elements.markGap = new FakeElement();
+  elements.markGapHint = new FakeElement();
+  let askCalls = 0;
+  let releaseSecond;
+  const secondGate = new Promise(resolve => { releaseSecond = resolve; });
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (String(url) === "/api/v1/ask") {
+      askCalls += 1;
+      if (askCalls === 2) await secondGate;
+      return groundedPayload();
+    }
+    if (String(url) === "/api/v1/ask/proposals") return proposalEnvelope(false);
+    return { ok: true, async json() { return { data: [] }; } };
+  };
+  const controller = createAskController(elements, fetchImpl, documentRef);
+  elements.question.value = "第一題";
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  assert.equal(elements.toProposal.disabled, false);
+  assert.equal(elements.viewRetrieval.disabled, false);
+
+  elements.question.value = "第二題";
+  const pending = elements.form.handlers.get("submit")({ preventDefault() {} });
+  // Let submit reach the in-flight fetch before asserting the guard.
+  await Promise.resolve();
+  assert.equal(elements.toProposal.disabled, true,
+    "saving the previous answer is disabled while the new question runs");
+  assert.equal(elements.viewRetrieval.disabled, true);
+  assert.equal(elements.markGap.disabled, true);
+  await controller.proposeFromAnswer();
+  controller.viewRetrievalDiagnostics();
+  assert.equal(calls.filter(url => url === "/api/v1/ask/proposals").length, 0,
+    "propose during in-flight is a no-op even when invoked directly");
+
+  releaseSecond();
+  await pending;
+  assert.equal(elements.toProposal.disabled, false,
+    "a fresh grounded answer re-enables the hand-off");
+  await controller.proposeFromAnswer();
+  assert.equal(calls.filter(url => url === "/api/v1/ask/proposals").length, 1);
+});
+
+test("typed error and insufficient results leave propose as a no-op (#766)", async () => {
+  const elements = uiElements();
+  elements.markGap = new FakeElement();
+  elements.markGapHint = new FakeElement();
+  let mode = "grounded";
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (String(url) === "/api/v1/ask") {
+      if (mode === "grounded") return groundedPayload();
+      if (mode === "insufficient") {
+        return { ok: true, async json() { return { data: {
+          status: "INSUFFICIENT_EVIDENCE", insufficientEvidence: true } }; } };
+      }
+      return { ok: false, status: 422, async json() { return { error: {
+        code: "ANSWER_PROVIDER_NOT_CONFIGURED", message: "not configured" } }; } };
+    }
+    if (String(url) === "/api/v1/ask/proposals") return proposalEnvelope(false);
+    return { ok: true, async json() { return { data: [] }; } };
+  };
+  const controller = createAskController(elements, fetchImpl, documentRef);
+  elements.question.value = "第一題";
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  assert.equal(elements.toProposal.disabled, false);
+
+  mode = "error";
+  elements.question.value = "第二題";
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  assert.equal(elements.error.hidden, false);
+  assert.equal(elements.toProposal.hidden, true,
+    "the hand-off is not re-enabled after a typed error");
+  assert.equal(elements.toProposal.disabled, true);
+  await controller.proposeFromAnswer();
+  assert.equal(calls.filter(url => url === "/api/v1/ask/proposals").length, 0,
+    "propose after a typed error must not send the previous answer");
+
+  mode = "grounded";
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  assert.equal(elements.toProposal.disabled, false);
+  mode = "insufficient";
+  elements.question.value = "第三題";
+  await elements.form.handlers.get("submit")({ preventDefault() {} });
+  assert.equal(elements.insufficient.hidden, false);
+  assert.equal(elements.toProposal.disabled, true);
+  assert.equal(elements.markGap.disabled, false,
+    "gap marking stays available for the insufficient result");
+  await controller.proposeFromAnswer();
+  assert.equal(calls.filter(url => url === "/api/v1/ask/proposals").length, 0,
+    "propose after insufficient evidence must not send the previous answer");
 });
 
 test("the retrieval diagnostics hand-off preserves the asked question and retrieval mode", async () => {
