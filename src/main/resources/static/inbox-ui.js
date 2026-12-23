@@ -266,7 +266,7 @@ function createInboxRowEntry(documentRef) {
   return {
     item, name, metaText, badge, detail,
     error: null, sourceLink: null, actionRow: null, actionSignature: null,
-    actionElements: new Map(), actions: {}, documentId: null
+    actionElements: new Map(), actions: {}, documentId: null, fileName: ""
   };
 }
 
@@ -321,7 +321,8 @@ function createInboxActionElement(documentRef, entry, key) {
   } else {
     button.className = "inbox-remove";
     button.textContent = "從收件匣移除";
-    button.addEventListener("click", () => entry.actions.onRemove(entry.documentId));
+    button.addEventListener("click", () =>
+      entry.actions.onRemove(entry.documentId, entry.fileName));
   }
   return button;
 }
@@ -329,6 +330,7 @@ function createInboxActionElement(documentRef, entry, key) {
 function updateInboxRow(documentRef, entry, data, actions, focusedActionKey) {
   entry.actions = actions;
   entry.documentId = data.documentId;
+  entry.fileName = text(data.fileName);
   entry.name.textContent = text(data.fileName);
   entry.metaText.textContent =
     `${text(data.extension)} · ${formatFileSize(data.fileSize)} · 建立於 ${text(data.createdAt)}`;
@@ -400,6 +402,15 @@ function updateInboxRow(documentRef, entry, data, actions, focusedActionKey) {
   if (use) {
     use.href = `#/ask?documentId=${encodeURIComponent(String(data.documentId))}`;
   }
+  // F15（#768）：泛用動作按鈕以 aria-label 帶項目名，螢幕閱讀器可區分列。
+  const actionLabels = {
+    use: "開始提問", extract: "重新處理", preview: "檢視處理內容",
+    organize: "整理與標籤", remove: "從收件匣移除"
+  };
+  entry.actionElements.forEach((element, key) => {
+    element.setAttribute("aria-label",
+      `${actionLabels[key] || key}「${entry.fileName}」`);
+  });
 }
 
 export function renderInboxList(elements, rows, pageMeta, documentRef = document, actions = {}) {
@@ -539,7 +550,9 @@ export function createBrowserTimers(globalRef = globalThis) {
 }
 
 export function createInboxController(elements, fetchImpl = fetch, documentRef = document,
-                                      timers = createBrowserTimers(), diagnostics = console) {
+                                      timers = createBrowserTimers(), diagnostics = console,
+                                      confirmImpl = message =>
+                                        typeof confirm !== "function" || confirm(message)) {
   const state = { page: 0, status: "", parseStatus: "", documentId: null, previewPage: 0 };
   const panelFocus = createDynamicPanelFocus({
     panel: elements.previewPanel,
@@ -599,14 +612,20 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     }, 750);
   }
 
+  // F21（#768）：hint 依語意套用 tone，成功訊息不再以錯誤紅呈現。
+  function setHint(message, tone = "info") {
+    elements.hint.textContent = message;
+    elements.hint.className = `inline-feedback inline-feedback--${tone}`;
+  }
+
   function showTypedError(error) {
     const { title, message } = inboxErrorMessage(error);
-    elements.hint.textContent = `${title}：${message}`;
+    setHint(`${title}：${message}`, "error");
   }
 
   function showClientFailure(stage) {
     const [title, message] = CLIENT_FAILURE_MESSAGES[stage] || GENERIC_ERROR;
-    elements.hint.textContent = `${title}：${message}`;
+    setHint(`${title}：${message}`, "error");
     // 只留下 stable、無內容的證據，用來區分未進入 Spring 的 Browser failure。
     // 禁止記錄 response body、文件資料、exception message 或 raw exception。
     if (diagnostics && typeof diagnostics.error === "function") {
@@ -702,10 +721,19 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     if (inFlight) return;
     inFlight = true;
     elements.hint.textContent = "";
+    elements.list.setAttribute?.("aria-busy", "true");
+    elements.prevPage.disabled = true;
+    elements.nextPage.disabled = true;
     try {
-      await fetchList();
+      const listOk = await fetchList();
+      if (!listOk) {
+        // 載入失敗時還原分頁可用性，避免守衛把按鈕永久停用。
+        elements.prevPage.disabled = !(state.page > 0);
+        elements.nextPage.disabled = false;
+      }
     } finally {
       inFlight = false;
+      elements.list.setAttribute?.("aria-busy", "false");
     }
   }
 
@@ -714,11 +742,11 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     if (inFlight) return;
     const file = elements.fileInput.files && elements.fileInput.files[0];
     if (!file) {
-      elements.hint.textContent = "請先選擇要上傳的檔案。";
+      setHint("請先選擇要上傳的檔案。", "info");
       return;
     }
     inFlight = true;
-    elements.hint.textContent = "上傳中…";
+    setHint("上傳中…", "info");
     try {
       const data = new FormData();
       data.append("file", file);
@@ -739,7 +767,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       // Filter/page state is preserved because fetchList reuses current state.
       const listOk = await fetchList();
       if (!listOk) return;
-      elements.hint.textContent = successMessage;
+      setHint(successMessage, "success");
     } catch {
       showTypedError(undefined);
     } finally {
@@ -752,11 +780,11 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     if (inFlight) return;
     const files = Array.from(elements.batchInput.files || []);
     if (files.length === 0) {
-      elements.hint.textContent = "請先選擇要批次上傳的檔案。";
+      setHint("請先選擇要批次上傳的檔案。", "info");
       return;
     }
     inFlight = true;
-    elements.hint.textContent = "批次上傳中…";
+    setHint("批次上傳中…", "info");
     try {
       const data = new FormData();
       files.forEach(file => data.append("files", file));
@@ -784,11 +812,11 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     const url = elements.clipInput && typeof elements.clipInput.value === "string"
       ? elements.clipInput.value.trim() : "";
     if (!url) {
-      elements.hint.textContent = "請先貼上要剪藏的公開網頁網址。";
+      setHint("請先貼上要剪藏的公開網頁網址。", "info");
       return;
     }
     inFlight = true;
-    elements.hint.textContent = "剪藏中…";
+    setHint("剪藏中…", "info");
     try {
       const response = await fetchImpl(INBOX_ENDPOINT + "/clips", {
         method: "POST",
@@ -808,7 +836,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       updateClipDisclosure();
       const listOk = await fetchList();
       if (!listOk) return;
-      elements.hint.textContent = successMessage;
+      setHint(successMessage, "success");
     } catch {
       showTypedError(undefined);
     } finally {
@@ -846,7 +874,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
   async function extract(documentId) {
     if (inFlight) return;
     inFlight = true;
-    elements.hint.textContent = "重新處理中…";
+    setHint("重新處理中…", "info");
     try {
       const response = await fetchImpl(
         `${DOCUMENTS_ENDPOINT_BASE}/${documentId}/extract`, { method: "POST" });
@@ -854,14 +882,14 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       if (!response.ok) {
         const outcome = extractionOutcome(null, envelope && envelope.error
           ? envelope.error : undefined);
-        elements.hint.textContent = `抽取失敗：${outcome.label}`
-          + (outcome.detail ? `（${outcome.detail}）` : "");
+        setHint(`抽取失敗：${outcome.label}`
+          + (outcome.detail ? `（${outcome.detail}）` : ""), "error");
         return;
       }
       const outcome = extractionOutcome(envelope.data, null);
       const listOk = await fetchList();
       if (!listOk) return;
-      elements.hint.textContent = outcome.label;
+      setHint(outcome.label, "success");
     } catch {
       showTypedError(undefined);
     } finally {
@@ -898,9 +926,9 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       if (!response.ok || !envelope || !validPreview(envelope.data, documentId)) {
         const error = envelope && envelope.error ? envelope.error : undefined;
         const code = error && typeof error.code === "string" ? error.code : "";
-        elements.hint.textContent = response.ok
+        setHint(response.ok
           ? GENERIC_ERROR[1]
-          : EXTRACTION_ERROR_MESSAGES[code] || inboxErrorMessage(error).message;
+          : EXTRACTION_ERROR_MESSAGES[code] || inboxErrorMessage(error).message, "error");
         return;
       }
       renderPreview(elements, envelope.data, documentRef);
@@ -918,8 +946,12 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     await loadPreview(documentId, page, context, request, true);
   }
 
-  async function remove(documentId) {
+  async function remove(documentId, fileName = "") {
     if (inFlight) return;
+    // F14（#768）：移除前確認，顯示檔名與後果；取消不送 DELETE。
+    const label = fileName ? `「${fileName}」` : "這份文件";
+    if (!confirmImpl(`確定要從收件匣移除${label}嗎？`
+        + "文件會標記為已刪除並從清單消失，畫面沒有復原入口。")) return;
     inFlight = true;
     elements.hint.textContent = "";
     try {
@@ -932,7 +964,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       }
       const listOk = await fetchList();
       if (!listOk) return;
-      elements.hint.textContent = "已從收件匣移除（標記為已刪除）。";
+      setHint("已從收件匣移除（標記為已刪除）。", "success");
     } catch {
       showTypedError(undefined);
     } finally {
@@ -942,6 +974,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
 
   async function applyFilter(event) {
     event.preventDefault();
+    if (inFlight) return;
     state.page = 0;
     state.status = elements.statusFilter.value;
     state.parseStatus = elements.parseStatusFilter ? elements.parseStatusFilter.value : "";
@@ -949,11 +982,13 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
   }
 
   async function nextPage() {
+    if (inFlight) return;
     state.page += 1;
     await refresh();
   }
 
   async function prevPage() {
+    if (inFlight) return;
     state.page = Math.max(0, state.page - 1);
     await refresh();
   }

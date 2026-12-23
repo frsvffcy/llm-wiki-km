@@ -181,6 +181,8 @@ export function renderProposalList(elements, rows, pageMeta, documentRef = docum
       open.type = "button";
       open.className = "proposal-open list-action";
       open.textContent = "檢視並審核";
+      open.setAttribute("aria-label",
+        `檢視並審核「#${text(data.id)} ${text(data.title)}」`);
       open.addEventListener("click", event =>
         actions.onSelect(data.id, event && event.currentTarget));
       item.append(open);
@@ -321,6 +323,7 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
     documentRef
   });
   let inFlight = false;
+  let listInFlight = false;
   let detailRequest = 0;
   let detailFocusContext = null;
 
@@ -384,31 +387,54 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
   }
 
   async function refreshProposals() {
-    const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
-    if (state.status) params.set("status", state.status);
-    const response = await fetchImpl(`${PROPOSALS_ENDPOINT}?${params.toString()}`);
-    const envelope = await readEnvelope(response);
-    if (!response.ok) {
-      showTypedError(envelope && envelope.error ? envelope.error : undefined);
-      return;
+    // F21（#768）：清單載入守衛（與 mutation 的 inFlight 分開，mutation
+    // 後的 follow-up refresh 不受影響）。
+    if (listInFlight) return;
+    listInFlight = true;
+    elements.proposalList.setAttribute?.("aria-busy", "true");
+    elements.proposalPrevPage.disabled = true;
+    elements.proposalNextPage.disabled = true;
+    elements.statusFilter.disabled = true;
+    try {
+      const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
+      if (state.status) params.set("status", state.status);
+      const response = await fetchImpl(`${PROPOSALS_ENDPOINT}?${params.toString()}`);
+      const envelope = await readEnvelope(response);
+      if (!response.ok) {
+        showTypedError(envelope && envelope.error ? envelope.error : undefined);
+        elements.proposalPrevPage.disabled = !(state.page > 0);
+        elements.proposalNextPage.disabled = false;
+        return;
+      }
+      renderProposalList(elements, envelope && envelope.data, envelope && envelope.page,
+        documentRef, { onSelect: selectProposal });
+    } catch {
+      showTypedError(undefined);
+      elements.proposalPrevPage.disabled = !(state.page > 0);
+      elements.proposalNextPage.disabled = false;
+    } finally {
+      listInFlight = false;
+      elements.proposalList.setAttribute?.("aria-busy", "false");
+      elements.statusFilter.disabled = false;
     }
-    renderProposalList(elements, envelope && envelope.data, envelope && envelope.page,
-      documentRef, { onSelect: selectProposal });
   }
 
   async function applyFilter(event) {
     event.preventDefault();
+    if (listInFlight) return;
     state.page = 0;
     state.status = elements.statusFilter.value;
     await refreshProposals();
   }
 
   async function nextPage() {
+    if (listInFlight) return;
     state.page += 1;
     await refreshProposals();
   }
 
   async function prevPage() {
+    if (listInFlight) return;
     state.page = Math.max(0, state.page - 1);
     await refreshProposals();
   }

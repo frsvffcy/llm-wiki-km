@@ -46,7 +46,7 @@
         </div>
         <button id="owner-auth-logout" type="button" class="secondary-button" hidden>登出</button>
       </div>
-      <p id="owner-auth-status" class="form-hint" role="status" aria-live="polite">本機模式：無需登入。</p>
+      <p id="owner-auth-status" class="helper-text" role="status" aria-live="polite">本機模式：無需登入。</p>
       <form id="owner-auth-form" novalidate hidden>
         <div class="field-group">
           <label for="owner-auth-password">擁有者密碼</label>
@@ -102,10 +102,10 @@
             <span>上傳、檢視處理狀態，或從文件開始提問</span>
           </a>
         </div>
-        <p class="form-hint">第一次使用且還沒有內容時，先選「管理文件」放入資料。</p>
+        <p class="helper-text">第一次使用且還沒有內容時，先選「管理文件」放入資料。</p>
       </section>
 
-      <p id="workspace-announcement" class="form-hint" role="status" aria-live="polite"></p>
+      <p id="workspace-announcement" class="inline-feedback inline-feedback--success" role="status" aria-live="polite"></p>
       <div id="workspace-load-error" class="panel" role="alert" hidden>
         <p id="workspace-load-error-message"></p>
         <button id="workspace-retry" type="button" class="secondary-button">重新載入</button>
@@ -293,7 +293,7 @@
             <input id="inbox-clip-input" name="url" type="url" inputmode="url"
                    placeholder="https://example.com/article" autocomplete="off">
           </div>
-          <p id="inbox-clip-disclosure" class="form-hint" role="status" aria-live="polite">
+          <p id="inbox-clip-disclosure" class="helper-text" role="status" aria-live="polite">
             剪藏會由本機後端連線至該網站擷取公開 HTML，不帶登入憑證與 cookie；需要登入的頁面無法剪藏。
           </p>
           <button id="inbox-clip-submit" type="submit">剪藏網頁</button>
@@ -442,7 +442,7 @@
               <input id="ask-published-before" type="datetime-local">
             </div>
           </div>
-          <p class="form-hint">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
+          <p class="helper-text">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
           <p id="form-hint" class="form-hint" role="status" aria-live="polite"></p>
           <div id="ai-egress" class="ai-egress" aria-labelledby="ai-egress-label" hidden>
             <button id="ai-egress-toggle" class="ai-egress-toggle" type="button"
@@ -580,7 +580,7 @@
         </div>
         <button id="ask-source-preview-close" type="button" class="secondary-button">關閉</button>
       </div>
-      <p id="ask-source-preview-loading" class="form-hint" hidden>正在取得來源預覽…</p>
+      <p id="ask-source-preview-loading" class="helper-text" hidden>正在取得來源預覽…</p>
       <div id="ask-source-preview-meta" class="source-preview-meta"></div>
       <div id="ask-source-preview-body" class="source-preview-body"></div>
       <div id="ask-source-preview-error" class="result-state error-state" role="alert" hidden>
@@ -639,7 +639,7 @@
               <input id="inspector-published-before" type="datetime-local">
             </div>
           </div>
-          <p class="form-hint">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
+          <p class="helper-text">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
           <p id="inspector-hint" class="form-hint" role="status" aria-live="polite"></p>
         </form>
         <div id="inspector-result" class="inspector-result" hidden>
@@ -661,7 +661,7 @@
         <div id="inspector-empty" class="empty-state" hidden>
           <p id="inspector-empty-message"></p>
         </div>
-        <div id="inspector-error" class="error-state" hidden>
+        <div id="inspector-error" class="error-state" role="alert" hidden>
           <p id="inspector-error-title"></p>
           <p id="inspector-error-message"></p>
         </div>
@@ -678,7 +678,7 @@
           檢視器為唯讀，不會重新抽取、重建或修改任何資料。
         </p>
         <div id="source-inspector-loading" hidden>
-          <p class="form-hint">正在取得來源位置…</p>
+          <p class="helper-text">正在取得來源位置…</p>
         </div>
         <div id="source-inspector-result" class="inspector-result" hidden>
           <div id="source-inspector-metadata"></div>
@@ -688,7 +688,7 @@
           <p id="source-inspector-not-found-title"></p>
           <p id="source-inspector-not-found-message"></p>
         </div>
-        <div id="source-inspector-error" class="error-state" hidden>
+        <div id="source-inspector-error" class="error-state" role="alert" hidden>
           <p id="source-inspector-error-title"></p>
           <p id="source-inspector-error-message"></p>
         </div>

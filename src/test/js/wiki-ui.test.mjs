@@ -558,3 +558,48 @@ test("the module never injects markup via innerHTML", async () => {
     new URL("../../main/resources/static/wiki-ui.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /innerHTML/u);
 });
+
+test("wiki list loading guard: busy, disabled controls, double nextPage one fetch (#768 AC-02)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  let release;
+  const fetchImpl = url => {
+    calls.push(String(url));
+    return new Promise(resolve => {
+      release = () => resolve(jsonResponse(200, {
+        data: [pageRow()],
+        page: { number: 1, size: 20, totalElements: 40, totalPages: 2 }
+      }));
+    });
+  };
+  const controller = createWikiController(elements, fetchImpl, fakeDocument());
+  const first = controller.nextPage();
+  const second = controller.nextPage();
+  assert.equal(elements.wikiList["attr_aria-busy"], "true");
+  assert.equal(elements.wikiNextPage.disabled, true);
+  assert.equal(elements.typeFilter.disabled, true);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /page=1/u);
+  assert.equal(elements.wikiList["attr_aria-busy"], "false");
+  assert.equal(elements.typeFilter.disabled, false);
+  const labels = [];
+  const walk = el => {
+    if (el["attr_aria-label"]) labels.push(el["attr_aria-label"]);
+    el.children.forEach(walk);
+  };
+  walk(elements.wikiList);
+  assert.ok(labels.some(label => label.includes("閱讀")
+    && label.includes("Transformer Architecture")), `labels: ${labels}`);
+});
+
+test("inspector error regions alert and success announcement is not error-red (#768 AC-03)", async () => {
+  const html = await readFile(
+    new URL("../../main/resources/static/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="inspector-error"[^>]*role="alert"/u);
+  assert.match(html, /id="source-inspector-error"[^>]*role="alert"/u);
+  assert.match(html,
+    /id="workspace-announcement" class="inline-feedback inline-feedback--success"/u);
+  assert.doesNotMatch(html, /class="form-hint">時間範圍/u);
+});

@@ -1134,3 +1134,71 @@ test("web clip discloses the target site before fetching and posts to the clip e
   assert.match(elements.hint.textContent, /已剪藏/u);
   assert.match(flatText(elements.list), /來源連結/u);
 });
+
+test("remove requires confirmation naming the file; cancel sends no DELETE (#768 AC-01/03)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), method: options?.method });
+    if (options?.method === "DELETE") {
+      return { ok: true, status: 204, json: async () => null };
+    }
+    return jsonResponse(true, 200, {
+      data: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 }
+    });
+  };
+  const messages = [];
+  let answer = false;
+  const controller = createInboxController(elements, fetchImpl, fakeDocument(),
+    undefined, undefined, message => { messages.push(message); return answer; });
+
+  await controller.remove(1, "report.pdf");
+  assert.equal(calls.length, 0, "cancel must not send DELETE");
+  assert.match(messages[0], /report\.pdf/u);
+  assert.match(messages[0], /標記為已刪除/u);
+
+  answer = true;
+  await controller.remove(1, "report.pdf");
+  assert.deepEqual(calls[0], { url: "/api/v1/inbox/files/1", method: "DELETE" });
+  assert.match(elements.hint.className, /inline-feedback--success/u,
+    "success hint must not use the error tone");
+});
+
+test("inbox row actions carry item-named aria-labels (#768 F15)", () => {
+  const elements = uiElements();
+  renderInboxList(elements, [row()], {
+    number: 0, size: 20, totalElements: 1, totalPages: 1
+  }, fakeDocument(), { onRemove: () => {}, onExtract: () => {} });
+  const labels = [];
+  const walk = el => {
+    if (el["attr_aria-label"]) labels.push(el["attr_aria-label"]);
+    el.children.forEach(walk);
+  };
+  walk(elements.list);
+  assert.ok(labels.some(label => label.includes("從收件匣移除")
+    && label.includes("report.pdf")), `labels: ${labels}`);
+});
+
+test("double nextPage while loading advances one page and marks busy (#768 AC-02)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  let release;
+  const fetchImpl = url => {
+    calls.push(String(url));
+    return new Promise(resolve => {
+      release = () => resolve(jsonResponse(true, 200, {
+        data: [], page: { number: 1, size: 20, totalElements: 40, totalPages: 2 }
+      }));
+    });
+  };
+  const controller = createInboxController(elements, fetchImpl, fakeDocument());
+  const first = controller.nextPage();
+  const second = controller.nextPage();
+  assert.equal(elements.list["attr_aria-busy"], "true");
+  assert.equal(elements.nextPage.disabled, true);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /page=1/u);
+  assert.equal(elements.list["attr_aria-busy"], "false");
+});
