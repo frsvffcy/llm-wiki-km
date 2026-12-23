@@ -62,6 +62,13 @@ app:
         api-key: ${QUERY_REWRITE_PROVIDER_API_KEY:}
         connect-timeout: ${QUERY_REWRITE_PROVIDER_CONNECT_TIMEOUT:2s}
         read-timeout: ${QUERY_REWRITE_PROVIDER_READ_TIMEOUT:10s}
+  inbox:
+    web-clip:
+      # #764 網頁剪藏：使用者明確觸發才連線；上限只能調低，SSRF 防護不可放寬。
+      max-response-bytes: ${WEB_CLIP_MAX_RESPONSE_BYTES:10485760}
+      max-redirects: ${WEB_CLIP_MAX_REDIRECTS:5}
+      connect-timeout-seconds: ${WEB_CLIP_CONNECT_TIMEOUT_SECONDS:5}
+      read-timeout-seconds: ${WEB_CLIP_READ_TIMEOUT_SECONDS:20}
   extraction:
     resource:
       max-input-bytes: ${EXTRACTION_MAX_INPUT_BYTES:52428800}

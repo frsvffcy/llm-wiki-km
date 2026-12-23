@@ -108,10 +108,29 @@ public class InboxFileService {
         return uploaded;
     }
 
+    /**
+     * 網頁剪藏（#764）儲存入口：擷取完成的 HTML bytes 以與上傳相同
+     * 的 inbox 寫入＋SHA-256 註冊路徑入庫，並記錄來源 URL provenance。
+     */
+    public UploadedFileResponse storeBytes(WorkspaceResponse workspace, String fileName,
+                                           byte[] content, String mimeType, String sourceUrl) {
+        return storeIn(workspace, sanitizeFileName(fileName),
+                new java.io.ByteArrayInputStream(content), mimeType, sourceUrl);
+    }
+
     private UploadedFileResponse uploadIn(WorkspaceResponse workspace, String fileName, MultipartFile file) {
+        try {
+            return storeIn(workspace, fileName, file.getInputStream(), file.getContentType(), null);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not store uploaded file", exception);
+        }
+    }
+
+    private UploadedFileResponse storeIn(WorkspaceResponse workspace, String fileName,
+                                         InputStream content, String mimeType, String sourceUrl) {
         Path inbox = Path.of(workspace.inboxPath());
         Path stored = null;
-        try (InputStream input = file.getInputStream()) {
+        try (InputStream input = content) {
             WrittenFile written = writeToInbox(input, inbox, fileName);
             stored = written.path();
 
@@ -120,7 +139,7 @@ public class InboxFileService {
                 registration = registrationService.register(
                         workspace.id(), fileName, stored.getFileName().toString(),
                         "inbox/" + stored.getFileName().toString(), written.sha256(),
-                        written.size(), file.getContentType(), null);
+                        written.size(), mimeType, null, sourceUrl);
             } catch (RuntimeException exception) {
                 Files.deleteIfExists(stored);
                 stored = null;

@@ -13,6 +13,7 @@ import org.km.llmwiki.source.DocumentAlreadyProcessedException;
 import org.km.llmwiki.source.DocumentExtractionException;
 import org.km.llmwiki.source.DocumentNotFoundException;
 import org.km.llmwiki.source.SourceChunkNotFoundException;
+import org.km.llmwiki.source.WebClipException;
 import org.km.llmwiki.web.security.OwnerAuthenticationException;
 import org.km.llmwiki.web.security.OwnerHostRejectedException;
 import org.km.llmwiki.web.security.OwnerOriginRejectedException;
@@ -116,6 +117,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DocumentNotFoundException.class)
     public ResponseEntity<ApiError> handleDocumentNotFound(DocumentNotFoundException exception) {
         return respond(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND", "找不到指定的文件", exception);
+    }
+
+    @ExceptionHandler(WebClipException.class)
+    public ResponseEntity<ApiError> handleWebClip(WebClipException exception) {
+        return respond(exception.code().status(), exception.code().name(),
+                exception.code().publicMessage(), exception);
     }
 
     @ExceptionHandler(SourceChunkNotFoundException.class)

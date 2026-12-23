@@ -24,12 +24,14 @@ public class InboxController {
     private final InboxFileService inboxFileService;
     private final InboxScanService inboxScanService;
     private final InboxListService inboxListService;
+    private final WebClipService webClipService;
 
     public InboxController(InboxFileService inboxFileService, InboxScanService inboxScanService,
-                           InboxListService inboxListService) {
+                           InboxListService inboxListService, WebClipService webClipService) {
         this.inboxFileService = inboxFileService;
         this.inboxScanService = inboxScanService;
         this.inboxListService = inboxListService;
+        this.webClipService = webClipService;
     }
 
     @GetMapping
@@ -70,6 +72,14 @@ public class InboxController {
             @RequestPart("file") MultipartFile file,
             @RequestParam(defaultValue = "false") boolean autoProcess) {
         UploadedFileResponse response = inboxFileService.upload(file, autoProcess);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(response));
+    }
+
+    /** 網頁剪藏（#764）：使用者明確觸發的 egress，SSRF 防護見 WebClipFetcher。 */
+    @PostMapping("/clips")
+    public ResponseEntity<ApiResponse<WebClipService.ClipResponse>> clip(
+            @org.springframework.web.bind.annotation.RequestBody WebClipService.ClipRequest request) {
+        WebClipService.ClipResponse response = webClipService.clip(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(response));
     }
 

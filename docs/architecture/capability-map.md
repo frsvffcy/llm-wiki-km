@@ -34,6 +34,7 @@ org.km.llmwiki
 | --- | --- | --- | --- | --- |
 | 工作區 lifecycle／layout | `workspace/` | `WorkspaceController` | `workspace`（Flyway） | Controllers＋tests；Flyway |
 | Inbox 上傳／rescan／soft-delete | `source/` | `InboxController` | `document` | Controllers＋tests；Flyway |
+| 網頁剪藏進 inbox | `source/` | `InboxController`（`POST /api/v1/inbox/clips`）＋`WebClipFetcher` SSRF 防護 | `document.source_url`（V38） | #764；Refs #736；使用者觸發 egress、綁定已驗證位址、typed 失敗不留空殼 |
 | Tika extraction／有界預覽 | `source/` | `DocumentExtractionController` | `document_extracted_content` | #287；Flyway |
 | Chunking／locator | `source/` | `SourceChunkController` | `source_chunk`（含 `chunk_policy_version`，V29） | ChunkingPolicy；Flyway |
 | Async job 引擎 | `processing/` | `DocumentAnalysisController`（analysis jobs） | `processing_job`／`processing_job_item`／`processing_log` | Job contract；Flyway |

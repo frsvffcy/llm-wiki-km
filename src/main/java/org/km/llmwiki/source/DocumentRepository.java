@@ -30,6 +30,15 @@ public class DocumentRepository {
     public long insert(long workspaceId, String fileName, String originalFileName, String extension,
                        String sourcePath, String sha256, Long fileSize, String mimeType, String createdAt,
                        String status, Long duplicateOfDocumentId, Long parentVersionDocumentId) {
+        return insert(workspaceId, fileName, originalFileName, extension, sourcePath, sha256,
+                fileSize, mimeType, createdAt, status, duplicateOfDocumentId,
+                parentVersionDocumentId, null);
+    }
+
+    public long insert(long workspaceId, String fileName, String originalFileName, String extension,
+                       String sourcePath, String sha256, Long fileSize, String mimeType, String createdAt,
+                       String status, Long duplicateOfDocumentId, Long parentVersionDocumentId,
+                       String sourceUrl) {
         Integer id = dsl.insertInto(DOCUMENT)
                 .columns(
                         DOCUMENT.WORKSPACE_ID,
@@ -44,7 +53,8 @@ public class DocumentRepository {
                         DOCUMENT.DUPLICATE_OF_DOCUMENT_ID,
                         DOCUMENT.PARENT_VERSION_DOCUMENT_ID,
                         DOCUMENT.CREATED_AT,
-                        DOCUMENT.UPDATED_AT
+                        DOCUMENT.UPDATED_AT,
+                        DOCUMENT.SOURCE_URL
                 )
                 .values(
                         (int) workspaceId,
@@ -59,7 +69,8 @@ public class DocumentRepository {
                         duplicateOfDocumentId == null ? null : duplicateOfDocumentId.intValue(),
                         parentVersionDocumentId == null ? null : parentVersionDocumentId.intValue(),
                         createdAt,
-                        createdAt
+                        createdAt,
+                        sourceUrl
                 )
                 .returningResult(DOCUMENT.ID)
                 .fetchOne(DOCUMENT.ID);
@@ -229,7 +240,8 @@ public class DocumentRepository {
                         DOCUMENT.PARSE_STATUS,
                         DOCUMENT.ERROR_CODE,
                         DOCUMENT.ERROR_MESSAGE,
-                        DOCUMENT.CREATED_AT
+                        DOCUMENT.CREATED_AT,
+                        DOCUMENT.SOURCE_URL
                 )
                 .from(DOCUMENT)
                 .where(where);
@@ -249,7 +261,8 @@ public class DocumentRepository {
                 r.get(DOCUMENT.PARSE_STATUS),
                 r.get(DOCUMENT.ERROR_CODE),
                 r.get(DOCUMENT.ERROR_MESSAGE),
-                r.get(DOCUMENT.CREATED_AT)));
+                r.get(DOCUMENT.CREATED_AT),
+                r.get(DOCUMENT.SOURCE_URL)));
     }
 
     private static org.jooq.SortField<?> parseSortField(String orderBy) {
@@ -274,7 +287,8 @@ public class DocumentRepository {
                         DOCUMENT.PARSE_STATUS,
                         DOCUMENT.ERROR_CODE,
                         DOCUMENT.ERROR_MESSAGE,
-                        DOCUMENT.CREATED_AT
+                        DOCUMENT.CREATED_AT,
+                        DOCUMENT.SOURCE_URL
                 )
                 .from(DOCUMENT)
                 .where(DOCUMENT.WORKSPACE_ID.eq((int) workspaceId))
@@ -292,7 +306,8 @@ public class DocumentRepository {
                         r.get(DOCUMENT.PARSE_STATUS),
                         r.get(DOCUMENT.ERROR_CODE),
                         r.get(DOCUMENT.ERROR_MESSAGE),
-                        r.get(DOCUMENT.CREATED_AT)));
+                        r.get(DOCUMENT.CREATED_AT),
+                        r.get(DOCUMENT.SOURCE_URL)));
     }
 
     public Optional<DocumentDeletionView> findDeletionView(long workspaceId, long documentId) {

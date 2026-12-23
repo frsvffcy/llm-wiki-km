@@ -287,6 +287,17 @@
           <button id="inbox-batch-submit" type="submit">批次上傳</button>
         </form>
         <div id="inbox-batch-result" class="inbox-batch-result" hidden></div>
+        <form id="inbox-clip-form" class="control-stack" novalidate>
+          <div class="field-group">
+            <label for="inbox-clip-input">網頁剪藏（貼上公開網頁網址）</label>
+            <input id="inbox-clip-input" name="url" type="url" inputmode="url"
+                   placeholder="https://example.com/article" autocomplete="off">
+          </div>
+          <p id="inbox-clip-disclosure" class="form-hint" role="status" aria-live="polite">
+            剪藏會由本機後端連線至該網站擷取公開 HTML，不帶登入憑證與 cookie；需要登入的頁面無法剪藏。
+          </p>
+          <button id="inbox-clip-submit" type="submit">剪藏網頁</button>
+        </form>
       </section>
 
       <section class="panel" aria-labelledby="inbox-list-heading">
