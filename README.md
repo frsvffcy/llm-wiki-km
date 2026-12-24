@@ -4,10 +4,20 @@
 
 第一次使用可直接從 Browser 工作首頁開始；需要完整操作說明時再參考 [5–10 分鐘快速入門](docs/guides/getting-started-zh-TW.md)。想新增或修改 UI、文件、錯誤訊息與協作文字，請遵循[語言與術語規範](docs/development/language-and-terminology.md)。架構細節與各能力的權威來源集中在[現行架構索引](docs/architecture/README.md)。
 
+## 下載已發布版（不需建置）
+
+最新已發布版為 **v0.3.3**，可從 [GitHub Releases](https://github.com/frsvffcy/llm-wiki-km/releases) 下載 `llm-wiki-km-0.3.3.jar`（或含完整封裝的 `llm-wiki-km-0.3.3-bundle.tar.gz`），並以同頁的 `.sha256` 檔核對完整性。下載版只需要 Java 21，不需要 Maven：
+
+```bash
+java -jar llm-wiki-km-0.3.3.jar
+```
+
+注意：`main` 已是 v0.3.3 發布後的開發版，`pom.xml` 版本識別仍為 `0.3.3`；自行建置 `main` 產生的 `target/llm-wiki-km-0.3.3.jar` 與已發布資產同名但內容不同（包含尚未發布的變更），兩者不要混用或互相覆寫。
+
 ## 前置需求
 
-- Java 21
-- Maven 3.9+
+- Java 21（下載版與自行建置皆需要）
+- Maven 3.9+（僅自行建置或跑測試時需要）
 
 ## 建置與測試
 
@@ -25,6 +35,8 @@ CI 建置完整性        mvn clean verify -Pbuild-integrity
 以 `main` 為目標的 Pull Request 會執行 PR metadata、快速測試、整合測試、ArcadeDB Graph adapter、建置完整性與 sqlite-vec smoke 六組工作，再由 `PR Gate` 判斷是否可合併。完整分層、責任歸屬與本機指令請參閱[測試與驗證指南](docs/development/testing.md)。
 
 ## 啟動
+
+下載版直接執行下載的 JAR（見上方「下載已發布版」）。自行建置 `main`（發布後開發版）則：
 
 ```bash
 mvn clean package

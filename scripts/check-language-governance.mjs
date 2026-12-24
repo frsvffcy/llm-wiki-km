@@ -101,7 +101,7 @@ export async function collectCurrentHumanReadableSurfaces(root) {
     let source;
     try { source = await readFile(resolve(root, relativePath), "utf8"); }
     catch (error) { throw new Error(`${relativePath}: 無法讀取以判定 CURRENT 狀態（${error.code || error.message}）`); }
-    if (/^>\s*狀態：`?CURRENT`?(?:[。.]|\s|$)/mu.test(source)) selected.add(relativePath);
+    if (/^>\s*狀態：`?CURRENT`?(?:[。.（(]|\s|$)/mu.test(source)) selected.add(relativePath);
   }
   return [...selected].sort();
 }

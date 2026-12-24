@@ -9,9 +9,9 @@
 
 ```text
 sourceCommit  = git rev-parse HEAD（clean checkout；dirty 預設 fail-closed，僅 local 允許 --allow-dirty）
-version       = mvn help:evaluate -Dexpression=project.version（Maven project 是唯一版本權威；目前 main 開發版識別為 0.3.3；最新已發布版 v0.3.2 保持不可變）
+version       = mvn help:evaluate -Dexpression=project.version（Maven project 是唯一版本權威；目前 main 開發版識別為 0.3.3；最新已發布版 v0.3.3 保持不可變；main 為發布後開發版，版本識別仍為 0.3.3）
 artifactId    = mvn help:evaluate -Dexpression=project.artifactId
-artifactFile  = target/<artifactId>-<version>.jar（例如 llm-wiki-km-0.3.3.jar；v0.1.0 / v0.1.1 / v0.2.0 / v0.2.1 / v0.3.0 / v0.3.1 / v0.3.2 僅為歷史 tag 示例）
+artifactFile  = target/<artifactId>-<version>.jar（例如 llm-wiki-km-0.3.3.jar；v0.1.0 / v0.1.1 / v0.2.0 / v0.2.1 / v0.3.0 / v0.3.1 / v0.3.2 / v0.3.3 為已發布 tag 示例）
 ```
 
 - Workflow / script 不得另維護第二份版本常數作 version truth；`--expected-version` 僅作
@@ -93,5 +93,5 @@ Manifest 不含 secret、API key、owner verifier、local absolute path、worksp
   行為由 `scripts/tests/test-release-identity.sh` 迴歸鎖定，fast tier 經 `ReleaseIdentityShellContractTest` 執行；
   所有 candidate smoke gate 共用同一 exact artifact identity contract，不各自維護 mtime 選取）。
 - Native matrix：`docs/release/native-capability-matrix.md`。
-- 最新已發布版本紀錄：`docs/release/v0.3.2-release-notes.md`（`v0.3.2` 已發布且其 tag／assets 不可變；`v0.1.0`／`v0.1.1`／`v0.2.0`／`v0.2.1`／`v0.3.0`／`v0.3.1` release notes 為歷史來源）。未來 candidate 仍須依 Maven 版本提供對應的 versioned release notes。
+- 最新已發布版本紀錄：`docs/release/v0.3.3-release-notes.md`（`v0.3.3` 已於 2026-10-07 正式發布且其 tag／assets 不可變；`v0.1.0`／`v0.1.1`／`v0.2.0`／`v0.2.1`／`v0.3.0`／`v0.3.1`／`v0.3.2` release notes 為歷史來源）。未來 candidate 仍須依 Maven 版本提供對應的 versioned release notes。
 - Workflow：`.github/workflows/release-candidate.yml`（workflow_dispatch only，contents:read，無 publish 副作用）。

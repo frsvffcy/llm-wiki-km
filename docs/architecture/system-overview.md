@@ -1,4 +1,4 @@
-# System overview
+# 系統總覽
 
 > 狀態：`CURRENT`（對應 latest `main`；Flyway 以目錄為準，另見 `schema.md` 盤點方法；
 > MCP read-only adapter、Query transformation seam 預設 disabled、owner security boundary、
@@ -61,7 +61,7 @@ L5 Grounded answer（ephemeral，citation-validated）
 - Single-user owner boundary（`web/security/`，#417；credential hardening #423）：
   預設 `auth-enabled=false`（local-only localhost trust）；non-local ingress 必開。
   Session 為 in-memory opaque token（HttpOnly cookie 給 Browser＋in-memory Bearer 並存，
-  同一 server-side authority；restart 即登出）。`Host`／`Origin` allowlist＋
+  同一 server-side 權威來源；restart 即登出）。`Host`／`Origin` allowlist＋
   cookie-mutation Origin 等值＋login／mutation rate limit；upstream identity headers 永不可信。
   Credential 為 versioned salted adaptive KDF（`pbkdf2-sha256$v1`，PBKDF2-HMAC-SHA256；
   legacy unsalted hash 僅 LOCAL_ONLY migration aid）。
@@ -84,7 +84,7 @@ L5 Grounded answer（ephemeral，citation-validated）
 - **Degradation invariant**：Graph backend unavailable 維持 lexical＋vector baseline；vector／backend outage 降級為 lexical（typed diagnostics）；不 silent backfill，不虛構 ranking。
 - **Diagnostic invariant**：跨 persistence／REST boundary 的 diagnostic 為 operator-safe projection（stable code＋allowlisted／sanitized message；見 `web.DiagnosticRedaction`）；exception class／stack／path／secret／SQL／RID／token／provider raw response 不進 response 或 persisted public field。
 
-## Provider-neutral boundaries
+## Provider 中立邊界
 
 - LLM／Embedding／Vector／Graph 存取經自訂 interface；核心服務不 import provider 實作；provider 由 configuration 切換。
 - LLM 只做語意理解與 structured output（JSON）；Java 做 validation、workflow、transaction、filesystem；JSON 驗證失敗即 FAILED，不得寫入 vault。
@@ -97,11 +97,11 @@ L5 Grounded answer（ephemeral，citation-validated）
   `query-transform-single-rewrite-v1` 為 bounded candidate（至多一次 rewrite＋一次額外 retrieval，fan-out ≤2）。
 - 預設鏈上不增加 provider egress；enabled policy 只允許有量測證據的 `LEXICAL_MISS_CROWD_OUT` shape，
   其餘 typed no-op；original query 恆為第一個 retrieval input；rewrite 只能補入已 qualification 的 evidence，
-  不建新 identity／authority。
+  不建新 identity／權威來源。
 - Release decision（#408）：`CONDITIONAL GO / KEEP DISABLED`——live provider evidence 缺席，不得啟用；
   provider-free window 不是 production proposal。詳見 learning guide 與 `docs/development/issue-408-*`。
 
-## 相關 authority
+## 相關權威來源
 
 - Retrieval／fusion／rerank：ADR 0001、0003～0006、0013、0014
 - Graph：ADR 0007～0012

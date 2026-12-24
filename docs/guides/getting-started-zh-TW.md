@@ -26,7 +26,13 @@ llm-wiki-km 是**以本機為優先的個人知識庫**。第一次開啟且尚�
 
 ## 3. 啟動與開啟畫面
 
-先確認已安裝 Java 21 與 Maven 3.9+，在 repository 根目錄執行：
+先確認已安裝 Java 21。最簡單的啟動方式是到 [GitHub Releases](https://github.com/frsvffcy/llm-wiki-km/releases) 下載最新已發布版 v0.3.3 的 `llm-wiki-km-0.3.3.jar` 後直接執行，不需要 Maven：
+
+```bash
+java -jar llm-wiki-km-0.3.3.jar
+```
+
+若要執行 `main` 的發布後開發版（包含尚未發布的變更），才需要在 repository 根目錄以 Maven 3.9+ 啟動：
 
 ```bash
 mvn spring-boot:run

@@ -226,6 +226,8 @@ test("CURRENT 掃描範圍排除歷史證據並在列舉失敗時關閉關卡", 
   assert.ok(surfaces.every((path) => !path.startsWith("docs/adr/")));
   assert.ok(surfaces.every((path) => !path.startsWith("docs/evaluations/")));
   assert.ok(surfaces.every((path) => !path.startsWith("docs/architecture/legacy/")));
+  // `CURRENT`（…）寫法（system-overview）也必須被掃描，不得漏出 gate。
+  assert.ok(surfaces.includes("docs/architecture/system-overview.md"));
 
   const missingRoot = fileURLToPath(new URL("./definitely-missing-repository/", import.meta.url));
   const result = await runLanguageGovernance(missingRoot);

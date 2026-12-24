@@ -25,7 +25,10 @@ grep -h "^CREATE TABLE" src/main/resources/db/migration/*.sql | sort -u  # persi
 舊「V1～V29」／「V1～V33」區間引用皆已停用）：
 SQL chain 加 Java V3（filename backfill）；近期 lineage 為 V29 chunking policy version、
 V30～V33 Ask／repair ingress 與 retry 語意（analysis-chain FK nullable＋`source_kind`＋dedup；
-REJECTED 可重試）、V34 normalization policy version lineage。
+REJECTED 可重試）、V34 normalization policy version lineage、V35 single usable wiki draft
+（每 workspace／proposal 至多一筆可用草稿）、V36 `knowledge_gap` 知識缺口標記、
+V37 `document_ocr_provenance` 本機 OCR 來源紀錄、V38 `document.source_url` 網頁剪藏來源。
+目前最高版為 V38；之後新增 migration 時同步更新本段 lineage。
 新增 persistent application table 必須同步檢查
 `testsupport.IsolatedIntegrationTest` reset hook 與 `DatabaseCleanupPolicy` completeness guard。
 
