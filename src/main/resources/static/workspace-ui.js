@@ -26,6 +26,17 @@ export function workspaceErrorMessage(error) {
   return { title, message };
 }
 
+const WORKSPACE_STATUS_LABELS = Object.freeze({
+  ACTIVE: "使用中",
+  ARCHIVED: "已封存",
+  DISABLED: "已停用"
+});
+
+export function workspaceStatusLabel(status) {
+  const key = typeof status === "string" ? status.toUpperCase() : "";
+  return WORKSPACE_STATUS_LABELS[key] || text(status);
+}
+
 function text(value) {
   return value === null || value === undefined ? "" : String(value);
 }
@@ -70,7 +81,7 @@ export function renderCurrentWorkspace(elements, status, documentRef = document)
   elements.repair.hidden = !workspace;
   elements.currentName.textContent = workspace ? text(workspace.name) : "";
   elements.currentPath.textContent = workspace ? text(workspace.rootPath) : "";
-  elements.currentStatus.textContent = workspace ? `狀態：${text(workspace.status)}` : "";
+  elements.currentStatus.textContent = workspace ? `狀態：${workspaceStatusLabel(workspace.status)}` : "";
   const problems = Array.isArray(layout.problems) ? layout.problems : [];
   const repaired = Array.isArray(layout.repairedDirectories) ? layout.repairedDirectories : [];
   elements.layoutState.textContent = workspace

@@ -354,7 +354,7 @@ test("enriched final evidence shows kind, safe source label, currentness and nav
   assert.equal(locate.getAttribute("data-chunk-id"), "42");
   const wikiLink = nodes.find(node => node.className === "inspector-final-wiki-link");
   assert.notEqual(wikiLink, undefined);
-  assert.equal(wikiLink.textContent, "前往 Wiki 閱讀");
+  assert.equal(wikiLink.textContent, "前往閱讀");
   assert.equal(wikiLink.href, "#/wiki");
   assert.equal(wikiLink.getAttribute("data-knowledge-id"), "arch");
 });

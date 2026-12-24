@@ -361,7 +361,7 @@ test("create draft posts proposalId and renders the backend-owned draft state", 
   });
   const meta = flatText(elements.draftMeta);
   assert.match(meta, /草稿 #21（提案 #12）/u);
-  assert.match(meta, /狀態 就緒（可發布） · 可發布（publishReady）：是/u);
+  assert.match(meta, /狀態 就緒（可發布） · 可發布：是/u);
   assert.equal(elements.draftPublish.disabled, false);
 });
 
@@ -448,7 +448,7 @@ test("publish renders the backend typed outcome, including NO_OP on repeat", asy
   await controller.publishDraft();
   let text = flatText(elements.publishResult);
   assert.match(text, /已發布：建立新知識頁面/u);
-  assert.match(text, /knowledgeId：WIKI:x/u);
+  assert.match(text, /知識編號：WIKI:x/u);
   const handoff = elements.publishResult.children
     .find(child => child.className.split(/\s+/u).includes("wiki-handoff"));
   assert.ok(handoff, "publish success exposes the next task in the same flow");

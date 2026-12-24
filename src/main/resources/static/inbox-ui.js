@@ -87,12 +87,12 @@ const USABILITY_LABELS = Object.freeze({
 
 const USABILITY_DETAILS = Object.freeze({
   PROCESSING: "系統會自動完成文字抽取與搜尋索引，完成後即可提問。",
-  READY_TO_USE: "文件已完成處理並通過搜尋索引 freshness 驗證。",
+  READY_TO_USE: "文件已完成處理，搜尋索引已是最新版本。",
   NOT_PROCESSED: "尚未完成處理，可重新啟動處理。",
   INDEX_PENDING: "文件已抽取，但搜尋索引尚未同步完成；目前不會把它當成可搜尋內容。",
   INDEX_STALE: "文件內容已變動，現有搜尋索引不再符合目前內容；請重新處理。",
   NOT_SEARCHABLE: "文件沒有符合目前搜尋索引條件的可用內容。",
-  NEED_OCR: "文件缺少可用文字層，需要先完成 OCR。",
+  NEED_OCR: "文件缺少可用文字層（多為掃描 PDF）。可依快速入門指南啟用本機 OCR 後，重新處理此文件。",
   UNSUPPORTED: "目前不支援此文件格式的文字抽取。",
   FAILED: "自動處理失敗，可重新處理。",
   DUPLICATE: "內容與既有文件相同，不會重複處理。"
@@ -116,27 +116,27 @@ export const DELETABLE_STATUSES = Object.freeze([
 ]);
 
 const EXTRACTION_ERROR_MESSAGES = Object.freeze({
-  EXTRACTION_PARSE_FAILED: "文件解析失敗",
+  EXTRACTION_PARSE_FAILED: "文件內容無法讀取",
   EXTRACTION_RESOURCE_LIMIT: "文件超過抽取資源上限",
   EXTRACTION_SOURCE_UNAVAILABLE: "來源檔案目前無法讀取",
   EXTRACTION_UNSUPPORTED_TYPE: "不支援的檔案格式",
-  OCR_REQUIRED: "此文件需要 OCR 後才能抽取",
+  OCR_REQUIRED: "此文件需要 OCR 後才能抽取，可依快速入門指南啟用本機 OCR 後重新處理",
   EXTRACTED_CONTENT_NOT_FOUND: "此文件尚未有抽取內容，請先執行抽取。"
 });
 
 const ERROR_MESSAGES = Object.freeze({
   NO_ACTIVE_WORKSPACE: ["尚未開啟知識庫", "請先在工作區建立或選擇工作區。"],
   DOCUMENT_NOT_FOUND: ["找不到文件", "指定的文件不存在或已移除，請重新整理清單。"],
-  DOCUMENT_ALREADY_PROCESSED: ["文件已處理", "此文件已進入處理流程，無法從收件匣移除。"],
+  DOCUMENT_ALREADY_PROCESSED: ["文件已處理", "此文件已進入處理流程，無法移除。"],
   INVALID_REQUEST: ["要求不正確", "請確認輸入內容後再試一次。"]
 });
 
-const GENERIC_ERROR = ["收件匣操作失敗", "發生未預期的問題，請稍後再試。"];
+const GENERIC_ERROR = ["文件操作失敗", "發生未預期的問題，請稍後再試。"];
 
 const CLIENT_FAILURE_MESSAGES = Object.freeze({
-  TRANSPORT: ["無法更新收件匣", "無法連線到應用程式；目前顯示的處理狀態可能已過期，請確認應用程式仍在執行後重新整理。"],
-  JSON: ["無法讀取收件匣回應", "服務回應格式不正確；目前顯示的處理狀態可能已過期，請重新整理。"],
-  RENDER: ["無法更新收件匣畫面", "已取得最新資料，但畫面更新失敗；目前顯示的處理狀態可能已過期，請重新整理。"],
+  TRANSPORT: ["無法更新文件清單", "無法連線到應用程式；目前顯示的處理狀態可能已過期，請確認應用程式仍在執行後重新整理。"],
+  JSON: ["無法讀取文件回應", "服務回應格式不正確；目前顯示的處理狀態可能已過期，請重新整理。"],
+  RENDER: ["無法更新文件畫面", "已取得最新資料，但畫面更新失敗；目前顯示的處理狀態可能已過期，請重新整理。"],
   TIMER: ["無法自動更新處理進度", "已顯示目前進度，但自動更新未啟動；請重新整理以取得最新狀態。"]
 });
 
@@ -190,7 +190,7 @@ export function extractionOutcome(extraction, error) {
     return {
       tone: "need-ocr",
       label: "此文件需要 OCR 後才能抽取",
-      detail: extraction.errorMessage ? text(extraction.errorMessage) : ""
+      detail: "可依快速入門指南啟用本機 OCR 後，重新處理此文件。"
     };
   }
   return { tone: "failed", label: "抽取失敗", detail: "" };
@@ -320,7 +320,7 @@ function createInboxActionElement(documentRef, entry, key) {
       entry.actions.onOrganize(entry.documentId, event && event.currentTarget));
   } else {
     button.className = "inbox-remove";
-    button.textContent = "從收件匣移除";
+    button.textContent = "移除文件";
     button.addEventListener("click", () =>
       entry.actions.onRemove(entry.documentId, entry.fileName));
   }
@@ -405,7 +405,7 @@ function updateInboxRow(documentRef, entry, data, actions, focusedActionKey) {
   // F15（#768）：泛用動作按鈕以 aria-label 帶項目名，螢幕閱讀器可區分列。
   const actionLabels = {
     use: "開始提問", extract: "重新處理", preview: "檢視處理內容",
-    organize: "整理與標籤", remove: "從收件匣移除"
+    organize: "整理與標籤", remove: "移除文件"
   };
   entry.actionElements.forEach((element, key) => {
     element.setAttribute("aria-label",
@@ -950,7 +950,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     if (inFlight) return;
     // F14（#768）：移除前確認，顯示檔名與後果；取消不送 DELETE。
     const label = fileName ? `「${fileName}」` : "這份文件";
-    if (!confirmImpl(`確定要從收件匣移除${label}嗎？`
+    if (!confirmImpl(`確定要移除文件${label}嗎？`
         + "文件會標記為已刪除並從清單消失，畫面沒有復原入口。")) return;
     inFlight = true;
     elements.hint.textContent = "";
@@ -964,7 +964,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       }
       const listOk = await fetchList();
       if (!listOk) return;
-      setHint("已從收件匣移除（標記為已刪除）。", "success");
+      setHint("已移除文件（標記為已刪除）。", "success");
     } catch {
       showTypedError(undefined);
     } finally {

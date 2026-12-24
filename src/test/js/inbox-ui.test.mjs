@@ -193,7 +193,7 @@ test("list render follows backend usability instead of deriving readiness from p
   const actionsOf = item => item.children.find(child => child.className === "inbox-actions");
   const actionText = item => flatText(actionsOf(item));
   assert.match(actionText(items[0]), /重新處理/u);
-  assert.match(actionText(items[0]), /從收件匣移除/u);
+  assert.match(actionText(items[0]), /移除文件/u);
   assert.match(actionText(items[1]), /開始提問/u);
   const askLink = actionsOf(items[1]).children.find(child => child.className === "wiki-handoff inbox-use list-action");
   assert.equal(askLink.href, "#/ask?documentId=2");
@@ -205,8 +205,8 @@ test("list render follows backend usability instead of deriving readiness from p
   assert.doesNotMatch(askLink.href, /report\.pdf|\/Users\//u,
     "document scope authority is the application-owned document id, never a path or filename");
   assert.match(actionText(items[1]), /檢視處理內容/u);
-  assert.doesNotMatch(actionText(items[1]), /從收件匣移除/u);
-  assert.match(actionText(items[2]), /從收件匣移除/u);
+  assert.doesNotMatch(actionText(items[1]), /移除文件/u);
+  assert.match(actionText(items[2]), /移除文件/u);
 });
 
 test("ready, failed and unsupported documents render task-oriented next actions", () => {
@@ -234,7 +234,7 @@ test("ready, failed and unsupported documents render task-oriented next actions"
   assert.match(flatText(actionsOf(items[1])), /重新處理/u);
   assert.doesNotMatch(flatText(actionsOf(items[2])), /重新處理/u);
   for (const item of items) {
-    assert.match(flatText(actionsOf(item)), /從收件匣移除/u);
+    assert.match(flatText(actionsOf(item)), /移除文件/u);
   }
 });
 
@@ -350,7 +350,7 @@ test("extraction outcomes are typed: success, NEED_OCR, UNSUPPORTED and failures
       chunkCount: 0, errorCode: "EXTRACTION_UNSUPPORTED_TYPE", errorMessage: "binary" } },
     expected: /不支援的檔案格式/u },
     { status: 422, payload: { error: { code: "EXTRACTION_PARSE_FAILED",
-      message: "parse failed" } }, expected: /抽取失敗：文件解析失敗/u },
+      message: "parse failed" } }, expected: /抽取失敗：文件內容無法讀取/u },
     { status: 422, payload: { error: { code: "EXTRACTION_RESOURCE_LIMIT",
       message: "limit" } }, expected: /超過抽取資源上限/u }
   ];
@@ -791,7 +791,7 @@ test("remove uses the soft-delete contract and typed failure for processed docum
 
   await controller.remove(1);
   assert.deepEqual(calls[0], { url: "/api/v1/inbox/files/1", method: "DELETE" });
-  assert.match(elements.hint.textContent, /已從收件匣移除（標記為已刪除）/u);
+  assert.match(elements.hint.textContent, /已移除文件（標記為已刪除）/u);
 
   conflict = true;
   await controller.remove(1);
@@ -828,7 +828,7 @@ test("workspace switch resets local state and re-fetches the new workspace inbox
 test("inbox typed errors stay operator-safe", () => {
   assert.equal(inboxErrorMessage({ code: "NO_ACTIVE_WORKSPACE" }).title, "尚未開啟知識庫");
   assert.equal(inboxErrorMessage({ code: "DOCUMENT_ALREADY_PROCESSED" }).title, "文件已處理");
-  assert.equal(inboxErrorMessage(undefined).title, "收件匣操作失敗");
+  assert.equal(inboxErrorMessage(undefined).title, "文件操作失敗");
   assert.equal(formatFileSize(2048), "2.0 KB");
 });
 
@@ -1014,7 +1014,7 @@ test("remove success refreshes from backend authority (#517)", async () => {
   const inboxGets = calls.filter(call => call.url.startsWith("/api/v1/inbox?"));
   assert.equal(inboxGets.length, 2);
   assert.equal(elements.list.children.length, 0);
-  assert.match(elements.hint.textContent, /已從收件匣移除/u);
+  assert.match(elements.hint.textContent, /已移除文件/u);
 });
 
 test("concurrent refresh and mutation stay guarded without dropping follow-up fetch (#517)", async () => {
@@ -1085,13 +1085,13 @@ test("mutation failure keeps typed error without optimistic rows (#517)", async 
   assert.match(flatText(elements.list), /尚未處理/u);
 
   await controller.extract(1);
-  assert.match(elements.hint.textContent, /抽取失敗：文件解析失敗/u);
+  assert.match(elements.hint.textContent, /抽取失敗：文件內容無法讀取/u);
   assert.doesNotMatch(flatText(elements.list), /可以開始使用/u,
     "failure must not render an optimistic extracted row");
 
   elements.fileInput.files = [{ name: "bad.pdf" }];
   await elements.uploadForm.handlers.get("submit")({ preventDefault() {} });
-  assert.match(elements.hint.textContent, /要求不正確|收件匣操作失敗/u);
+  assert.match(elements.hint.textContent, /要求不正確|文件操作失敗/u);
   assert.doesNotMatch(flatText(elements.list), /bad\.pdf/u,
     "failed upload must not invent a local row");
 });
@@ -1175,7 +1175,7 @@ test("inbox row actions carry item-named aria-labels (#768 F15)", () => {
     el.children.forEach(walk);
   };
   walk(elements.list);
-  assert.ok(labels.some(label => label.includes("從收件匣移除")
+  assert.ok(labels.some(label => label.includes("移除文件")
     && label.includes("report.pdf")), `labels: ${labels}`);
 });
 
