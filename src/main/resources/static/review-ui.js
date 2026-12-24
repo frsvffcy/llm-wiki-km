@@ -71,16 +71,16 @@ const ERROR_MESSAGES = Object.freeze({
   WIKI_DRAFT_TARGET_TARGET_NOT_REGULAR_FILE: ["目標不是一般檔案", "合併目標不是一般檔案，請人工檢查。"],
   WIKI_DRAFT_TARGET_TARGET_CONTENT_INVALID: ["目標內容無效", "目標頁面內容未通過驗證，請重新整理草稿。"],
   WIKI_DRAFT_TARGET_TARGET_CONTENT_HASH_MISMATCH: ["目標內容已變動", "目標頁面內容與草稿建立時不一致，請重新產生草稿。"],
-  WIKI_PUBLISH_DRAFT_NOT_READY: ["草稿尚未就緒", "發布僅允許於 READY 狀態的草稿。"],
-  WIKI_PUBLISH_PROPOSAL_INVALID: ["來源提案已失效", "發布前置檢查發現來源提案已不再是 APPROVED。"],
+  WIKI_PUBLISH_DRAFT_NOT_READY: ["草稿尚未就緒", "發布僅允許於「就緒」狀態的草稿。"],
+  WIKI_PUBLISH_PROPOSAL_INVALID: ["來源提案已失效", "發布前置檢查發現來源提案已不再是「已核准」狀態。"],
   WIKI_PUBLISH_TARGET_CONFLICT: ["發布目標衝突", "目標頁面寫入衝突，請重新整理草稿後再試。"],
   WIKI_PUBLISH_TARGET_MISSING: ["發布目標遺失", "合併的目標頁面在發布時已消失。"],
-  WIKI_PUBLISH_OPTIMISTIC_LOCK_CONFLICT: ["內容已被他人更新", "目標頁面雜湊與草稿建立時不一致（樂觀鎖衝突），請重新產生草稿。"],
+  WIKI_PUBLISH_OPTIMISTIC_LOCK_CONFLICT: ["內容已被他人更新", "目標頁面內容與草稿建立時不一致（版本衝突），請重新產生草稿。"],
   WIKI_PUBLISH_OPERATION_CONFLICT: ["發布進行中", "此草稿已有進行中的發布作業，請稍後再試。"],
   WIKI_PUBLISH_FILESYSTEM_FAILURE: ["檔案系統寫入失敗", "發布寫入失敗，系統已保留審計紀錄；請稍後重試，仍失敗時請檢查伺服器端紀錄。"],
   WIKI_PUBLISH_CONTENT_VALIDATION_FAILED: ["發布內容驗證失敗", "產生的內容未通過發布驗證，系統已保留審計紀錄。"],
   WIKI_PUBLISH_METADATA_FAILURE: ["資料庫寫入失敗", "發布後的中繼資料寫入失敗，請檢查伺服器端紀錄後再試。"],
-  WIKI_PUBLISH_RECONCILIATION_REQUIRED: ["需要帳務對帳", "發布結果需要人工對帳，請檢查伺服器端紀錄確認發布狀態。"],
+  WIKI_PUBLISH_RECONCILIATION_REQUIRED: ["需要人工確認發布結果", "發布結果需要人工確認，請檢查伺服器端紀錄確認發布狀態。"],
   INVALID_REQUEST: ["要求不正確", "此狀態轉換不被允許，或輸入內容有誤。"]
 });
 
@@ -242,7 +242,7 @@ export function renderDraft(elements, draft, documentRef = document) {
   appendTextElement(documentRef, elements.draftMeta, "p", "draft-meta-line",
     `草稿 #${text(data.id)}（提案 #${text(data.proposalId)}）`);
   appendTextElement(documentRef, elements.draftMeta, "p", "draft-meta-line",
-    `${actionLabel(data.action)} · 狀態 ${draftStatusLabel(data.status)} · 可發布（publishReady）：${data.publishReady ? "是" : "否"}`);
+    `${actionLabel(data.action)} · 狀態 ${draftStatusLabel(data.status)} · 可發布：${data.publishReady ? "是" : "否"}`);
   appendTextElement(documentRef, elements.draftMeta, "p", "draft-meta-line",
     `目標：${text(data.targetPath)}${data.targetKnowledgeId ? `（${text(data.targetKnowledgeId)}）` : "（新建）"}`);
   if (data.invalidatedReason) {
@@ -259,7 +259,7 @@ export function renderDraftPreview(elements, preview, documentRef = document) {
   const data = preview && typeof preview === "object" ? preview : {};
   elements.draftContent.replaceChildren();
   appendTextElement(documentRef, elements.draftContent, "h4", "draft-content-title",
-    `預覽：${text(data.targetPath)}（內容雜湊 ${text(data.renderedContentHash)}）`);
+    `預覽：${text(data.targetPath)}（內容指紋 ${text(data.renderedContentHash)}）`);
   const pre = documentRef.createElement("pre");
   pre.className = "draft-markdown";
   pre.textContent = text(data.markdown);
@@ -298,7 +298,7 @@ export function renderPublishOutcome(elements, envelope, httpStatus, documentRef
       `#/wiki?knowledgeId=${encodeURIComponent(text(data.knowledgeId))}`);
     elements.publishResult.append(handoff);
     appendTextElement(documentRef, elements.publishResult, "p", "publish-meta",
-      `knowledgeId：${text(data.knowledgeId)} · 目標：${text(data.targetPath)} · 版本 ${text(data.revision)}`);
+      `知識編號：${text(data.knowledgeId)} · 目標：${text(data.targetPath)} · 版本 ${text(data.revision)}`);
   }
   if (httpStatus === 201) {
     line.className = "publish-outcome publish-outcome--created";

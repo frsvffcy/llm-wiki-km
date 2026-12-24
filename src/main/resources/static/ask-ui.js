@@ -940,7 +940,7 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
       }
       const duplicate = envelope.data && envelope.data.duplicate;
       elements.toProposalHint.textContent = duplicate
-        ? "此結果先前已保存成知識，可前往審核繼續。"
+        ? "此結果先前已保存成知識，可前往待我審核繼續。"
         : mergeTargetKnowledgeId
           ? "已保存為更新提案並進入審核（不會立即發布）。核准後草稿會呈現新舊內容差異，最後由你決定是否發布更新此頁。"
           : "已保存成知識並進入審核（不會立即發布）。核准後會自動準備可預覽的草稿，最後由你決定是否發布。";

@@ -155,7 +155,8 @@
               <div class="field-group">
                 <label for="workspace-root-path">根目錄路徑（rootPath；本機絕對路徑）</label>
                 <input id="workspace-root-path" name="rootPath" type="text"
-                       placeholder="例如：/Users/you/knowledge-root" required>
+                       placeholder="例如：C:\Users\you\knowledge-root 或 /Users/you/knowledge-root" required>
+                <p class="helper-text">資料夾不存在時會自動建立，並在其中建立所需的子目錄。</p>
               </div>
               <button id="workspace-create-submit" type="submit">建立工作區</button>
             </form>
@@ -254,13 +255,13 @@
           <a class="wiki-handoff" href="#/inspect">前往檢視器</a>
         </div>
         <p class="panel-description">
-          內容為後端雜湊值驗證後的權威版本；閱讀不會改變任何持久狀態。
+          內容經後端完整性驗證，為權威版本；閱讀不會改變任何持久狀態。
         </p>
       </section>
     </section>
 
-    <section id="view-inbox" data-route="inbox" class="view" aria-label="收件匣" hidden>
-      <h2 data-view-heading tabindex="-1">收件匣</h2>
+    <section id="view-inbox" data-route="inbox" class="view" aria-label="管理文件" hidden>
+      <h2 data-view-heading tabindex="-1">管理文件</h2>
       <section class="panel" aria-labelledby="inbox-upload-heading">
         <div class="section-heading">
           <div>
@@ -268,21 +269,22 @@
             <h3 id="inbox-upload-heading">放入文件</h3>
           </div>
           <button id="inbox-rescan" type="button" class="secondary-button">
-            重新掃描收件匣目錄
+            重新掃描文件目錄
           </button>
         </div>
+        <p class="helper-text">支援格式：PDF、Word（.doc／.docx）、HTML（.html／.htm）、Markdown（.md／.markdown）、純文字（.txt）；單檔上限預設 100MB。</p>
         <p id="inbox-rescan-result" class="form-hint" role="status" aria-live="polite" hidden></p>
         <form id="inbox-upload-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="inbox-file-input">單檔上傳</label>
-            <input id="inbox-file-input" name="file" type="file" required>
+            <input id="inbox-file-input" name="file" type="file" accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt" required>
           </div>
           <button id="inbox-upload-submit" type="submit">上傳</button>
         </form>
         <form id="inbox-batch-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="inbox-batch-input">批次上傳（可多選）</label>
-            <input id="inbox-batch-input" name="files" type="file" multiple required>
+            <input id="inbox-batch-input" name="files" type="file" accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt" multiple required>
           </div>
           <button id="inbox-batch-submit" type="submit">批次上傳</button>
         </form>
@@ -331,7 +333,7 @@
         <p id="inbox-hint" class="form-hint" role="status" aria-live="polite"></p>
         <p id="inbox-announcement" class="visually-hidden" role="status" aria-live="polite"></p>
         <p id="inbox-empty" class="empty-state" hidden>
-          收件匣目前沒有符合條件的文件。上傳檔案或執行重新掃描即可開始。
+          目前沒有符合條件的文件。上傳檔案或執行重新掃描即可開始。
         </p>
         <ul id="inbox-list" class="inbox-list"></ul>
         <div class="inbox-pager">
@@ -351,7 +353,7 @@
         </div>
         <p class="panel-description">
           系統會依文件分析給出分類建議；標籤調整只會寫入審核中的提案，不會直接發布。
-          調整後需在<a href="#/review">審核</a>中重新產生草稿才會生效。
+          調整後需在<a href="#/review">待我審核</a>中重新產生草稿才會生效。
         </p>
         <p id="organize-freshness" class="form-hint" role="status" aria-live="polite"></p>
         <p id="organize-empty" class="empty-state" hidden>目前沒有可顯示的整理建議。</p>
@@ -538,7 +540,7 @@
               保存成知識
             </button>
             <span id="ask-to-proposal-hint" class="form-hint" role="status" aria-live="polite"></span>
-            <a id="ask-to-review" class="wiki-handoff" href="#/review" hidden>前往審核</a>
+            <a id="ask-to-review" class="wiki-handoff" href="#/review" hidden>前往待我審核</a>
           </div>
         </div>
         <section id="context-diagnostics" class="context-diagnostics"
@@ -695,8 +697,8 @@
       </section>
     </section>
 
-    <section id="view-review" data-route="review" class="view" aria-label="審核" hidden>
-      <h2 data-view-heading tabindex="-1">審核</h2>
+    <section id="view-review" data-route="review" class="view" aria-label="待我審核" hidden>
+      <h2 data-view-heading tabindex="-1">待我審核</h2>
 
       <section class="panel" aria-labelledby="proposal-list-heading">
         <div class="section-heading">
@@ -777,7 +779,7 @@
           <div id="draft-content" class="draft-content"></div>
         </section>
         <p class="panel-description">
-          發布是明確的人類動作：僅 READY 且可發布（publishReady）的草稿可發布；
+          發布是明確的人類動作：僅「就緒」且可發布的草稿可發布；
           發布結果以後端類型化回應為準，失敗不會被顯示為成功。
         </p>
       </section>
@@ -790,12 +792,12 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow">知識品質</p>
-            <h3 id="triage-list-heading">Vault 健康問題分類</h3>
+            <h3 id="triage-list-heading">知識庫健康問題分類</h3>
           </div>
           <button id="triage-refresh" type="button" class="secondary-button">重新整理</button>
         </div>
         <p class="panel-description">
-          唯讀健康診斷：清單來自後端 Vault Lint 的當下掃描，不會修改 vault、
+          唯讀健康診斷：清單來自後端健康檢查的當下掃描，不會修改知識庫內容、
           建立提案，也不判斷修復方式；每次開啟與重新整理都會重讀權威資料。
         </p>
         <form id="triage-filter-form" class="control-stack" novalidate>
@@ -846,8 +848,8 @@
         </div>
         <p id="triage-refusal" class="triage-refusal" hidden></p>
         <div class="triage-handoffs">
-          <a class="wiki-handoff" href="#/wiki">前往知識閱讀</a>
-          <a class="wiki-handoff" href="#/review">前往審核</a>
+          <a class="wiki-handoff" href="#/wiki">前往閱讀</a>
+          <a class="wiki-handoff" href="#/review">前往待我審核</a>
         </div>
         <p class="panel-description">
           診斷項目是診斷證據，不是修復授權；本視圖不提供修復操作。

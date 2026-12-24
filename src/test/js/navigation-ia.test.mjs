@@ -209,3 +209,27 @@ test("narrow viewport keeps every route reachable with touch targets (#495)", as
   assert.doesNotMatch(css, /overflow-x\s*:\s*hidden[\s\S]*?\.app-nav/u,
     "routes must not be clipped away");
 });
+
+test("route change updates document.title from view titles (#770)", () => {
+  const documentRef = new FakeDocument();
+  applyRoute(documentRef, "inbox");
+  assert.equal(documentRef.title, "管理文件｜本機知識庫");
+  applyRoute(documentRef, "review");
+  assert.equal(documentRef.title, "待我審核｜本機知識庫");
+  applyRoute(documentRef, "nonsense");
+  assert.equal(documentRef.title, "工作區與設定｜本機知識庫");
+});
+
+test("upload hints, accept list, and view headings use aligned terminology (#770)", async () => {
+  const html = await readFile(INDEX_URL, "utf8");
+  const accept = 'accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt"';
+  assert.equal(html.split(accept).length - 1, 2, "both file inputs carry the accept list");
+  assert.match(html, /支援格式：PDF、Word（\.doc／\.docx）、HTML（\.html／\.htm）、Markdown（\.md／\.markdown）、純文字（\.txt）；單檔上限預設 100MB/u);
+  assert.match(html, /id="view-inbox"[^>]*aria-label="管理文件"/u);
+  assert.match(html, /<h2 data-view-heading tabindex="-1">管理文件<\/h2>/u);
+  assert.match(html, /id="view-review"[^>]*aria-label="待我審核"/u);
+  assert.match(html, /<h2 data-view-heading tabindex="-1">待我審核<\/h2>/u);
+  assert.match(html, /C:\\Users\\you\\knowledge-root/u);
+  assert.match(html, /資料夾不存在時會自動建立/u);
+  assert.doesNotMatch(html, /收件匣|publishReady|前往審核|前往知識閱讀|Vault 健康/u);
+});

@@ -116,6 +116,7 @@ export function applyRoute(documentRef, route, { focus = false } = {}) {
       }
     }
   });
+  documentRef.title = `${VIEW_TITLES[applied] || "本機知識庫"}｜本機知識庫`;
   documentRef.querySelectorAll("[data-route-link]").forEach(link => {
     if (link.dataset.routeLink === applied) {
       link.setAttribute("aria-current", "page");

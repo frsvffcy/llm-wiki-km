@@ -48,13 +48,13 @@ mvn spring-boot:run
 
 ### 步驟一：建立工作區
 
-第一次使用且尚未有工作區時，首頁會直接顯示建立表單。輸入名稱與本機絕對路徑，例如 `/Users/you/knowledge-root`，建立工作區。
+第一次使用且尚未有工作區時，首頁會直接顯示建立表單。輸入名稱與本機絕對路徑，例如 Windows 的 `C:\Users\you\knowledge-root`，或 macOS／Linux 的 `/Users/you/knowledge-root`，建立工作區。資料夾不存在時會自動建立。
 
 系統會建立可重建的 `inbox/`、`archive/`、`vault/`、`data/`、`config/`、`logs/`、`temp/` 目錄；不會刪除既有內容，也不會讓瀏覽器直接連到檔案系統。
 
 ### 步驟二：上傳文件
 
-切到「管理文件」，上傳一個 PDF、Markdown 或其他支援格式。
+切到「管理文件」，上傳文件。支援格式：PDF、Word（.doc／.docx）、HTML（.html／.htm）、Markdown（.md／.markdown）、純文字（.txt）；單檔上限預設 100MB。
 
 系統會自動排入有界的文件處理工作；你不需要另外理解或手動執行抽取、FTS 或索引。
 

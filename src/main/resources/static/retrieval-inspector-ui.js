@@ -310,7 +310,7 @@ function appendFinalEvidenceNavigation(documentRef, item, evidence) {
     if (!knowledgeId) return;
     const open = documentRef.createElement("a");
     open.className = "inspector-final-wiki-link";
-    open.textContent = "前往 Wiki 閱讀";
+    open.textContent = "前往閱讀";
     open.href = "#/wiki";
     if (typeof open.setAttribute === "function") {
       open.setAttribute("data-knowledge-id", knowledgeId);

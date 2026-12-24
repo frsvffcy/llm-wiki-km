@@ -1,5 +1,6 @@
 import { createDynamicPanelFocus } from "./dynamic-panel-focus.js";
 import { isPublishedWikiPage } from "./wiki-page-contract.js";
+import { pageTypeLabel } from "./wiki-ui.js";
 
 /**
  * Vault Lint 分類檢視的瀏覽器投影（#383）。呈現由後端負責的唯讀診斷報告
@@ -139,7 +140,7 @@ export function renderFindingDetail(documentRef, elements, finding, pageEvidence
   const evidence = pageEvidence
     && Number.isInteger(pageEvidence.derivedEvidenceChunkCount)
     && Number.isInteger(pageEvidence.derivedEvidenceDocumentCount)
-    ? ` · 衍生證據（derived）：${pageEvidence.derivedEvidenceChunkCount} 個 chunk／${pageEvidence.derivedEvidenceDocumentCount} 份文件`
+    ? ` · 引用證據：${pageEvidence.derivedEvidenceChunkCount} 個段落／${pageEvidence.derivedEvidenceDocumentCount} 份文件`
     : "";
   elements.triageDetailMeta.textContent =
     `類別：${categoryLabel(finding.category)} · 嚴重度：${severityLabel(finding.severity)} · 路徑：${text(finding.logicalPath)}${evidence}`;
@@ -150,7 +151,7 @@ export function renderPagePreview(documentRef, pageElement, page) {
   pageElement.replaceChildren();
   appendTextElement(documentRef, pageElement, "p", "triage-page-title", text(page.title));
   appendTextElement(documentRef, pageElement, "p", "triage-page-meta",
-    `類型：${text(page.pageType)} · 版本 ${text(page.revision)} · knowledgeId：${text(page.knowledgeId)}`);
+    `類型：${pageTypeLabel(page.pageType)} · 版本 ${text(page.revision)} · 知識編號：${text(page.knowledgeId)}`);
 }
 
 async function readEnvelope(response) {
