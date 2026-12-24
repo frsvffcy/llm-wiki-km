@@ -132,9 +132,14 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
   let inFlight = false;
   const submitLabel = elements.createSubmit.textContent || "建立工作區";
 
+  function setHint(message, tone = "info") {
+    elements.hint.textContent = message;
+    elements.hint.className = `inline-feedback inline-feedback--${tone}`;
+  }
+
   function showTypedError(error) {
     const { title, message } = workspaceErrorMessage(error);
-    elements.hint.textContent = `${title}：${message}`;
+    setHint(`${title}：${message}`, "error");
   }
 
   function announceWorkspaceChanged() {
@@ -147,7 +152,7 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
     // Success is announced in a live region outside the management <details>:
     // a hint inside a collapsed disclosure is neither seen nor read aloud.
     if (elements.announcement) elements.announcement.textContent = message;
-    elements.hint.textContent = message;
+    setHint(message, "success");
     if (elements.homeWorkHeading && typeof elements.homeWorkHeading.focus === "function") {
       elements.homeWorkHeading.focus();
     }
@@ -185,7 +190,8 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
     const currentId = status && status.workspace ? status.workspace.id : null;
     renderWorkspaceList(elements, workspaces, currentId, documentRef,
       { onSwitch: workspaceId => switchTo(workspaceId) });
-    elements.hint.textContent = status ? "" : workspaceErrorMessage({ code: "NO_ACTIVE_WORKSPACE" }).message;
+    setHint(status ? "" : workspaceErrorMessage({ code: "NO_ACTIVE_WORKSPACE" }).message,
+      status ? "info" : "warning");
     return status;
   }
 
@@ -196,7 +202,7 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
     const rootPath = elements.rootPath.value;
     const validationMessage = validateWorkspaceInput(name, rootPath);
     if (validationMessage) {
-      elements.hint.textContent = validationMessage;
+      setHint(validationMessage, "warning");
       return;
     }
     inFlight = true;
@@ -268,7 +274,7 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
         return;
       }
       await refresh();
-      elements.hint.textContent = "已執行目錄修復。";
+      setHint("已執行目錄修復。", "success");
     } catch {
       showTypedError(undefined);
     } finally {

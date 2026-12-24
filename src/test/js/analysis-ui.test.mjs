@@ -229,3 +229,32 @@ test("typed prompt messages stay actionable and human-readable", () => {
   assert.match(ANALYSIS_JOB_ERROR_MESSAGES.PROMPT_VARIABLE_MISSING, /必要變數/u);
   assert.match(ANALYSIS_JOB_ERROR_MESSAGES.ANALYSIS_SETTING_INVALID, /設定/u);
 });
+
+test("analysis refresh guard: busy state and disabled refresh while pending (#768 AC-02)", async () => {
+  const elements = analysisElements();
+  const calls = [];
+  let release;
+  const fetchImpl = url => {
+    calls.push(String(url));
+    return new Promise(resolve => {
+      release = () => resolve(jsonResponse(true, 200, {
+        data: {
+          workspaceReady: true, promptStatus: "READY", settingsValid: true,
+          provider: "stub", model: "offline", analysisReady: true
+        }
+      }));
+    });
+  };
+  const documentRef = {
+    createElement: () => new FakeElement(),
+    addEventListener: () => {}
+  };
+  const controller = createAnalysisController(elements, fetchImpl, documentRef);
+  const first = controller.refresh();
+  const second = controller.refresh();
+  assert.equal(elements.refresh.disabled, true);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(calls.length, 1);
+  assert.equal(elements.refresh.disabled, false);
+});

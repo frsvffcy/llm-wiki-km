@@ -460,3 +460,35 @@ test("concurrent repair clicks send a single command", async () => {
 
   assert.equal(repairCalls, 1);
 });
+
+test("quality list loading guard: busy, disabled controls, double refresh one fetch (#768 AC-02)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  let release;
+  const fetchImpl = url => {
+    calls.push(String(url));
+    return new Promise(resolve => {
+      release = () => resolve(jsonResponse(200, lintPayload([triageEntry()])));
+    });
+  };
+  const controller = createQualityController(elements, fetchImpl, fakeDocument());
+  const first = controller.refresh();
+  const second = controller.refresh();
+  assert.equal(elements.triageList["attr_aria-busy"], "true");
+  assert.equal(elements.triageRefresh.disabled, true);
+  assert.equal(elements.categoryFilter.disabled, true);
+  assert.equal(elements.severityFilter.disabled, true);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(calls.length, 1);
+  assert.equal(elements.triageList["attr_aria-busy"], "false");
+  assert.equal(elements.triageRefresh.disabled, false);
+  const labels = [];
+  const walk = el => {
+    if (el["attr_aria-label"]) labels.push(el["attr_aria-label"]);
+    el.children.forEach(walk);
+  };
+  walk(elements.triageList);
+  assert.ok(labels.some(label => label.includes("檢視內容與定位")
+    && label.includes("wiki-hub")), `labels: ${labels}`);
+});

@@ -87,6 +87,7 @@ export function renderWikiList(elements, rows, pageMeta, documentRef = document,
       open.type = "button";
       open.className = "wiki-open";
       open.textContent = "閱讀";
+      open.setAttribute("aria-label", `閱讀「${text(data.title)}」`);
       open.addEventListener("click", event =>
         actions.onOpen(data.knowledgeId, event && event.currentTarget));
       item.append(open);
@@ -475,7 +476,7 @@ export function createWikiController(elements, fetchImpl = fetch, documentRef = 
     heading: elements.wikiReadHeading,
     documentRef
   });
-  let inFlight = false;
+  let listInFlight = false;
   let readRequest = 0;
 
   function showTypedError(error) {
@@ -527,19 +528,39 @@ export function createWikiController(elements, fetchImpl = fetch, documentRef = 
   }
 
   async function refresh() {
-    const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
-    if (state.pageType) params.set("pageType", state.pageType);
-    const response = await fetchImpl(`${WIKI_ENDPOINT}?${params.toString()}`);
-    const envelope = await readEnvelope(response);
-    const rows = envelope && envelope.data;
-    const pageMeta = envelope && envelope.page;
-    if (!response.ok || !Array.isArray(rows)
-        || !pageMeta || typeof pageMeta !== "object" || Array.isArray(pageMeta)) {
-      showTypedError(envelope && envelope.error ? envelope.error : undefined);
-      return;
+    // F21（#768）：清單載入守衛——忙碌期間 aria-busy＋停用分頁/篩選，
+    // 連點不重複送出、不跳頁；完成或失敗都還原。
+    if (listInFlight) return;
+    listInFlight = true;
+    elements.wikiList.setAttribute?.("aria-busy", "true");
+    elements.wikiPrevPage.disabled = true;
+    elements.wikiNextPage.disabled = true;
+    elements.typeFilter.disabled = true;
+    try {
+      const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
+      if (state.pageType) params.set("pageType", state.pageType);
+      const response = await fetchImpl(`${WIKI_ENDPOINT}?${params.toString()}`);
+      const envelope = await readEnvelope(response);
+      const rows = envelope && envelope.data;
+      const pageMeta = envelope && envelope.page;
+      if (!response.ok || !Array.isArray(rows)
+          || !pageMeta || typeof pageMeta !== "object" || Array.isArray(pageMeta)) {
+        showTypedError(envelope && envelope.error ? envelope.error : undefined);
+        elements.wikiPrevPage.disabled = !(state.page > 0);
+        elements.wikiNextPage.disabled = false;
+        return;
+      }
+      renderWikiList(elements, rows, pageMeta,
+        documentRef, { onOpen: openPage });
+    } catch {
+      showTypedError(undefined);
+      elements.wikiPrevPage.disabled = !(state.page > 0);
+      elements.wikiNextPage.disabled = false;
+    } finally {
+      listInFlight = false;
+      elements.wikiList.setAttribute?.("aria-busy", "false");
+      elements.typeFilter.disabled = false;
     }
-    renderWikiList(elements, rows, pageMeta,
-      documentRef, { onOpen: openPage });
   }
 
   async function openPage(knowledgeId, opener = null) {
@@ -572,17 +593,20 @@ export function createWikiController(elements, fetchImpl = fetch, documentRef = 
 
   async function applyFilter(event) {
     event.preventDefault();
+    if (listInFlight) return;
     state.page = 0;
     state.pageType = elements.typeFilter.value;
     await refresh();
   }
 
   async function nextPage() {
+    if (listInFlight) return;
     state.page += 1;
     await refresh();
   }
 
   async function prevPage() {
+    if (listInFlight) return;
     state.page = Math.max(0, state.page - 1);
     await refresh();
   }

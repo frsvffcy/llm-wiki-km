@@ -124,6 +124,8 @@ export function renderFindingList(documentRef, listElement, findings) {
     open.type = "button";
     open.className = "list-action";
     open.textContent = "檢視內容與定位";
+    open.setAttribute("aria-label",
+      `檢視內容與定位「${codeLabel(finding.code)} · ${text(finding.knowledgeId)}」`);
     open.setAttribute("data-finding-index", String(index));
     item.append(badgeRow, open);
     listElement.append(item);
@@ -167,6 +169,7 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
     documentRef
   });
   let repairInFlight = false;
+  let listInFlight = false;
   let detailRequest = 0;
 
   function showTypedError(error, hint = elements.triageHint) {
@@ -228,6 +231,25 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
   }
 
   async function refresh() {
+    // F21（#768）：清單載入守衛——忙碌期間 aria-busy＋停用重新整理/篩選。
+    if (listInFlight) return;
+    listInFlight = true;
+    elements.triageList.setAttribute?.("aria-busy", "true");
+    if (elements.triageRefresh) elements.triageRefresh.disabled = true;
+    elements.categoryFilter.disabled = true;
+    elements.severityFilter.disabled = true;
+    try {
+      await refreshFindings();
+    } finally {
+      listInFlight = false;
+      elements.triageList.setAttribute?.("aria-busy", "false");
+      if (elements.triageRefresh) elements.triageRefresh.disabled = false;
+      elements.categoryFilter.disabled = false;
+      elements.severityFilter.disabled = false;
+    }
+  }
+
+  async function refreshFindings() {
     detailRequest += 1;
     panelFocus.dismiss();
     elements.triageHint.textContent = "";
@@ -346,16 +368,19 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
       const envelope = await readEnvelope(response);
       if (!response.ok) {
         const { title, message } = triageErrorMessage(envelope && envelope.error);
+        elements.triageRepairHint.className = "inline-feedback inline-feedback--error";
         elements.triageRepairHint.textContent = `${title}：${message}已重新讀取最新診斷。`;
         await refresh();
         return;
       }
       const duplicate = envelope && envelope.data && envelope.data.duplicate === true;
+      elements.triageRepairHint.className = "inline-feedback inline-feedback--success";
       elements.triageRepairHint.textContent = duplicate
         ? "已存在相同狀態的修復提案，未重複建立；請至「審核」繼續。"
         : "修復提案已建立並進入審核；核准後才會產生草稿，核准不會自動發布。請至「審核」繼續。";
       await refresh();
     } catch {
+      elements.triageRepairHint.className = "inline-feedback inline-feedback--error";
       elements.triageRepairHint.textContent = "建立修復提案失敗，請稍後再試。";
     } finally {
       repairInFlight = false;

@@ -190,6 +190,8 @@ export function createAnalysisController(elements, fetchImpl = fetch, documentRe
     if (inFlight) return;
     inFlight = true;
     elements.hint.textContent = "";
+    elements.state.setAttribute?.("aria-busy", "true");
+    if (elements.refresh) elements.refresh.disabled = true;
     try {
       const response = await fetchImpl(ANALYSIS_READINESS_ENDPOINT);
       const envelope = await readEnvelope(response);
@@ -205,6 +207,8 @@ export function createAnalysisController(elements, fetchImpl = fetch, documentRe
       showTypedError(undefined);
     } finally {
       inFlight = false;
+      elements.state.setAttribute?.("aria-busy", "false");
+      if (elements.refresh) elements.refresh.disabled = false;
     }
   }
 

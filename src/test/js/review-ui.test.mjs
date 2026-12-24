@@ -778,3 +778,38 @@ test("the module never injects markup via innerHTML", async () => {
   assert.doesNotMatch(source, /innerHTML/u,
     "proposal/draft/model content must only enter the DOM as text (challenge 7)");
 });
+
+test("review list loading guard: busy, disabled controls, double nextPage one fetch (#768 AC-02)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  let release;
+  const fetchImpl = url => {
+    calls.push(String(url));
+    return new Promise(resolve => {
+      release = () => resolve(jsonResponse(200, {
+        data: [proposalRow()],
+        page: { number: 1, size: 20, totalElements: 40, totalPages: 2 }
+      }));
+    });
+  };
+  const controller = createReviewController(elements, fetchImpl, fakeDocument());
+  const first = controller.nextPage();
+  const second = controller.nextPage();
+  assert.equal(elements.proposalList["attr_aria-busy"], "true");
+  assert.equal(elements.proposalNextPage.disabled, true);
+  assert.equal(elements.statusFilter.disabled, true);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /page=1/u);
+  assert.equal(elements.proposalList["attr_aria-busy"], "false");
+  assert.equal(elements.statusFilter.disabled, false);
+  const labels = [];
+  const walk = el => {
+    if (el["attr_aria-label"]) labels.push(el["attr_aria-label"]);
+    el.children.forEach(walk);
+  };
+  walk(elements.proposalList);
+  assert.ok(labels.some(label => label.includes("檢視並審核")
+    && label.includes("transformer")), `labels: ${labels}`);
+});
