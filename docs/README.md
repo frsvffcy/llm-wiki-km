@@ -66,6 +66,7 @@ Current／legacy／evaluation／guide 採用可見頁首標記，至少可辨識
 - 新手 5–10 分鐘導覽：`guides/getting-started-zh-TW.md`
 - 全離線 Ask／本機模型設定：`guides/local-openai-compatible-provider-zh-TW.md`
 - 外部 agent 邊界與 Worklog 慣例：`guides/external-agent-rules-zh-TW.md`
+- 每日日誌與 after-action 輕量慣例：`guides/daily-journal-zh-TW.md`
 - 歷史問題評估集（local-only 手動量測）：`guides/historical-eval-set-zh-TW.md`
 - 語言與術語單一規範：`development/language-and-terminology.md`
 - 現在系統長什麼樣：`architecture/README.md` → `architecture/system-overview.md`
