@@ -4,10 +4,20 @@
 
 第一次使用可直接從 Browser 工作首頁開始；需要完整操作說明時再參考 [5–10 分鐘快速入門](docs/guides/getting-started-zh-TW.md)。想新增或修改 UI、文件、錯誤訊息與協作文字，請遵循[語言與術語規範](docs/development/language-and-terminology.md)。架構細節與各能力的權威來源集中在[現行架構索引](docs/architecture/README.md)。
 
+## 下載已發布版（不需建置）
+
+最新已發布版為 **v0.3.3**，可從 [GitHub Releases](https://github.com/frsvffcy/llm-wiki-km/releases) 下載 `llm-wiki-km-0.3.3.jar`（或含完整封裝的 `llm-wiki-km-0.3.3-bundle.tar.gz`），並以同頁的 `.sha256` 檔核對完整性。下載版只需要 Java 21，不需要 Maven：
+
+```bash
+java -jar llm-wiki-km-0.3.3.jar
+```
+
+注意：`main` 已是 v0.3.3 發布後的開發版，`pom.xml` 版本識別為 `0.3.4`（尚未發布）；自行建置 `main` 產生的 `target/llm-wiki-km-0.3.4.jar` 包含尚未發布的變更，不要與已發布的 v0.3.3 資產混用。
+
 ## 前置需求
 
-- Java 21
-- Maven 3.9+
+- Java 21（下載版與自行建置皆需要）
+- Maven 3.9+（僅自行建置或跑測試時需要）
 
 ## 建置與測試
 
@@ -26,9 +36,11 @@ CI 建置完整性        mvn clean verify -Pbuild-integrity
 
 ## 啟動
 
+下載版直接執行下載的 JAR（見上方「下載已發布版」）。自行建置 `main`（發布後開發版）則：
+
 ```bash
 mvn clean package
-java -jar target/llm-wiki-km-0.3.3.jar
+java -jar target/llm-wiki-km-0.3.4.jar
 ```
 
 應用程式預設只監聽 `127.0.0.1:8765`。啟動後以瀏覽器開啟 <http://127.0.0.1:8765/>；瀏覽器只呼叫本機 REST API，不直接接觸 SQLite、工作區檔案或服務提供者金鑰。
@@ -163,7 +175,7 @@ curl http://127.0.0.1:8765/api/v1/system/status
 {
   "data": {
     "status": "READY",
-    "version": "0.3.3"
+    "version": "0.3.4"
   }
 }
 ```
@@ -178,7 +190,7 @@ curl http://127.0.0.1:8765/api/v1/system/status
 
 ```bash
 mkdir -p logs
-java -jar target/llm-wiki-km-0.3.3.jar --logging.file.name=logs/llm-wiki-km.log
+java -jar target/llm-wiki-km-0.3.4.jar --logging.file.name=logs/llm-wiki-km.log
 ```
 
 不建議把 file logging 設為常駐預設。分享記錄前應先檢查私人路徑、credential 與文件內容。

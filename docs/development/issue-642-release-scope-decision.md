@@ -1,6 +1,6 @@
 # #642 下一版版本決策與正式環境變更對帳
 
-> 狀態：CURRENT decision record。此文件記錄 `v0.2.1` 與當時最新 `main` 的實際差異；Maven `pom.xml` 是版本唯一權威，runtime／artifact identity 仍由既有版本鏈提供。本文件不建立 tag、GitHub Release 或公開資產。
+> 狀態：`HISTORICAL` decision record（#774 更正標記）。此文件記錄 `v0.2.1` 與當時最新 `main` 的實際差異；其決策的 0.3.0 已正式發布，後續版本決策以對應 release notes 與 GitHub Issues 為準，不得把本文的「下一候選」讀成現況。Maven `pom.xml` 是版本唯一權威，runtime／artifact identity 仍由既有版本鏈提供。本文件不建立 tag、GitHub Release 或公開資產。
 
 ## 決策
 

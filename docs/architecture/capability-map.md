@@ -39,7 +39,7 @@ org.km.llmwiki
 | Chunking／locator | `source/` | `SourceChunkController` | `source_chunk`（含 `chunk_policy_version`，V29） | ChunkingPolicy；Flyway |
 | Async job 引擎 | `processing/` | `DocumentAnalysisController`（analysis jobs） | `processing_job`／`processing_job_item`／`processing_log` | Job contract；Flyway |
 | LLM 分析流程 | `ai/`＋`processing/` | 經 job／proposal 邊界（無獨立 LLM endpoint） | `document_analysis`／`knowledge_candidate*` | 處理流程＋tests；Flyway |
-| Proposal → Draft → Review → Publish | `wiki/`＋`ai/` | `KnowledgeProposalReviewController`、`WikiDraftController`、`AskProposalIngressController`、`RepairProposalIngressController`、`PublishedWikiController` | `knowledge_proposal*`／`wiki_draft`／`wiki_publish_*`／`knowledge_page`（V30～V33 ingress 含 `source_kind`／dedup；Ask ingress 可選 `targetKnowledgeId` 建 MERGE 更新既有頁（#747）） | Controllers＋tests；Flyway V30～V33；ADR 0010／0012 |
+| Proposal → Draft → Review → Publish | `wiki/`＋`ai/` | `KnowledgeProposalReviewController`、`WikiDraftController`、`AskProposalIngressController`、`RepairProposalIngressController`、`PublishedWikiController` | `knowledge_proposal*`／`wiki_draft`（V35 single usable draft）／`wiki_publish_*`／`knowledge_page`（V30～V33 ingress 含 `source_kind`／dedup；Ask ingress 可選 `targetKnowledgeId` 建 MERGE 更新既有頁（#747）） | Controllers＋tests；Flyway V30～V33；ADR 0010／0012 |
 | FTS5／搜尋索引 | `search/` | `SearchController`、`SearchIndexController` | `search_index_*`／`*_search_index_sync`／`*_rebuild_state` | Controllers＋tests；Flyway V15～V19 |
 | 向量嵌入／vector projection | `search/`＋`config/` | `SearchIndexController`（embedding rebuild／readiness） | `embedding_projection*`（ledger＋generation，V20～V27） | Controllers＋tests；ADR 0003／0004／0006 |
 | CJK lexical projection | `search/`／`rag/` | Ask／search 內（無獨立 endpoint） | FTS projection | ADR 0001 |
@@ -51,7 +51,7 @@ org.km.llmwiki
 | Wiki 唯讀匯出 | `wiki/` | `WikiExportController`（`GET /api/v1/wiki/export`，ZIP 下載） | 無（唯讀投影；canonical Markdown＋對照表） | #741；Refs #736 |
 | 知識缺口標記與清單 | `wiki/` | `KnowledgeGapController`（`POST/GET /api/v1/ask/knowledge-gaps`＋`{id}/dismiss`） | `knowledge_gap`（V36；hash 聚合計數、顯式標記才存問題文字、不存答案） | #749；Refs #735；無被動 telemetry、不自動建 Proposal |
 | 系統時間暴露與 opt-in 範圍過濾 | `search/`＋`rag/` | Search／Ask／Inspector 與 MCP `km_search`／`km_ask`／`km_retrieval_inspect` 的可選 `publishedAfter`／`publishedBefore` | 無新表（讀 `knowledge_page.published_at`／`document.created_at`） | #751；Refs #735；系統時間非文件日期、不改排序、無 recency boost |
-| 本機 OCR（opt-in） | `source/` | `ExtractedContentService` OCR 分支＋`TesseractOcrService` subprocess；locator／Ask provenance 標示 | `document_ocr_provenance` | #760；Refs #759；預設關閉、引擎缺席 fail-closed 維持 NEED_OCR、typed 上限失敗 |
+| 本機 OCR（opt-in） | `source/` | `ExtractedContentService` OCR 分支＋`TesseractOcrService` subprocess；locator／Ask provenance 標示 | `document_ocr_provenance`（V37） | #760；Refs #759；預設關閉、引擎缺席 fail-closed 維持 NEED_OCR、typed 上限失敗 |
 | Wiki 三層閱讀 projection | `wiki/`＋`mcp/` | `PublishedWikiController`（`GET /api/v1/wiki/{knowledgeId}/projection?tier=L0\|L1\|L2`）；MCP `km_wiki_read` 共用 | 無（即時確定性投影；不持久化摘要真相；frontmatter 受控 `summary` 由發佈保留） | #745；Refs #735；單頁讀取 additive `links` 為後端 wikilink 解析投影（未發布／重複標題歧義為 null，Browser 不自行解析，#762） |
 | Provider egress disclosure | `ai/`＋`system/` | `SystemStatusController`（`ai-provider-egress`） | 無（allowlisted metadata only） | #323；#310 execution 分離 |
 | Owner authentication／session boundary | `web/security/`（application-owned；無 multi-user schema） | `OwnerAuthController`（session＋rotation；local-only 預設關閉） | 無 canonical table（in-memory sessions；credential 為 config-owned verifier） | #417；credential hardening #423 |

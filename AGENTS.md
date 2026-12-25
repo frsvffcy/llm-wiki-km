@@ -68,6 +68,7 @@ L1～L5 只描述任務複雜度與驗證嚴謹度（§0.1），**不得**用來
   ├── ai/            # LLM analysis、provider adapter、Ask/Answer orchestration
   ├── config/        # Spring、SQLite、Vector、Graph 設定
   ├── graph/         # provider-neutral Graph domain、projection、traversal、adapter boundary
+  ├── mcp/           # read-only loopback MCP adapter（非新 authority）
   ├── persistence/   # jOOQ repository、Flyway migration、Graph backend adapter
   ├── processing/    # 非同步 Job 引擎、pipeline、processing_log
   ├── rag/           # lexical/semantic/hybrid retrieval、Evidence assembly、fusion、inspector

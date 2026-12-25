@@ -43,10 +43,10 @@ architecture/legacy/ = 我們以前怎麼想；不可作 current contract
 | `architecture/legacy/` | 02／10／11／12／13 原始長文件＋14／15 planning 的凍結歷史快照 | 無（`HISTORICAL`／non-authoritative） | 不得引用為 current table／endpoint／package／roadmap |
 | `adr/` | 架構決策記錄（ADR 0001～0014） | 決策權威來源 | 不得被 current docs 反向改寫 |
 | `development/` | 能力實作／驗證說明（含 testing、model-routing、action-risk、治理與各 Issue design record） | 對應 Issue＋code／tests | 不是 roadmap backlog |
-| `development/issue-642-release-scope-decision.md` | 下一版版本決策與正式環境變更對帳 | `v0.2.1` → main 的可追溯範圍紀錄 | 不代表已發布或通過 exact-candidate 關卡 |
+| `development/issue-642-release-scope-decision.md` | 歷史版本範圍決策紀錄（`HISTORICAL`，0.3.0 已發布） | `v0.2.1` → 當時 main 的可追溯範圍紀錄 | 不得讀成現行下一版決策 |
 | `evaluations/` | 評估決策證據（含歷史 review；見 `evaluations/README.md` 的 `TRACK_FULL`／`LINEAGE_ONLY` 治理） | 當時評估證據；current status 以 lineage／Issue／ADR／latest code 為準 | 不得自動升格為 adoption／backlog |
 | `measurements/` | 基準測試／量測證據 | 當次量測方法與結果 | 不得升格為長期 SLA |
-| `release/` | 已發布版本紀錄與未發布候選說明 | 對應 tag／Release／候選項的來源文件 | 候選說明不代表已發布或已通過發布關卡 |
+| `release/` | 已發布版本紀錄（最新 v0.3.3）與候選程序 | 對應 tag／Release／候選項的來源文件 | 候選說明不代表已發布或已通過發布關卡 |
 | `guides/` | Current 學習指南（Markdown single-source） | Learning aid；`≠ Executable Contract ≠ ADR authority` | 不得反向定義 runtime |
 
 ## 文件狀態標記
@@ -63,26 +63,26 @@ Current／legacy／evaluation／guide 採用可見頁首標記，至少可辨識
 
 ## 入口
 
-- 新手 5–10 分鐘導覽：`guides/getting-started-zh-TW.md`
-- 全離線 Ask／本機模型設定：`guides/local-openai-compatible-provider-zh-TW.md`
-- 外部 agent 邊界與 Worklog 慣例：`guides/external-agent-rules-zh-TW.md`
-- 每日日誌與 after-action 輕量慣例：`guides/daily-journal-zh-TW.md`
-- 歷史問題評估集（local-only 手動量測）：`guides/historical-eval-set-zh-TW.md`
-- 語言與術語單一規範：`development/language-and-terminology.md`
-- 現在系統長什麼樣：`architecture/README.md` → `architecture/system-overview.md`
-- 支援哪些流程：`architecture/use-cases.md`
-- 能力由誰持有：`architecture/capability-map.md`
-- Schema 責任與生命週期：`architecture/schema.md`
-- API surface 與邊界：`architecture/api.md`
-- 下一版候選範圍：`release/v0.3.3-release-notes.md`（`CANDIDATE`；尚未發布）
-- 下一版 release scope / readiness owner：GitHub Issue #698（current work 仍以 GitHub Issue 為權威）
-- 歷史版本範圍決策範例：`development/issue-642-release-scope-decision.md`
-- 發布候選程序：`release/release-candidate-procedure-v1.md`
-- 以前怎麼想：`architecture/legacy/README.md`（如有；否則見本目錄 `legacy/` 各文件頁首）
-- 如何學習：`guides/architecture-learning-guide.md`
-- 為什麼這樣決策：`adr/`
-- 如何實作／驗證：`development/testing.md`
-- 歷史 review 證據：`evaluations/2026-09-10-local-personal-wiki-architecture-review.md`
+- 新手 5–10 分鐘導覽：[guides/getting-started-zh-TW.md](guides/getting-started-zh-TW.md)
+- 下載已發布版（最新 v0.3.3，不需 Maven 建置）：[GitHub Releases](https://github.com/frsvffcy/llm-wiki-km/releases)；版本紀錄見 [release/v0.3.3-release-notes.md](release/v0.3.3-release-notes.md)（已正式發布）
+- 全離線 Ask／本機模型設定：[guides/local-openai-compatible-provider-zh-TW.md](guides/local-openai-compatible-provider-zh-TW.md)
+- 外部 agent 邊界與 Worklog 慣例：[guides/external-agent-rules-zh-TW.md](guides/external-agent-rules-zh-TW.md)
+- 每日日誌與 after-action 輕量慣例：[guides/daily-journal-zh-TW.md](guides/daily-journal-zh-TW.md)
+- 歷史問題評估集（local-only 手動量測）：[guides/historical-eval-set-zh-TW.md](guides/historical-eval-set-zh-TW.md)
+- 語言與術語單一規範：[development/language-and-terminology.md](development/language-and-terminology.md)
+- 現在系統長什麼樣：[architecture/README.md](architecture/README.md) → [architecture/system-overview.md](architecture/system-overview.md)
+- 支援哪些流程：[architecture/use-cases.md](architecture/use-cases.md)
+- 能力由誰持有：[architecture/capability-map.md](architecture/capability-map.md)
+- Schema 責任與生命週期：[architecture/schema.md](architecture/schema.md)
+- API surface 與邊界：[architecture/api.md](architecture/api.md)
+- 歷史版本範圍決策範例：[development/issue-642-release-scope-decision.md](development/issue-642-release-scope-decision.md)（`HISTORICAL`）
+- 發布候選程序：[release/release-candidate-procedure-v1.md](release/release-candidate-procedure-v1.md)
+- 以前怎麼想：[architecture/legacy/README.md](architecture/legacy/README.md)（`HISTORICAL` 索引）
+- 如何學習：[guides/architecture-learning-guide.md](guides/architecture-learning-guide.md)
+- 為什麼這樣決策：[adr/](adr/)
+- 如何實作／驗證：[development/testing.md](development/testing.md)
+- 評估證據治理：[evaluations/README.md](evaluations/README.md)
+- 歷史 review 證據：[evaluations/2026-09-10-local-personal-wiki-architecture-review.md](evaluations/2026-09-10-local-personal-wiki-architecture-review.md)
 
 ## 語言與學習入口
 
