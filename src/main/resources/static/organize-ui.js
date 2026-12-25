@@ -183,6 +183,17 @@ function renderProposalOptions(elements, proposals, documentRef) {
   elements.save.disabled = items.length === 0;
 }
 
+// #776 F15：表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createOrganizeController(elements, fetchImpl = fetch, documentRef = document) {
   let currentDocumentId = null;
   let pending = false;
@@ -213,6 +224,7 @@ export function createOrganizeController(elements, fetchImpl = fetch, documentRe
     const [title, message] = organizeErrorMessage(error && error.code);
     elements.result.textContent = `${title}：${message}`;
     elements.result.hidden = false;
+    markInvalid(elements.tagInput, true);
   }
 
   async function refresh(focusContext = null) {
@@ -279,13 +291,17 @@ export function createOrganizeController(elements, fetchImpl = fetch, documentRe
     if (!Number.isFinite(proposalId) || proposalId <= 0) {
       elements.result.textContent = "請先選擇要調整標籤的提案。";
       elements.result.hidden = false;
+      markInvalid(elements.proposalSelect, true);
+      if (typeof elements.proposalSelect.focus === "function") elements.proposalSelect.focus();
       return;
     }
+    markInvalid(elements.proposalSelect, false);
     const tags = parseTagInput(elements.tagInput.value);
     pending = true;
     elements.save.disabled = true;
     try {
       await saveProposalTags(fetchImpl, proposalId, tags);
+      markInvalid(elements.tagInput, false);
       elements.result.textContent = "標籤已更新；後續建立或重新產生的草稿會使用新標籤，不會直接發布。";
       elements.result.hidden = false;
       pending = false;

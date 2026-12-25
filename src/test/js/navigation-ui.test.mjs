@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -6,7 +7,8 @@ import {
   bootstrapNavBadge,
   bootstrapNavigation,
   createNavBadgeController,
-  parseRoute
+  parseRoute,
+  wireSkipLink
 } from "../../main/resources/static/navigation-ui.js";
 
 class FakeHeading {
@@ -267,4 +269,59 @@ test("bootstrapNavigation applies the initial route without focus and re-applies
   assert.equal(documentRef.section("inbox").heading.focused, true,
     "route changes move focus to the view heading for orientation");
   assert.equal(documentRef.section("inspect").hidden, true);
+});
+
+test("#776 skip link moves focus to main without changing the hash route", () => {
+  let handler = null;
+  let mainFocused = false;
+  const link = { addEventListener(name, fn) { if (name === "click") handler = fn; } };
+  const main = { focus() { mainFocused = true; } };
+  const documentRef = {
+    querySelector(selector) {
+      if (selector === ".skip-link") return link;
+      if (selector === "#main-content") return main;
+      return null;
+    }
+  };
+  assert.equal(wireSkipLink(documentRef), link);
+  let prevented = false;
+  handler({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true, "skip link must not trigger hash routing to home");
+  assert.equal(mainFocused, true);
+  assert.equal(wireSkipLink({ querySelector: () => null }), null);
+});
+
+test("#776 index html: lang, skip link, aria-describedby bindings and scope help", async () => {
+  const html = await readFile(
+    new URL("../../main/resources/static/index.html", import.meta.url), "utf8");
+  assert.match(html, /<html lang="zh-Hant">/u);
+  assert.match(html, /<a class="skip-link" href="#main-content">跳到主要內容<\/a>/u);
+  assert.match(html, /<main id="main-content" class="app-shell" tabindex="-1">/u);
+  for (const [field, hint] of [
+    ["owner-auth-password", "owner-auth-status"],
+    ["workspace-name", "workspace-hint"],
+    ["workspace-root-path", "workspace-hint"],
+    ["inbox-file-input", "inbox-hint"],
+    ["inbox-batch-input", "inbox-hint"],
+    ["inbox-clip-input", "inbox-hint"],
+    ["organize-proposal-select", "organize-result"],
+    ["organize-tag-input", "organize-result"],
+    ["question", "form-hint"],
+    ["retrieval-mode", "retrieval-mode-help"],
+    ["inspector-question", "inspector-hint"],
+    ["inspector-mode", "inspector-mode-help"]
+  ]) {
+    const tag = html.match(new RegExp(`<(?:input|textarea|select) id="${field}"[^>]*>`, "u"));
+    assert.ok(tag, `${field} must exist`);
+    assert.ok(tag[0].includes(`aria-describedby="${hint}"`),
+      `${field} must be described by ${hint}`);
+    assert.ok(html.includes(`id="${hint}"`), `${hint} target must exist`);
+  }
+  for (const helpId of ["retrieval-mode-help", "inspector-mode-help"]) {
+    const help = html.match(new RegExp(`<p id="${helpId}"[^>]*>([^<]+)</p>`, "u"));
+    assert.ok(help, `${helpId} must exist`);
+    for (const term of ["全文搜尋", "語意搜尋", "僅知識", "僅來源文件", "圖譜增強"]) {
+      assert.ok(help[1].includes(term), `${helpId} must explain ${term}`);
+    }
+  }
 });

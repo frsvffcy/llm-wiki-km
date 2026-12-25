@@ -635,6 +635,17 @@ function elementsFrom(documentRef) {
   };
 }
 
+// #776 F15：表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createAskController(elements, fetchImpl = fetch, documentRef = document) {
   let inFlight = false;
   let proposalInFlight = false;
@@ -813,9 +824,11 @@ export function createAskController(elements, fetchImpl = fetch, documentRef = d
     const validationMessage = validateQuestion(question);
     if (validationMessage) {
       elements.hint.textContent = validationMessage;
+      markInvalid(elements.question, true);
       elements.question.focus();
       return;
     }
+    markInvalid(elements.question, false);
     if (requestedDocumentId !== null && activeDocumentId !== requestedDocumentId) {
       elements.hint.textContent = "指定的文件尚未通過可用性確認，請改問整個知識庫或重新選擇文件。";
       return;

@@ -47,7 +47,8 @@
   --notice-soft: #392a21;
   --on-primary: #171614;
   --on-critical: #171614;
-  --focus-ring: rgba(213, 169, 86, 0.45);
+  /* #776 F24：alpha 0.45 對各深色底對比僅約 2.4–2.7:1，0.85 提升至約 4.8–6.3:1（WCAG 非文字 3:1 以上）。 */
+  --focus-ring: rgba(213, 169, 86, 0.85);
   --focus-ring-solid: var(--accent);
 
   /* #494 spacing: 4px-based shared scale. */
@@ -1021,6 +1022,20 @@ h6.wiki-md-heading { font-size: 0.92rem; }
 .wiki-md-image-alt { color: var(--foreground-muted); font-style: italic; }
 /* #762 F19：就緒播報專用 live region，視覺隱藏但螢幕閱讀器可讀
    （不可用 display:none，否則不會播報）。 */
+/* #776 F24 skip link：平時隱藏，鍵盤聚焦時顯示於左上。 */
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -100px;
+  z-index: 100;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+}
+.skip-link:focus-visible { top: var(--space-4); }
+
 .visually-hidden {
   position: absolute;
   width: 1px;

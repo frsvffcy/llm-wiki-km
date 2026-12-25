@@ -342,6 +342,17 @@ function sourcePanelElements(documentRef) {
   return panel.result ? panel : null;
 }
 
+// #776 F15：表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createInspectorController(elements, fetchImpl = fetch, documentRef = document) {
   let inFlight = false;
   const submitLabel = elements.submit.textContent || "檢視檢索過程";
@@ -353,9 +364,11 @@ export function createInspectorController(elements, fetchImpl = fetch, documentR
     const validationMessage = validateQuestion(question);
     if (validationMessage) {
       elements.hint.textContent = validationMessage;
+      markInvalid(elements.question, true);
       elements.question.focus();
       return;
     }
+    markInvalid(elements.question, false);
 
     inFlight = true;
     elements.hint.textContent = "正在執行檢索…";
@@ -434,6 +447,7 @@ export function createInspectorController(elements, fetchImpl = fetch, documentR
     documentRef.addEventListener("workspace-changed", () => {
       elements.question.value = "";
       elements.hint.textContent = "";
+      markInvalid(elements.question, false);
       elements.result.hidden = true;
       elements.fusion.hidden = true;
       elements.error.hidden = true;

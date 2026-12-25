@@ -263,3 +263,30 @@ test("shared primitives use tokens, not new one-off raw colors (#494)", async ()
   assert.match(source, /\.inline-feedback--error\s*\{[^}]*\}/u);
   assert.match(source, /input\[type="text"\]/u, "text inputs share the base field contract");
 });
+
+test("#776 focus ring contrast is at least 3:1 on every dark surface", async () => {
+  const source = await css();
+  const ring = source.match(/--focus-ring:\s*rgba\((\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\)/u);
+  assert.ok(ring, "--focus-ring must be an rgba token");
+  const [r, g, b, alpha] = [Number(ring[1]), Number(ring[2]), Number(ring[3]), Number(ring[4])];
+  const hex = name => {
+    const match = source.match(new RegExp(`--${name}:\\s*#([0-9a-f]{6})`, "u"));
+    assert.ok(match, `--${name} token must exist`);
+    return [0, 2, 4].map(i => parseInt(match[1].slice(i, i + 2), 16));
+  };
+  const luminance = rgb => {
+    const [lr, lg, lb] = rgb.map(c => {
+      const v = c / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  };
+  for (const surface of ["canvas", "paper", "panel", "surface-muted", "accent-soft"]) {
+    const bg = hex(surface);
+    const composite = [r, g, b].map((c, i) => alpha * c + (1 - alpha) * bg[i]);
+    const ratio = (luminance(composite) + 0.05) / (luminance(bg) + 0.05);
+    assert.ok(ratio >= 3, `focus ring on --${surface} is ${ratio.toFixed(2)}:1, below 3:1`);
+  }
+  assert.match(source, /\.skip-link:focus-visible\s*\{[^}]*top:/u,
+    "skip link must become visible on keyboard focus");
+});

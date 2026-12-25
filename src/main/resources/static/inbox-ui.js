@@ -549,6 +549,17 @@ export function createBrowserTimers(globalRef = globalThis) {
   };
 }
 
+// #776 F15：表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createInboxController(elements, fetchImpl = fetch, documentRef = document,
                                       timers = createBrowserTimers(), diagnostics = console,
                                       confirmImpl = message =>
@@ -616,6 +627,11 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
   function setHint(message, tone = "info") {
     elements.hint.textContent = message;
     elements.hint.className = `inline-feedback inline-feedback--${tone}`;
+    if (tone === "success") {
+      markInvalid(elements.fileInput, false);
+      markInvalid(elements.batchInput, false);
+      markInvalid(elements.clipInput, false);
+    }
   }
 
   function showTypedError(error) {
@@ -742,9 +758,12 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     if (inFlight) return;
     const file = elements.fileInput.files && elements.fileInput.files[0];
     if (!file) {
-      setHint("請先選擇要上傳的檔案。", "info");
+      setHint("請先選擇要上傳的檔案。", "warning");
+      markInvalid(elements.fileInput, true);
+      if (typeof elements.fileInput.focus === "function") elements.fileInput.focus();
       return;
     }
+    markInvalid(elements.fileInput, false);
     inFlight = true;
     setHint("上傳中…", "info");
     try {
@@ -780,9 +799,12 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     if (inFlight) return;
     const files = Array.from(elements.batchInput.files || []);
     if (files.length === 0) {
-      setHint("請先選擇要批次上傳的檔案。", "info");
+      setHint("請先選擇要批次上傳的檔案。", "warning");
+      markInvalid(elements.batchInput, true);
+      if (typeof elements.batchInput.focus === "function") elements.batchInput.focus();
       return;
     }
+    markInvalid(elements.batchInput, false);
     inFlight = true;
     setHint("批次上傳中…", "info");
     try {
@@ -812,9 +834,14 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     const url = elements.clipInput && typeof elements.clipInput.value === "string"
       ? elements.clipInput.value.trim() : "";
     if (!url) {
-      setHint("請先貼上要剪藏的公開網頁網址。", "info");
+      setHint("請先貼上要剪藏的公開網頁網址。", "warning");
+      markInvalid(elements.clipInput, true);
+      if (elements.clipInput && typeof elements.clipInput.focus === "function") {
+        elements.clipInput.focus();
+      }
       return;
     }
+    markInvalid(elements.clipInput, false);
     inFlight = true;
     setHint("剪藏中…", "info");
     try {
