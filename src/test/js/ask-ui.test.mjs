@@ -116,6 +116,21 @@ function contextDiagnostics() {
   };
 }
 
+test("#776 empty question marks the field aria-invalid and focuses it", async () => {
+  const elements = uiElements();
+  elements.question.value = "  ";
+  let calls = 0;
+  const controller = createAskController(elements, async () => {
+    calls += 1;
+    throw new Error("must not fetch");
+  }, documentRef);
+  await controller.submit(event());
+  assert.equal(calls, 0);
+  assert.equal(elements.question.getAttribute("aria-invalid"), "true");
+  assert.equal(elements.question.focused, true);
+  assert.equal(elements.hint.textContent, "請先輸入問題。");
+});
+
 test("validates empty questions and accepts trimmed Unicode questions", () => {
   assert.equal(validateQuestion("  \n"), "請先輸入問題。");
   assert.equal(validateQuestion("  什麼是 local-first？  "), null);

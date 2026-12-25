@@ -22,6 +22,7 @@
 <script type="module" src="/quality-ui.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳到主要內容</a>
   <header class="site-topbar">
     <div class="site-topbar-inner">
       <a class="site-brand" href="#/home" aria-label="本機知識庫，前往工作首頁">
@@ -31,7 +32,7 @@
       <span class="site-topbar-caption">閱讀・管理文件</span>
     </div>
   </header>
-  <main class="app-shell">
+  <main id="main-content" class="app-shell" tabindex="-1">
     <header class="page-header">
       <p class="eyebrow">本機知識庫</p>
       <h1>開始工作</h1>
@@ -51,7 +52,7 @@
         <div class="field-group">
           <label for="owner-auth-password">擁有者密碼</label>
           <input id="owner-auth-password" name="password" type="password" maxlength="512"
-                 autocomplete="current-password" required>
+                 autocomplete="current-password" aria-describedby="owner-auth-status" required>
         </div>
         <button id="owner-auth-submit" type="submit">登入</button>
       </form>
@@ -150,12 +151,12 @@
               <div class="field-group">
                 <label for="workspace-name">名稱</label>
                 <input id="workspace-name" name="name" type="text" maxlength="200"
-                       placeholder="例如：personal-km" required>
+                       placeholder="例如：personal-km" aria-describedby="workspace-hint" required>
               </div>
               <div class="field-group">
                 <label for="workspace-root-path">根目錄路徑（rootPath；本機絕對路徑）</label>
                 <input id="workspace-root-path" name="rootPath" type="text"
-                       placeholder="例如：C:\Users\you\knowledge-root 或 /Users/you/knowledge-root" required>
+                       placeholder="例如：C:\Users\you\knowledge-root 或 /Users/you/knowledge-root" aria-describedby="workspace-hint" required>
                 <p class="helper-text">資料夾不存在時會自動建立，並在其中建立所需的子目錄。</p>
               </div>
               <button id="workspace-create-submit" type="submit">建立工作區</button>
@@ -277,14 +278,14 @@
         <form id="inbox-upload-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="inbox-file-input">單檔上傳</label>
-            <input id="inbox-file-input" name="file" type="file" accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt" required>
+            <input id="inbox-file-input" name="file" type="file" accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt" aria-describedby="inbox-hint" required>
           </div>
           <button id="inbox-upload-submit" type="submit">上傳</button>
         </form>
         <form id="inbox-batch-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="inbox-batch-input">批次上傳（可多選）</label>
-            <input id="inbox-batch-input" name="files" type="file" accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt" multiple required>
+            <input id="inbox-batch-input" name="files" type="file" accept=".pdf,.doc,.docx,.html,.htm,.md,.markdown,.txt" aria-describedby="inbox-hint" multiple required>
           </div>
           <button id="inbox-batch-submit" type="submit">批次上傳</button>
         </form>
@@ -293,7 +294,7 @@
           <div class="field-group">
             <label for="inbox-clip-input">網頁剪藏（貼上公開網頁網址）</label>
             <input id="inbox-clip-input" name="url" type="url" inputmode="url"
-                   placeholder="https://example.com/article" autocomplete="off">
+                   placeholder="https://example.com/article" autocomplete="off" aria-describedby="inbox-hint">
           </div>
           <p id="inbox-clip-disclosure" class="helper-text" role="status" aria-live="polite">
             剪藏會由本機後端連線至該網站擷取公開 HTML，不帶登入憑證與 cookie；需要登入的頁面無法剪藏。
@@ -361,11 +362,11 @@
         <div class="control-stack">
           <div class="field-group">
             <label for="organize-proposal-select">要調整標籤的提案</label>
-            <select id="organize-proposal-select"></select>
+            <select id="organize-proposal-select" aria-describedby="organize-result"></select>
           </div>
           <div class="field-group">
             <label for="organize-tag-input">標籤（以逗號或空白分隔；清空則移除全部標籤）</label>
-            <input id="organize-tag-input" name="tags" type="text" autocomplete="off">
+            <input id="organize-tag-input" name="tags" type="text" autocomplete="off" aria-describedby="organize-result">
           </div>
           <button id="organize-save" type="button">更新標籤</button>
         </div>
@@ -418,11 +419,11 @@
           <label for="question">問題</label>
           <textarea id="question" name="question" rows="5" maxlength="4000"
                     placeholder="例如：這個知識庫的核心架構原則是什麼？"
-                    required></textarea>
+                    aria-describedby="form-hint" required></textarea>
           <div class="form-row">
             <div class="field-group">
               <label for="retrieval-mode">搜尋範圍</label>
-              <select id="retrieval-mode" name="retrievalMode">
+              <select id="retrieval-mode" name="retrievalMode" aria-describedby="retrieval-mode-help">
                 <option value="HYBRID_FTS">知識與來源文件（全文搜尋）</option>
                 <option value="WIKI_ONLY">僅知識</option>
                 <option value="SOURCE_ONLY">僅來源文件</option>
@@ -432,6 +433,7 @@
                 <option value="HYBRID_GRAPH">知識與來源文件（圖譜增強）</option>
               </select>
             </div>
+          <p id="retrieval-mode-help" class="helper-text">全文搜尋找字面相符、語意搜尋找意思相近；「僅知識」只查已發布知識頁、「僅來源文件」只查原始文件；圖譜增強再沿知識關係擴展。第一次使用選預設即可。</p>
             <button id="ask-submit" type="submit">取得回答</button>
           </div>
           <div class="form-row">
@@ -615,11 +617,11 @@
         <form id="inspector-form" novalidate>
           <label for="inspector-question">你想問的問題</label>
           <textarea id="inspector-question" name="question" rows="3" maxlength="4000"
-                    placeholder="例如：檢索架構原則" required></textarea>
+                    placeholder="例如：檢索架構原則" aria-describedby="inspector-hint" required></textarea>
           <div class="form-row">
             <div class="field-group">
               <label for="inspector-mode">檢索模式</label>
-              <select id="inspector-mode" name="retrievalMode">
+              <select id="inspector-mode" name="retrievalMode" aria-describedby="inspector-mode-help">
                 <option value="HYBRID_FTS">知識與來源文件（全文搜尋）</option>
                 <option value="WIKI_ONLY">僅知識</option>
                 <option value="SOURCE_ONLY">僅來源文件</option>
@@ -629,6 +631,7 @@
                 <option value="HYBRID_GRAPH">知識與來源文件（圖譜增強）</option>
               </select>
             </div>
+          <p id="inspector-mode-help" class="helper-text">全文搜尋找字面相符、語意搜尋找意思相近；「僅知識」只查已發布知識頁、「僅來源文件」只查原始文件；圖譜增強再沿知識關係擴展。第一次使用選預設即可。</p>
             <button id="inspector-submit" type="submit">檢視檢索過程</button>
           </div>
           <div class="form-row">

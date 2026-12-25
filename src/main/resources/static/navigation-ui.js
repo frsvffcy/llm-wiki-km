@@ -133,11 +133,28 @@ export function applyRoute(documentRef, route, { focus = false } = {}) {
   return applied;
 }
 
+/**
+ * #776 F24 skip link：錨點 #main-content 不是 hash 路由（parseRoute 會落回
+ * home），所以攔截點擊、preventDefault 後直接把焦點移到主內容，不改路由。
+ */
+export function wireSkipLink(documentRef) {
+  if (!documentRef || typeof documentRef.querySelector !== "function") return null;
+  const link = documentRef.querySelector(".skip-link");
+  const main = documentRef.querySelector("#main-content");
+  if (!link || !main || typeof link.addEventListener !== "function") return null;
+  link.addEventListener("click", event => {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    if (typeof main.focus === "function") main.focus();
+  });
+  return link;
+}
+
 export function bootstrapNavigation(documentRef = document) {
   const view = documentRef.defaultView;
   const apply = () => {
     applyRoute(documentRef, parseRoute(view ? view.location.hash : ""), { focus: true });
   };
+  wireSkipLink(documentRef);
   // Initial paint never steals focus; only subsequent route changes move it.
   applyRoute(documentRef, parseRoute(view ? view.location.hash : ""), { focus: false });
   if (view && typeof view.addEventListener === "function") {

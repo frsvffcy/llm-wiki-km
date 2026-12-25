@@ -73,6 +73,17 @@ export async function fetchSessionStatus(fetchImpl = fetch) {
   return { ok: true, status: response.status, data: envelope && envelope.data };
 }
 
+// #776 F15：表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createOwnerAuthController(elements, fetchImpl = fetch, documentRef = document) {
   let inFlight = false;
 
@@ -125,14 +136,20 @@ export function createOwnerAuthController(elements, fetchImpl = fetch, documentR
       const password = elements.password ? text(elements.password.value) : "";
       if (!password) {
         showStatus("請先輸入擁有者密碼。");
+        markInvalid(elements.password, true);
+        if (elements.password && typeof elements.password.focus === "function") {
+          elements.password.focus();
+        }
         return;
       }
       const result = await login(password, fetchImpl);
       if (!result.ok) {
         const { title, message } = errorMessage(result.error);
         showStatus(`${title}：${message}`);
+        markInvalid(elements.password, true);
         return;
       }
+      markInvalid(elements.password, false);
       if (elements.password) elements.password.value = "";
       showLoggedIn();
     } catch {

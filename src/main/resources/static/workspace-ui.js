@@ -138,6 +138,18 @@ async function readEnvelope(response) {
   }
 }
 
+
+// #776 F15：表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createWorkspaceController(elements, fetchImpl = fetch, documentRef = document,
                                           hooks = {}) {
   let inFlight = false;
@@ -151,6 +163,8 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
   function showTypedError(error) {
     const { title, message } = workspaceErrorMessage(error);
     setHint(`${title}：${message}`, "error");
+    markInvalid(elements.name, true);
+    markInvalid(elements.rootPath, true);
   }
 
   function announceWorkspaceChanged() {
@@ -164,6 +178,8 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
     // a hint inside a collapsed disclosure is neither seen nor read aloud.
     if (elements.announcement) elements.announcement.textContent = message;
     setHint(message, "success");
+    markInvalid(elements.name, false);
+    markInvalid(elements.rootPath, false);
     if (elements.homeWorkHeading && typeof elements.homeWorkHeading.focus === "function") {
       elements.homeWorkHeading.focus();
     }
@@ -214,8 +230,14 @@ export function createWorkspaceController(elements, fetchImpl = fetch, documentR
     const validationMessage = validateWorkspaceInput(name, rootPath);
     if (validationMessage) {
       setHint(validationMessage, "warning");
+      const invalidField = String(name ?? "").trim() ? elements.rootPath : elements.name;
+      markInvalid(elements.name, invalidField === elements.name);
+      markInvalid(elements.rootPath, invalidField === elements.rootPath);
+      if (invalidField && typeof invalidField.focus === "function") invalidField.focus();
       return;
     }
+    markInvalid(elements.name, false);
+    markInvalid(elements.rootPath, false);
     inFlight = true;
     elements.createSubmit.disabled = true;
     elements.createSubmit.textContent = "建立中…";
