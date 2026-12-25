@@ -82,7 +82,7 @@ function provenanceDetails(provenance) {
     return [
       detail("路徑", provenance.path),
       detail("版本", provenance.revision),
-      detail("發佈時間（系統）", provenance.publishedAt)
+      detail("發布時間（系統）", provenance.publishedAt)
     ].filter(Boolean);
   }
   return [
@@ -139,20 +139,22 @@ function formatSafeString(value) {
 }
 
 function formatProjectionFailureType(value) {
-  return [
-    "INVALID_POLICY",
-    "PROJECTION_INVARIANT_VIOLATION",
-    "PROJECTION_LIMIT_EXCEEDED",
-    "UNSUPPORTED_CONTENT_KIND"
-  ].includes(value) ? value : "—";
+  // #778：診斷 enum 中文化，typed code 對應不變；未知值不漏英文原樣。
+  return {
+    INVALID_POLICY: "壓縮政策無效",
+    PROJECTION_INVARIANT_VIOLATION: "壓縮結果違反不變條件",
+    PROJECTION_LIMIT_EXCEEDED: "壓縮超出上限",
+    UNSUPPORTED_CONTENT_KIND: "不支援的內容種類"
+  }[value] || "—";
 }
 
 function formatProjectionKinds(distribution) {
   if (!distribution || typeof distribution !== "object") return "—";
-  const labels = ["VERBATIM", "NO_OP", "EXTRACTIVE", "TRUNCATED"];
-  const parts = labels
+  const labels = { VERBATIM: "原文保留", NO_OP: "未壓縮",
+    EXTRACTIVE: "擷取重點", TRUNCATED: "已截斷" };
+  const parts = Object.keys(labels)
     .filter(kind => Number.isSafeInteger(distribution[kind]) && distribution[kind] > 0)
-    .map(kind => `${kind} ${distribution[kind]}`);
+    .map(kind => `${labels[kind]} ${distribution[kind]}`);
   return parts.length > 0 ? parts.join(" · ") : "—";
 }
 

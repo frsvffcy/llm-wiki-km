@@ -162,6 +162,18 @@ async function readEnvelope(response) {
   }
 }
 
+
+// #778 F15 殘留：篩選表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除（比照 #776）。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createQualityController(elements, fetchImpl = fetch, documentRef = document) {
   const state = { category: "", severity: "", findings: [], pageEvidence: [], checkedPageCount: 0, fetchedAt: "", selectedIndex: -1 };
   const panelFocus = createDynamicPanelFocus({
@@ -176,6 +188,10 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
   function showTypedError(error, hint = elements.triageHint) {
     const { title, message } = triageErrorMessage(error);
     hint.textContent = `${title}：${message}`;
+    if (hint === elements.triageHint) {
+      markInvalid(elements.categoryFilter, true);
+      markInvalid(elements.severityFilter, true);
+    }
   }
 
   function entryFinding(entry) {
@@ -228,6 +244,8 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
     elements.triageRefusal.hidden = true;
     elements.triageRefusal.textContent = "";
     elements.triageHint.textContent = "";
+    markInvalid(elements.categoryFilter, false);
+    markInvalid(elements.severityFilter, false);
     elements.triageMeta.textContent = "";
   }
 
@@ -254,6 +272,8 @@ export function createQualityController(elements, fetchImpl = fetch, documentRef
     detailRequest += 1;
     panelFocus.dismiss();
     elements.triageHint.textContent = "";
+    markInvalid(elements.categoryFilter, false);
+    markInvalid(elements.severityFilter, false);
     let response;
     try {
       response = await fetchImpl(LINT_ENDPOINT);

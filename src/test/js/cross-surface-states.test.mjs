@@ -172,3 +172,37 @@ test("state rendering uses safe DOM APIs and no invented authority (#496)", asyn
   assert.doesNotMatch(html, /<script[^>]+src="https?:\/\//i, "no CDN script");
   assert.doesNotMatch(css, /url\(\s*["']?https?:\/\//i, "no remote url");
 });
+
+test("#778 畫面小毛病收尾：空狀態 CTA、用詞、上限揭露與篩選表單綁定", async () => {
+  const html = await readFile(INDEX_URL, "utf8");
+  // 空狀態下一步入口（閱讀/提案/整理）。
+  assert.match(html, /id="wiki-empty"[\s\S]*?href="#\/inbox"[\s\S]*?href="#\/review"/u);
+  assert.match(html, /id="proposal-empty"[\s\S]*?href="#\/inbox"/u);
+  assert.match(html, /id="organize-empty"[\s\S]*?href="#\/inbox"/u);
+  // 用詞統一：發布（非發佈）。
+  assert.doesNotMatch(html, /發佈/u);
+  assert.match(html, /知識頁看發布時間/u);
+  // F2 上限揭露與 application.yml 一致：單檔 100MB、批次 200MB、抽取 50MB。
+  assert.match(html, /單檔上限預設 100MB，批次上傳總量預設 200MB；文字抽取上限預設 50MB/u);
+  // F15 殘留：三檔篩選表單 aria-describedby 綁定提示區。
+  assert.match(html, /id="wiki-type-filter"[^>]*aria-describedby="wiki-hint"/u);
+  assert.match(html, /id="proposal-status-filter"[^>]*aria-describedby="review-hint"/u);
+  assert.match(html, /id="triage-category-filter"[^>]*aria-describedby="triage-hint"/u);
+  assert.match(html, /id="triage-severity-filter"[^>]*aria-describedby="triage-hint"/u);
+  for (const name of ["wiki-ui.js", "review-ui.js", "quality-ui.js"]) {
+    const source = await readFile(
+      new URL(`../../main/resources/static/${name}`, import.meta.url), "utf8");
+    assert.match(source, /markInvalid\(elements\.\w+Filter, true\)/u, `${name} 錯誤時標記 aria-invalid`);
+    assert.match(source, /markInvalid\(elements\.\w+Filter, false\)/u, `${name} 清除時移除 aria-invalid`);
+    assert.doesNotMatch(source, /發佈/u, `${name} 用詞統一`);
+  }
+  const ask = await readFile(new URL("../../main/resources/static/ask-ui.js", import.meta.url), "utf8");
+  assert.doesNotMatch(ask, /發佈/u);
+  assert.match(ask, /VERBATIM: "原文保留"/u, "診斷投影類型中文化");
+  const inspector = await readFile(
+    new URL("../../main/resources/static/retrieval-inspector-ui.js", import.meta.url), "utf8");
+  assert.doesNotMatch(inspector, /發佈/u);
+  assert.match(inspector, /WIKI: "知識頁面"/u, "檢視器證據標籤與提問頁一致");
+  assert.doesNotMatch(inspector, /\|\| text\((?:modality\.outcome|transformation\.status|input\.role)\)/u,
+    "診斷 enum 未知值不漏英文原樣");
+});

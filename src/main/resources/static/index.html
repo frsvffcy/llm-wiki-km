@@ -214,7 +214,7 @@
         <form id="wiki-filter-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="wiki-type-filter">類型篩選</label>
-            <select id="wiki-type-filter" name="pageType">
+            <select id="wiki-type-filter" name="pageType" aria-describedby="wiki-hint">
               <option value="">全部</option>
               <option value="CONCEPT">概念</option>
               <option value="TECHNOLOGY">技術</option>
@@ -231,7 +231,8 @@
         </form>
         <p id="wiki-hint" class="form-hint" role="status" aria-live="polite"></p>
         <p id="wiki-empty" class="empty-state" hidden>
-          目前沒有已發布的知識內容。透過文件與待我審核流程發布後即可在此閱讀。
+          目前沒有已發布的知識內容。先到<a href="#/inbox">管理文件</a>上傳文件，
+          再到<a href="#/review">待我審核</a>發布後即可在此閱讀。
         </p>
         <ul id="wiki-list" class="wiki-list"></ul>
         <div class="inbox-pager">
@@ -273,7 +274,7 @@
             重新掃描文件目錄
           </button>
         </div>
-        <p class="helper-text">支援格式：PDF、Word（.doc／.docx）、HTML（.html／.htm）、Markdown（.md／.markdown）、純文字（.txt）；單檔上限預設 100MB。</p>
+        <p class="helper-text">支援格式：PDF、Word（.doc／.docx）、HTML（.html／.htm）、Markdown（.md／.markdown）、純文字（.txt）；單檔上限預設 100MB，批次上傳總量預設 200MB；文字抽取上限預設 50MB，超過的檔案上傳後抽取會失敗。</p>
         <p id="inbox-rescan-result" class="form-hint" role="status" aria-live="polite" hidden></p>
         <form id="inbox-upload-form" class="control-stack" novalidate>
           <div class="field-group">
@@ -357,7 +358,7 @@
           調整後需在<a href="#/review">待我審核</a>中重新產生草稿才會生效。
         </p>
         <p id="organize-freshness" class="form-hint" role="status" aria-live="polite"></p>
-        <p id="organize-empty" class="empty-state" hidden>目前沒有可顯示的整理建議。</p>
+        <p id="organize-empty" class="empty-state" hidden>目前沒有可顯示的整理建議。先到<a href="#/inbox">管理文件</a>上傳並處理文件，分析完成後建議會出現在這裡。</p>
         <ul id="organize-list" class="organize-list"></ul>
         <div class="control-stack">
           <div class="field-group">
@@ -446,7 +447,7 @@
               <input id="ask-published-before" type="datetime-local">
             </div>
           </div>
-          <p class="helper-text">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
+          <p class="helper-text">時間範圍依系統時間過濾：知識頁看發布時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
           <p id="form-hint" class="form-hint" role="status" aria-live="polite"></p>
           <div id="ai-egress" class="ai-egress" aria-labelledby="ai-egress-label" hidden>
             <button id="ai-egress-toggle" class="ai-egress-toggle" type="button"
@@ -644,7 +645,7 @@
               <input id="inspector-published-before" type="datetime-local">
             </div>
           </div>
-          <p class="helper-text">時間範圍依系統時間過濾：知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
+          <p class="helper-text">時間範圍依系統時間過濾：知識頁看發布時間、來源文件看入庫時間，不是文件本身的日期。留空表示不過濾。</p>
           <p id="inspector-hint" class="form-hint" role="status" aria-live="polite"></p>
         </form>
         <div id="inspector-result" class="inspector-result" hidden>
@@ -713,7 +714,7 @@
         <form id="proposal-filter-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="proposal-status-filter">狀態篩選</label>
-            <select id="proposal-status-filter" name="status">
+            <select id="proposal-status-filter" name="status" aria-describedby="review-hint">
               <option value="">全部</option>
               <option value="DRAFT">草稿（待送審）</option>
               <option value="REVIEW" selected>審核中</option>
@@ -725,7 +726,7 @@
         </form>
         <p id="review-hint" class="form-hint" role="status" aria-live="polite"></p>
         <p id="proposal-empty" class="empty-state" hidden>
-          目前沒有符合條件的提案。
+          目前沒有符合條件的提案。可調整上方狀態篩選，或先到<a href="#/inbox">管理文件</a>上傳文件產生提案。
         </p>
         <ul id="proposal-list" class="proposal-list"></ul>
         <div class="inbox-pager">
@@ -806,7 +807,7 @@
         <form id="triage-filter-form" class="control-stack" novalidate>
           <div class="field-group">
             <label for="triage-category-filter">類別篩選</label>
-            <select id="triage-category-filter" name="category">
+            <select id="triage-category-filter" name="category" aria-describedby="triage-hint">
               <option value="">全部</option>
               <option value="REFERENCE">參照</option>
               <option value="CANONICAL_CONTENT">內容</option>
@@ -815,7 +816,7 @@
           </div>
           <div class="field-group">
             <label for="triage-severity-filter">嚴重度篩選</label>
-            <select id="triage-severity-filter" name="severity">
+            <select id="triage-severity-filter" name="severity" aria-describedby="triage-hint">
               <option value="">全部</option>
               <option value="ERROR">錯誤</option>
               <option value="WARNING">警告</option>
