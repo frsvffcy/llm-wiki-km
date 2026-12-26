@@ -43,7 +43,7 @@ org.km.llmwiki
 | FTS5／搜尋索引 | `search/` | `SearchController`、`SearchIndexController` | `search_index_*`／`*_search_index_sync`／`*_rebuild_state` | Controllers＋tests；Flyway V15～V19 |
 | 向量嵌入／vector projection | `search/`＋`config/` | `SearchIndexController`（embedding rebuild／readiness） | `embedding_projection*`（ledger＋generation，V20～V27） | Controllers＋tests；ADR 0003／0004／0006 |
 | CJK lexical projection | `search/`／`rag/` | Ask／search 內（無獨立 endpoint） | FTS projection | ADR 0001 |
-| Hybrid retrieval／fusion／rerank／context projection | `rag/`＋`ai/` | `AskController`（`POST /api/v1/ask` 內 modes＋additive diagnostics） | ephemeral（不持久化完整 prompt／context） | ADR 0005／0013／0014；#310 |
+| Hybrid retrieval／fusion／rerank／context projection | `rag/`＋`ai/` | `AskController`（`POST /api/v1/ask` 內 modes＋additive diagnostics） | ephemeral（不持久化完整 prompt／context） | ADR 0005／0013／0014；#310；#782 WIKI citation provenance additive `knowledgeId` 供開啟閱讀入口（引用身分不變） |
 | Query transformation seam | `ai/`（policy＋service） | 無新 public mode；Inspector additive 欄位 | 無（ephemeral） | #390／#401／#408；預設 `query-transform-disabled-v1` |
 | Graph domain／projection／traversal／准入 | `graph/`＋`persistence/`＋`rag/` | `GraphProjectionController`（僅 `readiness`／`rebuild`／`repair`；traversal 無 public REST） | `graph_projection_lifecycle`（V28；SQLite control only；內容在 ArcadeDB 衍生後端） | ADR 0007～0012；Flyway |
 | Retrieval Inspector／Source locator | `web/`＋`rag/`＋`source/` | `RetrievalInspectorController`、`SourceChunkController`（locator） | read-only（無新 canonical table） | #292／#293；#743 項目級 channel／graph-only／fusedRank＋rerank 前後 ordinal（無 raw score） |

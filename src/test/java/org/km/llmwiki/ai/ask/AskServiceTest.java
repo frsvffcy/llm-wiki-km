@@ -67,7 +67,7 @@ class AskServiceTest {
                 .containsExactly("E1", "E2");
         assertThat(result.citations().get(0).provenance()).isEqualTo(
                 new org.km.llmwiki.ai.answer.AnswerContextProvenance.Wiki(
-                        "Architecture", "vault/architecture.md", 1));
+                        "Architecture", "vault/architecture.md", 1, null, "architecture"));
         assertThat(result.citations().get(1).provenance()).isEqualTo(
                 new org.km.llmwiki.ai.answer.AnswerContextProvenance.Source(
                         "design.pdf", 900L, 41L, 1, 1, "Overview", "Root > Overview"));

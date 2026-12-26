@@ -35,7 +35,11 @@ class FakeElement {
   scrollIntoView(options) { this.scrollOptions = options; }
 }
 
-const documentRef = { createElement: () => new FakeElement() };
+const documentRef = { createElement: (tag) => {
+  const element = new FakeElement();
+  element.tagName = String(tag).toUpperCase();
+  return element;
+} };
 
 function uiElements() {
   return {
@@ -181,6 +185,28 @@ test("source citations expose a safe locate button and wiki citations do not", (
   assert.equal(sourceButton.attributes.get("data-chunk-id"), "42");
   assert.equal(wikiItem.children.length, 2);
   assert.equal(wikiContent.children.length, 3, "wiki citations must not render a locator button");
+});
+
+test("wiki citations with knowledgeId expose a keyboard-operable open link", () => {
+  const elements = uiElements();
+  renderAskResponse(elements, { data: {
+    status: "ANSWERED",
+    answer: "Answer",
+    insufficientEvidence: false,
+    citations: [
+      { evidenceKind: "WIKI", provenance: { type: "WIKI", title: "Wiki", path: "vault/page.md", revision: 3, knowledgeId: "page 1" } },
+      { evidenceKind: "WIKI", provenance: { type: "WIKI", title: "NoId", path: "vault/noid.md", revision: 1, knowledgeId: "  " } }
+    ]
+  } }, documentRef);
+
+  const openContent = elements.citations.children[0].children[1];
+  const openLink = openContent.children[3];
+  assert.equal(openLink.tagName, "A", "native anchor keeps keyboard operation");
+  assert.equal(openLink.className, "citation-open");
+  assert.equal(openLink.textContent, "開啟知識頁面");
+  assert.equal(openLink.attributes.get("href"), "#/wiki?knowledgeId=page%201");
+  const noIdContent = elements.citations.children[1].children[1];
+  assert.equal(noIdContent.children.length, 3, "blank knowledgeId must not render a fake entry");
 });
 
 test("renders insufficient evidence separately from an answer", () => {

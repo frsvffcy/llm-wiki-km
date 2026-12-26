@@ -4,11 +4,16 @@ package org.km.llmwiki.ai.answer;
 public sealed interface AnswerContextProvenance
         permits AnswerContextProvenance.Wiki, AnswerContextProvenance.Source {
 
-    record Wiki(String title, String path, Integer revision, String publishedAt)
+    record Wiki(String title, String path, Integer revision, String publishedAt,
+                String knowledgeId)
             implements AnswerContextProvenance {
 
         public Wiki(String title, String path, Integer revision) {
-            this(title, path, revision, null);
+            this(title, path, revision, null, null);
+        }
+
+        public Wiki(String title, String path, Integer revision, String publishedAt) {
+            this(title, path, revision, publishedAt, null);
         }
 
         public Wiki {
@@ -18,6 +23,8 @@ public sealed interface AnswerContextProvenance
             if (path == null) {
                 throw new IllegalArgumentException("wiki path must not be null");
             }
+            // #782: knowledgeId 僅供開啟閱讀入口組連結；空白視同缺席，前端不顯示假入口。
+            knowledgeId = knowledgeId == null || knowledgeId.isBlank() ? null : knowledgeId.strip();
         }
     }
 
