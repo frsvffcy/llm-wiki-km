@@ -41,7 +41,8 @@ class AnswerContextAssemblerTest {
             assertThat(block.evidenceKind()).isEqualTo(EvidenceKind.WIKI);
             assertThat(block.authorityIdentity()).isEqualTo("WIKI:architecture");
             assertThat(block.provenance()).isEqualTo(
-                    new AnswerContextProvenance.Wiki("Architecture", "vault/architecture.md", 3));
+                    new AnswerContextProvenance.Wiki("Architecture", "vault/architecture.md", 3,
+                            null, "architecture"));
         });
         assertThat(first.blocks().get(1)).satisfies(block -> {
             assertThat(block.evidenceKind()).isEqualTo(EvidenceKind.SOURCE_CHUNK);

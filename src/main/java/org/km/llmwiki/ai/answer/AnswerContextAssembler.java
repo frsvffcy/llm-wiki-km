@@ -114,7 +114,7 @@ public final class AnswerContextAssembler {
     private static AnswerContextProvenance provenance(EvidenceItem item) {
         return switch (item.kind()) {
             case WIKI -> new AnswerContextProvenance.Wiki(item.title(), item.path(), item.revision(),
-                    item.publishedAt());
+                    item.publishedAt(), item.knowledgeId());
             case SOURCE_CHUNK -> new AnswerContextProvenance.Source(item.documentName(), item.documentId(),
                     item.sourceChunkId(), item.chunkNo(), item.pageNo(), item.section(),
                     item.headingPath(), item.ingestedAt(), item.textSource(),
