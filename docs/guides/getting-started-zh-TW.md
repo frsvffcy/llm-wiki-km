@@ -54,7 +54,7 @@ mvn spring-boot:run
 
 ### 步驟一：建立工作區
 
-第一次使用且尚未有工作區時，首頁會直接顯示建立表單。輸入名稱與本機絕對路徑，例如 Windows 的 `C:\Users\you\knowledge-root`，或 macOS／Linux 的 `/Users/you/knowledge-root`，建立工作區。資料夾不存在時會自動建立。
+第一次使用且尚未有工作區時，首頁會直接顯示建立表單。輸入名稱與本機絕對路徑，例如 Windows 的 `C:\Users\you\knowledge-root`，macOS 的 `/Users/you/knowledge-root`，或 Linux 的 `/home/you/knowledge-root`，建立工作區。資料夾不存在時會自動建立。
 
 系統會建立可重建的 `inbox/`、`archive/`、`vault/`、`data/`、`config/`、`logs/`、`temp/` 目錄；不會刪除既有內容，也不會讓瀏覽器直接連到檔案系統。
 
