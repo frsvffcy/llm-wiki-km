@@ -1322,7 +1322,7 @@ client）：`src/test/js/mcp-sdk-interop.test.mjs` 以 `MCP_SMOKE_URL`／`MCP_SM
 `npm install --prefix <scratch> @modelcontextprotocol/sdk@1.30.0`、
 `MCP_ADAPTER_ENABLED=true MCP_ADAPTER_AUTH_TOKEN=<token> java -jar target/*.jar`、
 設 env 後 `node --test src/test/js/mcp-sdk-interop.test.mjs`。已驗證 7/7：
-counter-offer on wire、SDK connect 接受、tools/list 五工具、`inputSchema` object、
+counter-offer on wire、SDK connect 接受、tools/list 六工具、`inputSchema` object、
 `tools/call`、legacy ping、unknown tool 以 JSON-RPC `-32602` 錯誤 envelope 回絕（SDK client
 呈現為 rejected promise，`error.code === -32602`；#335 起 unknown tool 屬 protocol-level
 `InvalidParams`，不再以 tool-level `isError` 呈現）。Modern 面由 #340 的 v2 harness
@@ -1529,7 +1529,7 @@ git diff --check
 `src/test/js/mcp-modern-interop.test.mjs`（pinned `@modelcontextprotocol/client@
 2.0.0`，env 驅動、無 env self-skip，不進 required CI gate；重現步驟見檔頭）以 official
 v2 client 對 live server 執行 modern wire：`auto` 選 `modern`（`getProtocolEra()`
-證明）、`pin: '2026-07-28'` 連線、`listTools` 五工具、`km_status`／`km_search`／
+證明）、`pin: '2026-07-28'` 連線、`listTools` 六工具、`km_status`／`km_search`／
 `km_retrieval_inspect` 成功（with-args 成功需先經 REST 建 scratch workspace，檔頭有
 reproducible 命令）、unknown tool 與 invalid arguments 皆為 typed `-32602`
 rejection、`ping` 非法（client 端拒絕）、repeat stateless、pin 不存在 revision loud

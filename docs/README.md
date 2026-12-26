@@ -79,8 +79,9 @@ Current／legacy／evaluation／guide 採用可見頁首標記，至少可辨識
 - 發布候選程序：[release/release-candidate-procedure-v1.md](release/release-candidate-procedure-v1.md)
 - 以前怎麼想：[architecture/legacy/README.md](architecture/legacy/README.md)（`HISTORICAL` 索引）
 - 如何學習：[guides/architecture-learning-guide.md](guides/architecture-learning-guide.md)
-- 為什麼這樣決策：[adr/](adr/)
-- 如何實作／驗證：[development/testing.md](development/testing.md)
+- 為什麼這樣決策：[adr/README.md](adr/README.md)
+- 如何實作／驗證：[development/README.md](development/README.md)（含 [testing.md](development/testing.md)）
+- 版本紀錄與發布程序：[release/README.md](release/README.md)
 - 評估證據治理：[evaluations/README.md](evaluations/README.md)
 - 歷史 review 證據：[evaluations/2026-09-10-local-personal-wiki-architecture-review.md](evaluations/2026-09-10-local-personal-wiki-architecture-review.md)
 
