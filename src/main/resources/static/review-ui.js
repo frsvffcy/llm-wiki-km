@@ -314,6 +314,18 @@ async function readEnvelope(response) {
   }
 }
 
+
+// #778 F15 殘留：篩選表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除（比照 #776）。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createReviewController(elements, fetchImpl = fetch, documentRef = document) {
   const state = { page: 0, status: "REVIEW", proposalId: null, draftId: null };
   elements.statusFilter.value = state.status;
@@ -330,6 +342,7 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
   function showTypedError(error, hint = elements.reviewHint) {
     const { title, message } = governanceErrorMessage(error);
     hint.textContent = `${title}：${message}`;
+    if (hint === elements.reviewHint) markInvalid(elements.statusFilter, true);
   }
 
   function reset() {
@@ -349,6 +362,7 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
     elements.publishResult.hidden = true;
     elements.publishResult.replaceChildren();
     elements.reviewHint.textContent = "";
+    markInvalid(elements.statusFilter, false);
     elements.proposalPageInfo.textContent = "";
   }
 
@@ -395,6 +409,7 @@ export function createReviewController(elements, fetchImpl = fetch, documentRef 
     elements.proposalPrevPage.disabled = true;
     elements.proposalNextPage.disabled = true;
     elements.statusFilter.disabled = true;
+    markInvalid(elements.statusFilter, false);
     try {
       const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
       if (state.status) params.set("status", state.status);

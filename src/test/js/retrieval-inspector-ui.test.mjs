@@ -181,9 +181,9 @@ test("renders modality candidates, fusion policy, selection and final evidence a
   assert.match(modalityText, /檢索架構怎麼設定/);
   assert.match(modalityText, /用你原本問的問題找到的資料（原始查詢摘要）/);
   assert.match(modalityText, /這裡與下方合併排序只列出用你原本問的問題找到的資料/);
-  assert.match(modalityText, /LEXICAL · 無結果/);
-  assert.match(modalityText, /LEXICAL · 已貢獻/);
-  assert.match(modalityText, /GRAPH · 已貢獻/);
+  assert.match(modalityText, /關鍵字搜尋 · 無結果/);
+  assert.match(modalityText, /關鍵字搜尋 · 已貢獻/);
+  assert.match(modalityText, /知識圖譜搜尋 · 已貢獻/);
   assert.match(modalityText, /1\. WIKI:goal/);
   assert.equal(elements.fusion.hidden, false);
   const fusionText = flatText(elements.fusionDetail);
@@ -208,7 +208,7 @@ test("renders degraded and unavailable modality outcomes as typed notices, not f
 
   assert.equal(elements.error.hidden, true);
   const modalityText = flatText(elements.modalities);
-  assert.match(modalityText, /GRAPH · 無法使用/);
+  assert.match(modalityText, /知識圖譜搜尋 · 無法使用/);
   assert.match(modalityText, /此訊號目前無法使用；下方仍顯示其他可用訊號的結果。/);
   assert.equal(elements.finalEvidence.children.length, 2);
 });
@@ -475,5 +475,5 @@ test("#751 inspector systemTimeBound 留空不過濾、有值轉 ISO instant", a
   assert.equal(systemTimeBound({ value: "  " }), null);
   assert.match(systemTimeBound({ value: "2026-09-01T00:00" }), /^2026-08-31T|^2026-09-01T/u);
   const html = await readFile(new URL("../../main/resources/static/index.html", import.meta.url), "utf8");
-  assert.match(html, /知識頁看發佈時間、來源文件看入庫時間，不是文件本身的日期/u);
+  assert.match(html, /知識頁看發布時間、來源文件看入庫時間，不是文件本身的日期/u);
 });

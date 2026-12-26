@@ -57,12 +57,19 @@ const SIGNAL_SUMMARY_SCOPE_LABELS = Object.freeze({
 // wording. The Browser never decides currentness itself — freshness always comes from
 // the canonical locator/read flow when the user follows the navigation control.
 const EVIDENCE_KIND_LABELS = Object.freeze({
-  WIKI: "Wiki",
+  WIKI: "知識頁面",
   SOURCE_CHUNK: "來源文件"
 });
 
 const EVIDENCE_CURRENTNESS_LABELS = Object.freeze({
   CURRENT: "檢視當下與目前狀態一致"
+});
+
+// #778：診斷 enum 中文化，未知值不漏英文原樣（typed code 對應不變）。
+const MODALITY_LABELS = Object.freeze({
+  LEXICAL: "關鍵字搜尋",
+  VECTOR: "語意搜尋",
+  GRAPH: "知識圖譜搜尋"
 });
 
 const CHANNEL_LABELS = Object.freeze({
@@ -142,7 +149,7 @@ export function renderInspection(elements, payload, documentRef = document) {
     const summary = documentRef.createElement("li");
     summary.className = "inspector-transformation";
     appendTextElement(documentRef, summary, "p", "inspector-modality-title",
-      `是否嘗試另一種問法 · ${TRANSFORMATION_STATUS_LABELS[transformation.status] || text(transformation.status)}`);
+      `是否嘗試另一種問法 · ${TRANSFORMATION_STATUS_LABELS[transformation.status] || "其他狀態"}`);
     appendTextElement(documentRef, summary, "p", "inspector-transformation-policy",
       `查詢轉換規則版本：${text(transformation.policyVersion)}`);
     appendTextElement(documentRef, summary, "p", "inspector-transformation-applicability",
@@ -162,12 +169,12 @@ export function renderInspection(elements, payload, documentRef = document) {
     const item = documentRef.createElement("li");
     item.className = "inspector-retrieval-input";
     appendTextElement(documentRef, item, "p", "inspector-modality-title",
-      `${text(input.ordinal)}. ${INPUT_ROLE_LABELS[input.role] || text(input.role)}`);
+      `${text(input.ordinal)}. ${INPUT_ROLE_LABELS[input.role] || "其他輸入"}`);
     appendTextElement(documentRef, item, "p", "inspector-input-query", text(input.query));
     const inputModalities = Array.isArray(input.modalities) ? input.modalities : [];
     inputModalities.forEach(modality => appendTextElement(documentRef, item, "p",
-      "inspector-input-modality", `${text(modality.modality)} · ${OUTCOME_LABELS[modality.outcome]
-        || text(modality.outcome)}`));
+      "inspector-input-modality", `${MODALITY_LABELS[modality.modality] || "其他訊號"} · ${OUTCOME_LABELS[modality.outcome]
+        || "其他狀態"}`));
     elements.modalities.append(item);
   });
 
@@ -188,7 +195,7 @@ export function renderInspection(elements, payload, documentRef = document) {
     item.className = "inspector-modality";
     const outcome = section && typeof section.outcome === "string" ? section.outcome : "";
     appendTextElement(documentRef, item, "p", "inspector-modality-title",
-      `${text(section.modality)} · ${OUTCOME_LABELS[outcome] || outcome}`);
+      `${MODALITY_LABELS[section.modality] || "其他訊號"} · ${OUTCOME_LABELS[outcome] || "其他狀態"}`);
     const candidates = section && Array.isArray(section.candidates) ? section.candidates : [];
     candidates.forEach(candidate => {
       appendTextElement(documentRef, item, "p", "inspector-candidate",
@@ -220,7 +227,7 @@ export function renderInspection(elements, payload, documentRef = document) {
   selection.forEach(entry => {
     const disposition = entry && typeof entry.disposition === "string" ? entry.disposition : "";
     appendTextElement(documentRef, elements.selection, "li", "inspector-selection",
-      `${text(entry.identity)}：${DISPOSITION_LABELS[disposition] || disposition}`
+      `${text(entry.identity)}：${DISPOSITION_LABELS[disposition] || "其他狀態"}`
         + (entry.reason ? `（${text(entry.reason)}）` : ""));
   });
 
@@ -254,7 +261,7 @@ export function renderInspection(elements, payload, documentRef = document) {
     }
     if (evidence && evidence.publishedAt) {
       appendTextElement(documentRef, item, "span", "inspector-final-time",
-        `發佈時間（系統）：${text(evidence.publishedAt)}`);
+        `發布時間（系統）：${text(evidence.publishedAt)}`);
     }
     if (evidence && evidence.ingestedAt) {
       appendTextElement(documentRef, item, "span", "inspector-final-time",

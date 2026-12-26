@@ -469,6 +469,18 @@ async function readEnvelope(response) {
   }
 }
 
+
+// #778 F15 殘留：篩選表單錯誤與欄位綁定——aria-describedby 已在 HTML 指向提示區，
+// 這裡同步 aria-invalid，錯誤出現時標記、清除/成功時移除（比照 #776）。
+function markInvalid(field, invalid) {
+  if (!field) return;
+  if (invalid && typeof field.setAttribute === "function") {
+    field.setAttribute("aria-invalid", "true");
+  } else if (!invalid && typeof field.removeAttribute === "function") {
+    field.removeAttribute("aria-invalid");
+  }
+}
+
 export function createWikiController(elements, fetchImpl = fetch, documentRef = document) {
   const state = { page: 0, pageType: "", knowledgeId: null };
   const panelFocus = createDynamicPanelFocus({
@@ -482,6 +494,7 @@ export function createWikiController(elements, fetchImpl = fetch, documentRef = 
   function showTypedError(error) {
     const { title, message } = wikiErrorMessage(error);
     elements.wikiHint.textContent = `${title}：${message}`;
+    markInvalid(elements.typeFilter, true);
   }
 
   function reset() {
@@ -494,6 +507,7 @@ export function createWikiController(elements, fetchImpl = fetch, documentRef = 
     elements.wikiList.replaceChildren();
     elements.wikiReadPanel.hidden = true;
     elements.wikiHint.textContent = "";
+    markInvalid(elements.typeFilter, false);
     elements.wikiPageInfo.textContent = "";
   }
 
@@ -536,6 +550,7 @@ export function createWikiController(elements, fetchImpl = fetch, documentRef = 
     elements.wikiPrevPage.disabled = true;
     elements.wikiNextPage.disabled = true;
     elements.typeFilter.disabled = true;
+    markInvalid(elements.typeFilter, false);
     try {
       const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
       if (state.pageType) params.set("pageType", state.pageType);

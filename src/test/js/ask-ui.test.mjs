@@ -283,7 +283,7 @@ test("renders bounded context diagnostics including provider usage", () => {
   assert.match(rendered, /縮減比例::58\.3%/);
   assert.match(rendered, /基準已截斷::是/);
   assert.match(rendered, /已壓縮::是/);
-  assert.match(rendered, /投影類型::EXTRACTIVE 1 · TRUNCATED 1/);
+  assert.match(rendered, /投影類型::擷取重點 1 · 已截斷 1/);
   assert.match(rendered, /提供者使用情況::已取得/);
   assert.match(rendered, /提供者輸入 token 數::31/);
   assert.match(rendered, /提供者總 token 數::42/);

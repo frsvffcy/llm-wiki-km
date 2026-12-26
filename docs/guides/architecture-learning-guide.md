@@ -26,7 +26,7 @@
 
 ## 1. 一句話定位與分層
 
-系統是「由 Java 控制流程與安全邊界、由 LLM 提出內容建議、由人類核准、最後把 Markdown 發佈到 vault」
+系統是「由 Java 控制流程與安全邊界、由 LLM 提出內容建議、由人類核准、最後把 Markdown 發布到 vault」
 的本機知識管理系統。分層核心為 canonical authority／durable operational state／rebuildable projection
 三層（`archive/`＋`vault/` 為 durable canonical authority；SQLite 為 operational／control plane；
 chunks／FTS／embedding／graph 皆為可重建 projection）。責任鏈見 `../architecture/system-overview.md`：
