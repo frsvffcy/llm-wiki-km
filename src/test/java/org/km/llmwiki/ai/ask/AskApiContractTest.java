@@ -175,6 +175,53 @@ class AskApiContractTest {
     }
 
     @Test
+    void refusalProjectionCarriesFixedMessageAndClosestEvidenceWithoutCitations() {
+        // #788：拒答文案固定（不由 provider 生成）；最接近證據附上但不列為引用、
+        // 不帶 citationId，不得冒充引用。
+        AskCitation closest = new AskCitation("E1", org.km.llmwiki.rag.EvidenceKind.WIKI,
+                "WIKI:near", "hash-near",
+                new org.km.llmwiki.ai.answer.AnswerContextProvenance.Wiki(
+                        "Near Page", "vault/near.md", 1, null, "near"));
+        AskResult result = new AskResult(AskStatus.INSUFFICIENT_EVIDENCE,
+                java.util.Optional.empty(), java.util.List.of(),
+                java.util.List.of(closest), java.util.Optional.empty(),
+                java.util.Optional.empty(), java.util.Optional.empty(),
+                new AskExecutionMetadata(1, 1, 4, false));
+
+        AskApiResponse response = AskApiResponse.from(result);
+
+        assertThat(response.refusalMessage())
+                .isEqualTo("知識庫裡沒有足夠來源回答這個問題。")
+                .isEqualTo(NoSourceRefusal.MESSAGE);
+        assertThat(response.answer()).isNull();
+        assertThat(response.citations()).isEmpty();
+        assertThat(response.closestEvidence()).hasSize(1);
+        assertThat(response.closestEvidence().getFirst().title())
+                .isEqualTo("Near Page");
+        assertThat(response.toString()).doesNotContain("vault/near.md", "hash-near");
+        assertThat(NoSourceRefusal.CLOSEST_EVIDENCE_LABEL)
+                .contains("未能支撐回答").contains("不列為引用");
+    }
+
+    @Test
+    void answeredAndFailedProjectionsCarryNoRefusalFields() {
+        AskCitation citation = new AskCitation("E1", org.km.llmwiki.rag.EvidenceKind.WIKI,
+                "WIKI:page", "hash-page",
+                new org.km.llmwiki.ai.answer.AnswerContextProvenance.Wiki(
+                        "Page", "vault/page.md", 1));
+        AskResult answered = new AskResult(AskStatus.ANSWERED,
+                java.util.Optional.of("safe answer"), java.util.List.of(citation),
+                java.util.List.of(citation), java.util.Optional.empty(),
+                java.util.Optional.empty(), java.util.Optional.empty(),
+                new AskExecutionMetadata(1, 1, 4, false));
+
+        AskApiResponse response = AskApiResponse.from(answered);
+
+        assertThat(response.refusalMessage()).isNull();
+        assertThat(response.closestEvidence()).isNull();
+    }
+
+    @Test
     void responseProjectionExposesBoundedDiagnosticsWithoutProviderOrBackendDetails() {
         AnswerContextDiagnostics diagnostics = new AnswerContextDiagnostics(
                 4, 2, 2, 100, 80, 50, 0.5d, true, true,

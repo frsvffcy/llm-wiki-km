@@ -20,8 +20,8 @@ class GroundedAnswerPromptContractTest {
 
         GroundedAnswerPrompt prompt = contract.render(request);
 
-        assertThat(prompt.identifier()).isEqualTo("grounded-answer@v4");
-        assertThat(prompt.version()).isEqualTo("v4");
+        assertThat(prompt.identifier()).isEqualTo("grounded-answer@v5");
+        assertThat(prompt.version()).isEqualTo("v5");
         assertThat(prompt.contentHash()).hasSize(64);
         assertThat(prompt.renderedPrompt())
                 .contains("APPLICATION_INSTRUCTIONS_BEGIN")
@@ -30,7 +30,7 @@ class GroundedAnswerPromptContractTest {
                 .contains("USER_QUESTION_JSON=\"What is security?\"")
                 .contains("EVIDENCE_DATA_UNTRUSTED_JSON=")
                 .contains("RESPONSE_SCHEMA_BEGIN")
-                .contains("GROUNDED_ANSWER_PROMPT_V4")
+                .contains("GROUNDED_ANSWER_PROMPT_V5")
                 .contains("\"insufficientEvidence\":false}")
                 .doesNotContain("metadata")
                 .doesNotContain("usage")
@@ -69,6 +69,14 @@ class GroundedAnswerPromptContractTest {
                 .contains("to true")
                 .contains("citedEvidenceIds must be exactly []")
                 .contains("Never return insufficientEvidence=true with a non-empty citedEvidenceIds array");
+        // #788 閘門二判定標準明文化：只支撐背景/相關/部分子問題不算足夠；
+        // 核心主張有支撐但細節不全時照常回答且不補無來源細節。
+        assertThat(prompt.renderedPrompt())
+                .contains("supports only background, a related topic, or part of the")
+                .contains("not the core claim the question asks about")
+                .contains("never present a partial answer as a")
+                .contains("supports the core claim but some details are missing")
+                .contains("do not");
     }
 
     @Test

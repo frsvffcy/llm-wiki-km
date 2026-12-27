@@ -15,7 +15,7 @@
 ## 2. 策展題集（人工，20–30 題）
 
 - 來源是自己真的問過、或預期會再問的問題，人工挑選，不做自動擷取（Ask 不保存歷史，也不得為此新增被動 telemetry）。
-- 建議組成：可回答題約 15–22 題（含需要跨頁對照、需要來源片段的題目），預期證據不足的負例約 5–8 題（知識庫外主題、尚未 ingestion 的主題）。
+- 建議組成：可回答題約 15–22 題（含需要跨頁對照、需要來源片段的題目），預期證據不足的負例約 5–8 題（知識庫外主題、尚未 ingestion 的主題）；不可答題至少佔四分之一到三分之一，否則正確拒答率分母太小、單題波動過大。不可答題來源混合「庫外主題」與「庫內相近但無答案」（後者更能測證據不支撐核心的閘門）；知識缺口清單（#749）的聚合次數可輔助挑不可答題。
 - 每題標 required citation：回答成立**必須**引用到的身分（`WIKI:<knowledgeId>` 或 `SOURCE_CHUNK:<id>`），只標必要的，不標「有幫助但非必要」的，避免 recall 被稀釋。
 - Wiki label 同時 pin 策展當下的 revision（`pinnedRevision`），供 label 腐爛偵測（見第 5 節）。
 
@@ -56,10 +56,14 @@ harness（`HistoricalEvalScorer`）以 identity-level 評分，沿用既有 benc
 | MRR | 第一個 required 身分的 reciprocal rank | 可回答題平均 |
 | required-citation recall | required 身分被回答實際引用的比例 | 可回答題平均 |
 | insufficient 判定正確率 | 管線 insufficient 判定與預期一致的比例 | 全部題 |
+| 可答題嘗試率（成對） | 可答題中給出帶引用回答的題數／可答題數 | 可答題 |
+| 不可答題正確拒答率 CAR（成對） | 不可答題中正確回 `INSUFFICIENT_EVIDENCE` 的題數／不可答題數 | 不可答題 |
 | out-of-corpus 比例 | 預期 insufficient 題數／全部題數 | 全部題 |
 | 管線判定 insufficient 比例 | 管線判 insufficient 的題數／全部題數 | 全部題 |
 
-synthetic 範例（6 題虛構內容，刻意含 miss 與誤判）的量測數字：recall@8 = 0.6250、MRR = 0.6250、required-citation recall = 0.3750、insufficient 判定正確率 = 0.6667、out-of-corpus 比例 = 0.3333。這些數字只證明 harness 可重現，**不代表真實 vault 表現**；真實數字須待人工策展後在本機量測。
+synthetic 範例（6 題虛構內容，刻意含 miss 與誤判）的量測數字：recall@8 = 0.6250、MRR = 0.6250、required-citation recall = 0.3750、insufficient 判定正確率 = 0.6667、out-of-corpus 比例 = 0.3333、可答題嘗試率 = 0.7500（3／4）、不可答題正確拒答率 CAR = 0.5000（1／2）。這些數字只證明 harness 可重現，**不代表真實 vault 表現**；真實數字須待人工策展後在本機量測。
+
+**拒答指標必須成對報告（#788）**：嘗試率與 CAR 互相牽制——拒答門檻調嚴，CAR 上升、嘗試率下降；調鬆則相反。只報 CAR 可被「什麼都拒」刷滿，只報嘗試率可被「什麼都答」刷滿（後者即無來源幻覺來源）；insufficient 判定正確率是兩者的加權混合，會被題集組成掩蓋。任何拒答相關改動（資格判定、prompt 契約、檢索增強）的驗收，必須同時給出兩數、分子分母與題集組成（可答／不可答題數、out-of-corpus 比例），且與改動前同題集對照；分母為零時報告顯示未量測，不造假數字。嘗試率分子是「帶引用回答」，須以 Ask 管線 outcome 量測（檢索-only 投影無引用，不適用）。目標值在真實題集首測後依基線定相對門檻，不引用文獻百分比為目標。
 
 本機執行範例驗證：
 
@@ -68,6 +72,14 @@ mvn test -Dtest=HistoricalEvalHarnessTest
 ```
 
 真實量測時，在本機以同一 harness 對自己的 workspace 跑 fixture（runner 對每題呼叫檢索或 Ask 管線並投影 outcome），報告存回 `historical-eval-local/`，只把聚合數字帶出本機。
+
+### 檢索增強壓低拒答率的守則（#788）
+
+檢索越「努力」，不可答題越容易被湊出看似相關的證據，CAR 隨之下降，且常被 recall 上升掩蓋：
+
+- **iterative RAG（多輪檢索／自我修正迴圈）**：迭代上限與停止條件必須包含「證據仍不足 → 拒答」出口，且與首輪拒答同等地位，不因已迭代而降低證據門檻；每輪證據仍須通過同一資格判定，不因累積量大放寬相關性；導入前後同題集成對量測，CAR 下降即視為退步，即使 recall 上升。
+- **query rewriting ＋ reranking**：資格判定不得只依 rerank 分數，須保留與原始問題的對應檢查（證據支撐的是原問題核心，不是改寫後問題）；改寫前後證據集差異應可檢視（diagnostics 已有 transformation／rerank outcome，拒答檢視時一併呈現）；任何改寫／rerank 參數調整，驗收含成對指標，不只看 recall@k／MRR。
+- **通用**：CAR 變動必須歸因（題集組成、檢索增強、或閘門門檻），不接受「整體變好」的籠統結論；不以「使用者可以自己判斷」為由放寬拒答——明確拒答本身就是功能。
 
 ## 4. 答案品質人工 rubric
 
@@ -92,5 +104,5 @@ LLM judge 目前**不使用**：它有 egress 與非決定性，且與現行「s
 ## 6. 常態化與 out-of-corpus 結論
 
 - **常態化結論：做，但維持手動 tier。** 建議節奏是每月一次，或在檢索／rerank／chunking 有重大變更前後各跑一次，與 synthetic CI gate 互補；不進 CI、不排程、不自動擷取新題。策展與 label 維護成本在人，這是刻意的——題集代表「我真正關心的問題」，自動化只會稀釋它。
-- **out-of-corpus 比例量測方法**：以策展題集中預期 insufficient 的比例為分子、全部題數為分母（harness 自動計算），並對照管線判定 insufficient 比例與判定正確率，區分「真的庫外」與「庫內但檢索 miss」。這個比例是「使用者顯式無來源回答」是否值得做的量測依據：比例低且誤判少，維持現行 insufficient 死路即可；比例高，才值得開 typed 無來源狀態的工程。
-- **目前限制**：真實比例尚無數字——本環境沒有私人 vault 與歷史提問，範例的 0.3333 是虛構組成。待人工策展 20–30 題並在本機首跑後，才能給出真實 out-of-corpus 比例與是否啟動無來源回答的結論。
+- **out-of-corpus 比例量測方法**：以策展題集中預期 insufficient 的比例為分子、全部題數為分母（harness 自動計算），並對照管線判定 insufficient 比例、判定正確率與成對指標（嘗試率＋CAR），區分「真的庫外」與「庫內但檢索 miss」。
+- **目前限制**：無來源拒答定義、固定文案與成對指標已於 #788 落地；真實比例與成對指標尚無數字——本環境沒有私人 vault 與歷史提問，範例數字是虛構組成。待人工策展 20–30 題並在本機首跑後，才能給出真實 out-of-corpus 比例、嘗試率與 CAR 基線。

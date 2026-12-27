@@ -79,6 +79,43 @@ class HistoricalEvalHarnessTest {
     }
 
     @Test
+    void pairedRefusalMetricsAreReportedTogether() throws Exception {
+        // #788 成對指標（synthetic 範例，只證明計算正確、非真實表現）：
+        // 可答題 4 題中 3 題給出帶引用回答（example-d 誤拒）→ 嘗試率 0.75；
+        // 不可答題 2 題中 1 題正確拒答（example-f 誤答）→ CAR 0.5。
+        HistoricalEvalScorer.Report report = runExample();
+
+        assertThat(report.attemptedCount()).isEqualTo(3);
+        assertThat(report.answerableAttemptRate()).isCloseTo(0.75d, within(1e-9));
+        assertThat(report.correctlyAbstainedCount()).isEqualTo(1);
+        assertThat(report.correctAbstentionRate()).isCloseTo(0.5d, within(1e-9));
+        assertThat(report.toMarkdown())
+                .contains("可答題嘗試率（帶引用回答 3／可答題 4）")
+                .contains("不可答題正確拒答率 CAR（正確拒答 1／不可答題 2）");
+        assertThat(report.toJson())
+                .contains("\"answerableAttemptRate\" : 0.75")
+                .contains("\"correctAbstentionRate\" : 0.5");
+    }
+
+    @Test
+    void pairedMetricsWithZeroDenominatorAreNullNotFabricated() throws Exception {
+        HistoricalEvalFixture onlyAnswerable = parse(
+                "{\"version\":\"historical-eval-v1\",\"cases\":["
+                        + "{\"id\":\"a\",\"question\":\"問\","
+                        + "\"expectedInsufficient\":false,"
+                        + "\"requiredCitations\":[{\"identity\":\"WIKI:a\"}]}]}");
+        HistoricalEvalScorer.Report report = HistoricalEvalScorer.evaluate(
+                onlyAnswerable, 8,
+                evalCase -> new HistoricalEvalScorer.Outcome(
+                        List.of("WIKI:a"), List.of("WIKI:a"), false),
+                identity -> null);
+
+        assertThat(report.answerableAttemptRate()).isEqualTo(1.0d);
+        assertThat(report.correctAbstentionRate()).isNull();
+        assertThat(report.toMarkdown()).contains("分母為零，未量測");
+    }
+
+    @Test
     void reportIsDeterministicAcrossRuns() throws Exception {
         HistoricalEvalScorer.Report first = runExample();
         HistoricalEvalScorer.Report second = runExample();

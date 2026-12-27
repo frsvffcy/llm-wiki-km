@@ -30,6 +30,15 @@
   同內容已有 canonical 時復原為其 DUPLICATE；原檔名被占用時改名不覆寫）；
   未刪除回 409 `DOCUMENT_NOT_DELETED`、保留檔不存在回 409
   `DOCUMENT_RESTORE_UNAVAILABLE`，逾期保留檔於下次移除時清理。
+- 無來源拒答（#788）：Ask 證據不足回 `INSUFFICIENT_EVIDENCE`（正常結果、非錯誤），
+  觸發條件明文定義於 `ai.ask.NoSourceRefusal`——無證據（不呼叫 provider）、
+  證據不支撐問題核心（provider 判定，標準寫入 grounded answer prompt 契約
+  `grounded-answer@v5`）；引用無法成立屬契約違規、回 `FAILED` 而非拒答。
+  回應 additive 帶固定 `refusalMessage`（「知識庫裡沒有足夠來源回答這個問題。」，
+  不由 provider 生成）與 `closestEvidence`（最接近證據的 provenance，
+  不帶 citationId、明確標示未能支撐回答且不列為引用，`citations` 維持空）；
+  非拒答回應不帶這兩個欄位。不做檢索前自動 routing／classifier。
+  MCP `km_ask` 共用同一投影，一併帶出。
 - WIKI 引用開啟入口（#782）：Ask citation 的 WIKI provenance additive 帶
   `knowledgeId`（引用身分 `WIKI:<knowledgeId>` 不變；SOURCE provenance 無此欄位），
   Browser 以原生連結連到閱讀視圖（`#/wiki?knowledgeId=…`），鍵盤可操作；

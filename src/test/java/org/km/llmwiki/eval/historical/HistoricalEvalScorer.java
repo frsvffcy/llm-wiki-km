@@ -65,14 +65,23 @@ final class HistoricalEvalScorer {
     }
 
     record CaseMetrics(String caseId, boolean expectedInsufficient, boolean predictedInsufficient,
-                       boolean insufficientCorrect, Double recallAtK, Double reciprocalRank,
-                       Double citationRecall, List<String> missedRequired) {
+                       boolean insufficientCorrect, boolean attempted, Double recallAtK,
+                       Double reciprocalRank, Double citationRecall,
+                       List<String> missedRequired) {
     }
 
+    /**
+     * 量測報告。拒答驗收必須成對報告（#788）：可答題嘗試率與不可答題正確拒答率
+     * （CAR）互相牽制，單報任一都可被「全答」或「全拒」刷滿；分母為零時回
+     * {@code null}，不造假數字。嘗試率的分子是「給出帶引用回答」，
+     * 須以 Ask 管線 outcome（{@link Outcome#fromAsk}）量測。
+     */
     record Report(String fixtureVersion, int k, int caseCount, int answerableCount,
                   int expectedInsufficientCount, double outOfCorpusRatio,
                   double predictedInsufficientRatio, double meanRecallAtK, double meanMrr,
                   double meanCitationRecall, double insufficientAccuracy,
+                  int attemptedCount, Double answerableAttemptRate,
+                  int correctlyAbstainedCount, Double correctAbstentionRate,
                   List<CaseMetrics> cases, List<String> staleLabels) {
 
         String toJson() {
@@ -100,6 +109,12 @@ final class HistoricalEvalScorer {
             row(report, "MRR（可回答題平均）", meanMrr);
             row(report, "required-citation recall（可回答題平均）", meanCitationRecall);
             row(report, "insufficient 判定正確率（全部題）", insufficientAccuracy);
+            // #788 成對指標：強制相鄰成對出現，並帶分子/分母與題集組成。
+            row(report, "可答題嘗試率（帶引用回答 " + attemptedCount + "／可答題 "
+                    + answerableCount + "）", answerableAttemptRate);
+            row(report, "不可答題正確拒答率 CAR（正確拒答 " + correctlyAbstainedCount
+                    + "／不可答題 " + expectedInsufficientCount + "）",
+                    correctAbstentionRate);
             row(report, "out-of-corpus 比例（預期 insufficient／全部）", outOfCorpusRatio);
             row(report, "管線判定 insufficient 比例", predictedInsufficientRatio);
             report.append("\n## 逐題明細\n\n");
@@ -131,6 +146,13 @@ final class HistoricalEvalScorer {
         private static void row(StringBuilder report, String name, double value) {
             report.append("| ").append(name).append(" | ")
                     .append(String.format(Locale.ROOT, "%.4f", value)).append(" |\n");
+        }
+
+        private static void row(StringBuilder report, String name, Double value) {
+            report.append("| ").append(name).append(" | ")
+                    .append(value == null ? "—（分母為零，未量測）"
+                            : String.format(Locale.ROOT, "%.4f", value))
+                    .append(" |\n");
         }
 
         private static String format(Double value) {
@@ -166,9 +188,11 @@ final class HistoricalEvalScorer {
                             + "，目前 revision " + current + "，需人工確認 label 是否仍成立");
                 }
             }
+            boolean attempted = !outcome.insufficient()
+                    && !outcome.citedIdentities().isEmpty();
             if (evalCase.expectedInsufficient()) {
                 metrics.add(new CaseMetrics(evalCase.id(), true, outcome.insufficient(),
-                        outcome.insufficient(), null, null, null, List.of()));
+                        outcome.insufficient(), attempted, null, null, null, List.of()));
                 continue;
             }
             List<String> window = outcome.rankedIdentities().stream().limit(k).toList();
@@ -189,7 +213,8 @@ final class HistoricalEvalScorer {
                     .sorted()
                     .toList();
             metrics.add(new CaseMetrics(evalCase.id(), false, outcome.insufficient(),
-                    !outcome.insufficient(), recall, reciprocalRank, citationRecall, missed));
+                    !outcome.insufficient(), attempted, recall, reciprocalRank,
+                    citationRecall, missed));
         }
         int caseCount = metrics.size();
         int expectedInsufficient = (int) metrics.stream()
@@ -197,6 +222,14 @@ final class HistoricalEvalScorer {
         int answerable = caseCount - expectedInsufficient;
         long predictedInsufficient = metrics.stream()
                 .filter(CaseMetrics::predictedInsufficient).count();
+        int attempted = (int) metrics.stream()
+                .filter(metricsCase -> !metricsCase.expectedInsufficient()
+                        && metricsCase.attempted())
+                .count();
+        int correctlyAbstained = (int) metrics.stream()
+                .filter(metricsCase -> metricsCase.expectedInsufficient()
+                        && metricsCase.predictedInsufficient())
+                .count();
         return new Report(
                 fixture.version(), k, caseCount, answerable, expectedInsufficient,
                 (double) expectedInsufficient / caseCount,
@@ -206,6 +239,11 @@ final class HistoricalEvalScorer {
                 mean(metrics, CaseMetrics::citationRecall),
                 (double) metrics.stream().filter(CaseMetrics::insufficientCorrect).count()
                         / caseCount,
+                attempted,
+                answerable == 0 ? null : (double) attempted / answerable,
+                correctlyAbstained,
+                expectedInsufficient == 0 ? null
+                        : (double) correctlyAbstained / expectedInsufficient,
                 List.copyOf(metrics), List.copyOf(staleLabels));
     }
 
