@@ -8,8 +8,11 @@ import java.util.TreeSet;
  * WAL-safe backup and restore consistency contract (#418 §G/H).
  *
  * <p>A complete backup is the authoritative set only: {@code vault/},
- * {@code archive/}, the WAL-checkpointed {@code knowledge.db} single file, and
- * required deployment configuration without secrets. Copying the database file
+ * {@code archive/}, and the WAL-checkpointed {@code knowledge.db} single file.
+ * Deployment configuration is included when the operator keeps one; an
+ * ordinary workspace has none (the application defaults to LOCAL_ONLY from
+ * environment variables), so its absence never makes a set incomplete
+ * (#784). Copying the database file
  * alone, copying canonical files alone, or keeping only derived projections
  * never counts as complete. Restore fails closed on partial or corrupt sets,
  * and derived projections (FTS5, vector, graph) must be rebuilt before serving
@@ -36,8 +39,7 @@ public final class BackupConsistencyPolicy {
     private static final Set<String> REQUIRED_FILES = Set.of(
             PersistentStateClassifier.VAULT,
             PersistentStateClassifier.ARCHIVE,
-            PersistentStateClassifier.KNOWLEDGE_DB,
-            PersistentStateClassifier.DEPLOYMENT_CONFIG);
+            PersistentStateClassifier.KNOWLEDGE_DB);
 
     private BackupConsistencyPolicy() {
     }
@@ -58,9 +60,6 @@ public final class BackupConsistencyPolicy {
         }
         if (!manifest.databaseIncluded()) {
             return invalid("Backup set is missing the authoritative database.");
-        }
-        if (!manifest.deploymentConfigIncluded()) {
-            return invalid("Backup set is missing required deployment configuration.");
         }
         if (!manifest.walCheckpointed()) {
             return invalid("SQLite WAL must be checkpointed before copying the database file.");
@@ -88,6 +87,14 @@ public final class BackupConsistencyPolicy {
             Long size = restoredFileSizes.get(required);
             if (size == null || size <= 0) {
                 missing.add(required);
+            }
+        }
+        // A manifest claiming deployment config must actually carry it;
+        // absence is only complete when the manifest says so (#784).
+        if (manifest.deploymentConfigIncluded()) {
+            Long size = restoredFileSizes.get(PersistentStateClassifier.DEPLOYMENT_CONFIG);
+            if (size == null || size <= 0) {
+                missing.add(PersistentStateClassifier.DEPLOYMENT_CONFIG);
             }
         }
         if (!missing.isEmpty()) {
