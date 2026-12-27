@@ -66,6 +66,7 @@ Current／legacy／evaluation／guide 採用可見頁首標記，至少可辨識
 - 新手 5–10 分鐘導覽：[guides/getting-started-zh-TW.md](guides/getting-started-zh-TW.md)
 - 下載已發布版（最新 v0.3.3，不需 Maven 建置）：[GitHub Releases](https://github.com/frsvffcy/llm-wiki-km/releases)；版本紀錄見 [release/v0.3.3-release-notes.md](release/v0.3.3-release-notes.md)（已正式發布）
 - 全離線 Ask／本機模型設定：[guides/local-openai-compatible-provider-zh-TW.md](guides/local-openai-compatible-provider-zh-TW.md)
+- 任務指南（備份／還原、升級、疑難排解、provider 設定現況）：[guides/operations-zh-TW.md](guides/operations-zh-TW.md)
 - 外部 agent 邊界與 Worklog 慣例：[guides/external-agent-rules-zh-TW.md](guides/external-agent-rules-zh-TW.md)
 - 每日日誌與 after-action 輕量慣例：[guides/daily-journal-zh-TW.md](guides/daily-journal-zh-TW.md)
 - 歷史問題評估集（local-only 手動量測）：[guides/historical-eval-set-zh-TW.md](guides/historical-eval-set-zh-TW.md)

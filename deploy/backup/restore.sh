@@ -18,7 +18,13 @@ fail() { echo "restore refused: $1" >&2; exit 1; }
 grep -q '^vault=included$' "$ARTIFACT/MANIFEST.txt" || fail "vault is missing"
 grep -q '^archive=included$' "$ARTIFACT/MANIFEST.txt" || fail "archive is missing"
 grep -q '^database=included$' "$ARTIFACT/MANIFEST.txt" || fail "database is missing"
-grep -q '^deployment-config=included$' "$ARTIFACT/MANIFEST.txt" || fail "deployment config is missing"
+if grep -q '^deployment-config=included$' "$ARTIFACT/MANIFEST.txt"; then
+  DEPLOYMENT_CONFIG="included"
+elif grep -q '^deployment-config=absent-default$' "$ARTIFACT/MANIFEST.txt"; then
+  DEPLOYMENT_CONFIG="absent-default"
+else
+  fail "deployment config state is missing"
+fi
 grep -q '^secrets=excluded$' "$ARTIFACT/MANIFEST.txt" || fail "secret boundary is unclear"
 grep -q '^derived-only=no$' "$ARTIFACT/MANIFEST.txt" || fail "derived-only set is never complete"
 
@@ -36,7 +42,10 @@ cp -a "$ARTIFACT/archive" "$TARGET_ROOT/archive"
 mkdir -p "$TARGET_ROOT/data"
 cp -a "$ARTIFACT/data/knowledge.db" "$TARGET_ROOT/data/knowledge.db"
 mkdir -p "$TARGET_ROOT/config"
-cp -a "$ARTIFACT/config/deployment.yml" "$TARGET_ROOT/config/deployment.yml"
+if [ "$DEPLOYMENT_CONFIG" = "included" ]; then
+  [ -s "$ARTIFACT/config/deployment.yml" ] || fail "deployment config file is missing or empty"
+  cp -a "$ARTIFACT/config/deployment.yml" "$TARGET_ROOT/config/deployment.yml"
+fi
 for dir in logs temp inbox; do mkdir -p "$TARGET_ROOT/$dir"; done
 
 cat <<EOF

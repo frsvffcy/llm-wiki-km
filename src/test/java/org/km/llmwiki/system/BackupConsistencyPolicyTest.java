@@ -116,4 +116,31 @@ class BackupConsistencyPolicyTest {
         assertThat(validation.reason())
                 .doesNotContain("/", "sk-", "Bearer", "RID", "jdbc:", "SELECT");
     }
+
+    @Test
+    void absentDeploymentConfigIsCompleteForOrdinaryWorkspace() {
+        // #784: an ordinary workspace has no deployment.yml (LOCAL_ONLY
+        // default); absence must not refuse backup or restore.
+        BackupConsistencyPolicy.BackupManifest ordinary =
+                new BackupConsistencyPolicy.BackupManifest(
+                        true, true, true, false, true, true, false);
+        Map<String, Long> sizes = Map.of(
+                PersistentStateClassifier.VAULT, 128L,
+                PersistentStateClassifier.ARCHIVE, 128L,
+                PersistentStateClassifier.KNOWLEDGE_DB, 4096L);
+
+        assertThat(BackupConsistencyPolicy.validateForBackup(ordinary).valid()).isTrue();
+        assertThat(BackupConsistencyPolicy.validateForRestore(ordinary, sizes).valid()).isTrue();
+    }
+
+    @Test
+    void claimedDeploymentConfigMissingFromRestoreFailsClosed() {
+        Map<String, Long> sizes = Map.of(
+                PersistentStateClassifier.VAULT, 128L,
+                PersistentStateClassifier.ARCHIVE, 128L,
+                PersistentStateClassifier.KNOWLEDGE_DB, 4096L);
+
+        assertThat(BackupConsistencyPolicy.validateForRestore(complete(), sizes).valid())
+                .isFalse();
+    }
 }
