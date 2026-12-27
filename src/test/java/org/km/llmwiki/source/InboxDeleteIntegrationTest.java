@@ -42,7 +42,10 @@ class InboxDeleteIntegrationTest extends IsolatedIntegrationTest {
                 .andExpect(status().isNoContent());
 
         assertThat(root.resolve("inbox").resolve("doomed.txt")).doesNotExist();
-        assertThat(stagedDeleteFileCount(root)).isZero();
+        // #786：staged 檔保留供復原，不再於提交後刪除。
+        assertThat(stagedDeleteFileCount(root)).isEqualTo(1);
+        assertThat(root.resolve("temp").resolve("delete-" + documentId + "-doomed.txt"))
+                .content().isEqualTo("content of doomed.txt");
 
         String status = db().sql("SELECT status FROM document WHERE id = :id")
                 .param("id", documentId)
@@ -396,6 +399,140 @@ class InboxDeleteIntegrationTest extends IsolatedIntegrationTest {
                 .param("id", duplicateId).query(Long.class).single()).isEqualTo(canonicalId);
 
         doCallRealMethod().when(documentRepository).repointDuplicates(canonicalId, duplicateId);
+    }
+
+    @Test
+    void restoreReturnsRemovedPendingDocumentToInbox() throws Exception {
+        Path root = createWorkspace();
+        long documentId = upload(root, "undo.txt");
+
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", documentId))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", documentId))
+                .andExpect(status().isNoContent());
+
+        assertThat(root.resolve("inbox").resolve("undo.txt"))
+                .content().isEqualTo("content of undo.txt");
+        assertThat(stagedDeleteFileCount(root)).isZero();
+        assertThat(db().sql("SELECT status FROM document WHERE id = :id")
+                .param("id", documentId).query(String.class).single()).isEqualTo("PENDING");
+
+        mockMvc.perform(get("/api/v1/inbox"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].fileName").value("undo.txt"));
+    }
+
+    @Test
+    void restoringCanonicalAfterPromotionBecomesDuplicateOfSuccessor() throws Exception {
+        Path root = createWorkspace();
+        Files.writeString(root.resolve("inbox").resolve("base.txt"), "shared");
+        mockMvc.perform(post("/api/v1/inbox/rescan")).andExpect(status().isOk());
+        Files.writeString(root.resolve("inbox").resolve("copy.txt"), "shared");
+        mockMvc.perform(post("/api/v1/inbox/rescan")).andExpect(status().isOk());
+        long baseId = db().sql("SELECT id FROM document WHERE file_name = 'base.txt'")
+                .query(Long.class).single();
+        long copyId = db().sql("SELECT id FROM document WHERE file_name = 'copy.txt'")
+                .query(Long.class).single();
+
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", baseId))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", baseId))
+                .andExpect(status().isNoContent());
+
+        assertThat(root.resolve("inbox").resolve("base.txt")).content().isEqualTo("shared");
+        assertThat(db().sql("SELECT status FROM document WHERE id = :id")
+                .param("id", baseId).query(String.class).single()).isEqualTo("DUPLICATE");
+        assertThat(db().sql("SELECT duplicate_of_document_id FROM document WHERE id = :id")
+                .param("id", baseId).query(Long.class).single()).isEqualTo(copyId);
+        Integer canonicals = db().sql("""
+                        SELECT COUNT(*) FROM document
+                        WHERE status NOT IN ('DELETED', 'SUPERSEDED', 'ARCHIVED', 'DUPLICATE')
+                        """).query(Integer.class).single();
+        assertThat(canonicals).isEqualTo(1);
+    }
+
+    @Test
+    void restoringDuplicateKeepsPointingAtCanonical() throws Exception {
+        Path root = createWorkspace();
+        Files.writeString(root.resolve("inbox").resolve("base.txt"), "shared");
+        mockMvc.perform(post("/api/v1/inbox/rescan")).andExpect(status().isOk());
+        Files.writeString(root.resolve("inbox").resolve("copy.txt"), "shared");
+        mockMvc.perform(post("/api/v1/inbox/rescan")).andExpect(status().isOk());
+        long baseId = db().sql("SELECT id FROM document WHERE file_name = 'base.txt'")
+                .query(Long.class).single();
+        long copyId = db().sql("SELECT id FROM document WHERE file_name = 'copy.txt'")
+                .query(Long.class).single();
+
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", copyId))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", copyId))
+                .andExpect(status().isNoContent());
+
+        assertThat(db().sql("SELECT status FROM document WHERE id = :id")
+                .param("id", copyId).query(String.class).single()).isEqualTo("DUPLICATE");
+        assertThat(db().sql("SELECT duplicate_of_document_id FROM document WHERE id = :id")
+                .param("id", copyId).query(Long.class).single()).isEqualTo(baseId);
+    }
+
+    @Test
+    void restoreRejectsNotDeletedMissingRetainedAndForeign() throws Exception {
+        Path root = createWorkspace();
+        long documentId = upload(root, "keep.txt");
+
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", documentId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DOCUMENT_NOT_DELETED"));
+
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", documentId))
+                .andExpect(status().isNoContent());
+        Files.delete(root.resolve("temp").resolve("delete-" + documentId + "-keep.txt"));
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", documentId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DOCUMENT_RESTORE_UNAVAILABLE"));
+        assertThat(db().sql("SELECT status FROM document WHERE id = :id")
+                .param("id", documentId).query(String.class).single()).isEqualTo("DELETED");
+
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", 999_999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DOCUMENT_NOT_FOUND"));
+    }
+
+    @Test
+    void restoreAllocatesFreeNameWhenOriginalNameTaken() throws Exception {
+        Path root = createWorkspace();
+        long documentId = upload(root, "same.txt");
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", documentId))
+                .andExpect(status().isNoContent());
+        Files.writeString(root.resolve("inbox").resolve("same.txt"), "new occupant");
+
+        mockMvc.perform(post("/api/v1/inbox/files/{id}/restore", documentId))
+                .andExpect(status().isNoContent());
+
+        assertThat(root.resolve("inbox").resolve("same.txt")).content().isEqualTo("new occupant");
+        assertThat(root.resolve("inbox").resolve("same-1.txt"))
+                .content().isEqualTo("content of same.txt");
+        assertThat(db().sql("SELECT source_path FROM document WHERE id = :id")
+                .param("id", documentId).query(String.class).single())
+                .isEqualTo("inbox/same-1.txt");
+    }
+
+    @Test
+    void expiredRetainedDeleteIsPurgedOnNextDelete() throws Exception {
+        Path root = createWorkspace();
+        long firstId = upload(root, "old.txt");
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", firstId))
+                .andExpect(status().isNoContent());
+        Path retained = root.resolve("temp").resolve("delete-" + firstId + "-old.txt");
+        Files.setLastModifiedTime(retained, java.nio.file.attribute.FileTime.from(
+                java.time.Instant.now().minus(java.time.Duration.ofDays(8))));
+
+        long secondId = upload(root, "fresh.txt");
+        mockMvc.perform(delete("/api/v1/inbox/files/{id}", secondId))
+                .andExpect(status().isNoContent());
+
+        assertThat(retained).doesNotExist();
+        assertThat(root.resolve("temp").resolve("delete-" + secondId + "-fresh.txt"))
+                .isRegularFile();
     }
 
     private long stagedDeleteFileCount(Path root) throws Exception {

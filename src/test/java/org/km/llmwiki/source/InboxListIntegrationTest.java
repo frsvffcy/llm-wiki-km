@@ -170,6 +170,35 @@ class InboxListIntegrationTest extends IsolatedIntegrationTest {
     }
 
     @Test
+    void filtersByUsabilityReadyToUse() throws Exception {
+        createWorkspace();
+        mockMvc.perform(multipart("/api/v1/inbox/files")
+                        .file(new MockMultipartFile("file", "ready.txt", "text/plain",
+                                "可搜尋內容 usability-filter-token".getBytes(StandardCharsets.UTF_8)))
+                        .param("autoProcess", "true"))
+                .andExpect(status().isCreated());
+        awaitIngestProcessingTasks();
+        upload("waiting.txt");
+
+        mockMvc.perform(get("/api/v1/inbox").param("usability", "READY_TO_USE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].fileName").value("ready.txt"))
+                .andExpect(jsonPath("$.data[0].usability.status").value("READY_TO_USE"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+
+        mockMvc.perform(get("/api/v1/inbox").param("usability", "NOT_PROCESSED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].fileName").value("waiting.txt"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+
+        mockMvc.perform(get("/api/v1/inbox").param("usability", "NOT_A_USABILITY"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
     void rejectsInvalidFiltersAndPagination() throws Exception {
         createWorkspace();
 

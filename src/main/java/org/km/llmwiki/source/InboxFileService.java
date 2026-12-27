@@ -34,6 +34,9 @@ public class InboxFileService {
 
     private static final Logger log = LoggerFactory.getLogger(InboxFileService.class);
     private static final int MAX_NAME_ALLOCATION_ATTEMPTS = 10_000;
+    /** 移除復原保留期（#786）：staged 檔案保留 7 天，逾期的在下次移除時清理。 */
+    static final java.time.Duration RESTORE_RETENTION = java.time.Duration.ofDays(7);
+    private static final String STAGED_DELETE_PREFIX = "delete-";
     private static final Set<String> DELETABLE_STATUSES = java.util.Set.of(
             DocumentStatus.PENDING.name(),
             DocumentStatus.FAILED.name(),
@@ -165,10 +168,12 @@ public class InboxFileService {
      * Consistency model: the physical file is first moved (atomic rename) into the workspace
      * {@code temp/} staging directory; only then is the database row soft-deleted. If the database
      * update or transaction commit fails, the staged file is restored to its original inbox location
-     * so no state change survives. The staged copy is discarded only after a successful transaction
-     * commit. A crash between the move
-     * and the database update leaves at most an unreferenced file under {@code temp/}; a later
-     * rescan reconciles the missing-inbox state through its removed-document detection.
+     * so no state change survives. After a successful commit the staged copy is retained under a
+     * deterministic {@code delete-{documentId}-{fileName}} name for the restore window (#786,
+     * {@link #RESTORE_RETENTION}); expired retained copies are purged opportunistically on the
+     * next delete. A crash between the move and the database update leaves at most an
+     * unreferenced file under {@code temp/}; a later rescan reconciles the missing-inbox state
+     * through its removed-document detection.
      */
     @org.springframework.transaction.annotation.Transactional
     public void delete(long documentId) {
@@ -209,8 +214,9 @@ public class InboxFileService {
         Path staged;
         try {
             Files.createDirectories(stagingDirectory);
+            purgeExpiredRetainedDeletes(stagingDirectory);
             Path stagingTarget = stagingDirectory.resolve(
-                    "delete-" + java.util.UUID.randomUUID() + "-" + target.getFileName());
+                    stagedDeleteName(documentId, target.getFileName().toString()));
             staged = moveToStaging(target, stagingTarget);
         } catch (IOException exception) {
             throw new IllegalStateException("Could not stage inbox file for deletion", exception);
@@ -223,6 +229,113 @@ public class InboxFileService {
             promoteSuccessorFor(workspace.id(), documentId,
                     Path.of(workspace.rootPath()).toAbsolutePath().normalize());
         }
+    }
+
+    /**
+     * 移除復原（#786 F14）：把保留期內的 staged 檔案移回 inbox 並還原生命週期。
+     * 重複群組不變量以當下狀態重建：同內容已有現行 canonical（例如移除 canonical
+     * 時已晉升的 successor）則復原為其 DUPLICATE，否則復原為 PENDING canonical；
+     * 不產生兩份 canonical。原檔名已被新文件占用時以 {@code -1} 後綴改名，不覆寫。
+     * 未刪除或保留檔不存在為 typed 409 fail-closed，不改任何狀態。
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public void restore(long documentId) {
+        WorkspaceResponse workspace = workspaceService.findActiveWithoutValidation()
+                .orElseThrow(NoActiveWorkspaceException::new);
+        DocumentDeletionView document = documentRepository.findDeletionView(workspace.id(), documentId)
+                .orElseThrow(() -> new DocumentNotFoundException(documentId));
+        if (!DocumentStatus.DELETED.name().equals(document.status())) {
+            throw new DocumentNotRestorableException(documentId,
+                    DocumentNotRestorableException.Reason.NOT_DELETED);
+        }
+
+        Path relativeSource = Path.of(document.sourcePath());
+        String fileName = relativeSource.getFileName().toString();
+        Path staged = Path.of(workspace.rootPath()).resolve("temp")
+                .resolve(stagedDeleteName(documentId, fileName));
+        if (Files.isSymbolicLink(staged) || !Files.isRegularFile(staged)) {
+            throw new DocumentNotRestorableException(documentId,
+                    DocumentNotRestorableException.Reason.RETAINED_FILE_MISSING);
+        }
+
+        Path lexicalTarget = Path.of(workspace.rootPath()).toAbsolutePath().normalize()
+                .resolve(document.sourcePath()).normalize();
+        Path targetParentReal;
+        try {
+            targetParentReal = lexicalTarget.getParent().toRealPath();
+        } catch (IOException exception) {
+            throw new IllegalArgumentException(
+                    "document path parent does not resolve inside the workspace inbox: "
+                            + document.sourcePath(), exception);
+        }
+        if (!targetParentReal.startsWith(inboxRealPath(workspace))) {
+            throw new IllegalArgumentException(
+                    "document path escapes the workspace inbox: " + document.sourcePath());
+        }
+
+        Path target = allocateFreeTarget(targetParentReal, fileName);
+        String restoredFileName = target.getFileName().toString();
+        Path relativeParent = relativeSource.getParent();
+        String restoredSourcePath = relativeParent == null
+                ? restoredFileName
+                : relativeParent.resolve(restoredFileName).toString().replace('\\', '/');
+
+        var canonical = documentRepository.findCanonicalByWorkspaceAndSha256(
+                workspace.id(), document.sha256());
+        String restoredStatus = canonical.isPresent()
+                ? DocumentStatus.DUPLICATE.name()
+                : DocumentStatus.PENDING.name();
+        Long duplicateOf = canonical.map(DocumentSummary::id).orElse(null);
+
+        try {
+            moveFromStaging(staged, target);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not restore staged inbox file", exception);
+        }
+        registerRestoreRollback(staged, target);
+        documentRepository.restoreDocument(documentId, restoredStatus, duplicateOf,
+                restoredSourcePath, restoredFileName);
+    }
+
+    private static Path allocateFreeTarget(Path directory, String fileName) {
+        String base = fileName;
+        String extension = "";
+        int dot = fileName.lastIndexOf('.');
+        if (dot > 0) {
+            base = fileName.substring(0, dot);
+            extension = fileName.substring(dot);
+        }
+        for (int attempt = 0; attempt < MAX_NAME_ALLOCATION_ATTEMPTS; attempt++) {
+            String candidateName = attempt == 0 ? fileName : base + "-" + attempt + extension;
+            Path candidate = directory.resolve(candidateName);
+            if (!Files.exists(candidate) && !Files.isSymbolicLink(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("Could not allocate a free inbox slot for: " + fileName);
+    }
+
+    private static void moveFromStaging(Path staged, Path target) throws IOException {
+        try {
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException exception) {
+            Files.move(staged, target);
+        }
+    }
+
+    private static void registerRestoreRollback(Path staged, Path restoredLocation) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("Restore staging requires an active transaction synchronization");
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == TransactionSynchronization.STATUS_COMMITTED) {
+                    return;
+                }
+                restoreFromStaging(restoredLocation, staged);
+            }
+        });
     }
 
     private void promoteSuccessorFor(long workspaceId, long deletedCanonicalId, Path root) {
@@ -240,12 +353,41 @@ public class InboxFileService {
     }
 
     private static Path moveToStaging(Path target, Path stagingTarget) throws IOException {
+        // 同 documentId 的既有 staged 檔只可能是先前 crash 的孤兒（文件目前未刪除），
+        // 以本次移除的檔案取代，避免確定性命名碰撞使移除失敗。
         try {
-            Files.move(target, stagingTarget, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(target, stagingTarget,
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException exception) {
-            Files.move(target, stagingTarget);
+            Files.move(target, stagingTarget, StandardCopyOption.REPLACE_EXISTING);
         }
         return stagingTarget;
+    }
+
+    private static String stagedDeleteName(long documentId, String fileName) {
+        return STAGED_DELETE_PREFIX + documentId + "-" + fileName;
+    }
+
+    /** 清理逾保留期的 staged 移除檔（#786）；best-effort，失敗只記錄不擋移除。 */
+    private static void purgeExpiredRetainedDeletes(Path stagingDirectory) {
+        java.time.Instant cutoff = java.time.Instant.now().minus(RESTORE_RETENTION);
+        try (var entries = Files.list(stagingDirectory)) {
+            entries.filter(path -> path.getFileName().toString().startsWith(STAGED_DELETE_PREFIX))
+                    .filter(path -> !Files.isSymbolicLink(path) && Files.isRegularFile(path))
+                    .forEach(path -> {
+                        try {
+                            if (Files.getLastModifiedTime(path).toInstant().isBefore(cutoff)) {
+                                Files.deleteIfExists(path);
+                            }
+                        } catch (IOException purgeFailure) {
+                            log.warn("Expired retained delete file could not be purged: {}",
+                                    path, purgeFailure);
+                        }
+                    });
+        } catch (IOException listFailure) {
+            log.warn("Retained delete purge could not list {}: {}",
+                    stagingDirectory, listFailure.toString());
+        }
     }
 
     private static void registerStagedFileLifecycle(Path staged, Path originalLocation) {
@@ -253,14 +395,7 @@ public class InboxFileService {
             throw new IllegalStateException("Delete staging requires an active transaction synchronization");
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    Files.deleteIfExists(staged);
-                } catch (IOException cleanupFailure) {
-                    log.error("Delete committed, but staged file could not be removed: {}", staged, cleanupFailure);
-                }
-            }
+            // 提交成功後 staged 檔保留供復原（#786），不刪除；逾期由下次移除清理。
 
             @Override
             public void afterCompletion(int status) {

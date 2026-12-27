@@ -33,7 +33,7 @@ org.km.llmwiki
 | 能力 | Package 歸屬 | 公開 API 持有者（如有） | 持久化歸屬 | 可執行權威來源 |
 | --- | --- | --- | --- | --- |
 | 工作區 lifecycle／layout | `workspace/` | `WorkspaceController` | `workspace`（Flyway） | Controllers＋tests；Flyway |
-| Inbox 上傳／rescan／soft-delete | `source/` | `InboxController` | `document` | Controllers＋tests；Flyway |
+| Inbox 上傳／rescan／soft-delete／移除復原／可用狀態篩選 | `source/` | `InboxController`（`POST /api/v1/inbox/files/{id}/restore`、`GET /api/v1/inbox?usability=`） | `document` | Controllers＋tests；Flyway；#786（staged 保留 7 天、readiness 權威篩選） |
 | 網頁剪藏進 inbox | `source/` | `InboxController`（`POST /api/v1/inbox/clips`）＋`WebClipFetcher` SSRF 防護 | `document.source_url`（V38） | #764；Refs #736；使用者觸發 egress、綁定已驗證位址、typed 失敗不留空殼 |
 | Tika extraction／有界預覽 | `source/` | `DocumentExtractionController` | `document_extracted_content` | #287；Flyway |
 | Chunking／locator | `source/` | `SourceChunkController` | `source_chunk`（含 `chunk_policy_version`，V29） | ChunkingPolicy；Flyway |

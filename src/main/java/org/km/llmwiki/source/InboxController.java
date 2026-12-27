@@ -39,10 +39,11 @@ public class InboxController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String parseStatus,
             @RequestParam(required = false) String extension,
+            @RequestParam(required = false) String usability,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return inboxListService.list(status, parseStatus, extension, sort, page, size);
+        return inboxListService.list(status, parseStatus, extension, usability, sort, page, size);
     }
 
     /** Active-workspace display/readiness projection used by the document-scoped Ask UI. */
@@ -59,6 +60,14 @@ public class InboxController {
     public org.springframework.http.ResponseEntity<Void> delete(
             @org.springframework.web.bind.annotation.PathVariable long documentId) {
         inboxFileService.delete(documentId);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
+    /** 移除復原（#786 F14）：還原保留期內的軟刪除文件；失敗為 typed 409。 */
+    @PostMapping("/files/{documentId}/restore")
+    public org.springframework.http.ResponseEntity<Void> restore(
+            @org.springframework.web.bind.annotation.PathVariable long documentId) {
+        inboxFileService.restore(documentId);
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 

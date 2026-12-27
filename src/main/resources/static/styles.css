@@ -824,6 +824,14 @@ button:disabled {
   margin-top: var(--space-3);
 }
 .inbox-page-info { color: var(--foreground-muted); font-size: 0.9rem; }
+.inbox-undo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.inbox-undo[hidden] { display: none; }
 
 .preview-chunks { list-style: none; margin: 0; padding: 0; }
 .preview-chunk { padding: 10px 0; border-bottom: 1px solid var(--border); }
