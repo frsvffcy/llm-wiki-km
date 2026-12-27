@@ -22,6 +22,10 @@
   改寫查詢才命中的項目為 null）；頂層 `rerank` 為同一 second-stage rerank policy 的唯讀
   投影（`policyVersion`／`status`／`noOpReason` 與每項目重新排序前後 ordinal），
   最終證據順序維持重新排序前的交接順序。不暴露 raw score。
+- WIKI 引用開啟入口（#782）：Ask citation 的 WIKI provenance additive 帶
+  `knowledgeId`（引用身分 `WIKI:<knowledgeId>` 不變；SOURCE provenance 無此欄位），
+  Browser 以原生連結連到閱讀視圖（`#/wiki?knowledgeId=…`），鍵盤可操作；
+  `knowledgeId` 缺席時不顯示入口。MCP `km_ask` 共用同一投影，一併帶出。
 - 系統時間暴露與 opt-in 範圍過濾（#751）：Search 結果、Ask citation provenance
   與 Inspector 最終證據 additive 帶系統時間——知識頁為 `publishedAt`
   （目前版本發佈時間）、來源文件為 `ingestedAt`（入庫時間）；兩者都是系統

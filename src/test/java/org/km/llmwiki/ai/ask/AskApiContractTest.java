@@ -146,6 +146,32 @@ class AskApiContractTest {
         assertThat(response.citations()).hasSize(1);
         assertThat(response.citations().getFirst().provenance().path()).isNull();
         assertThat(response.citations().getFirst().provenance().title()).isEqualTo("Security");
+        assertThat(response.citations().getFirst().provenance().knowledgeId()).isNull();
+    }
+
+    @Test
+    void responseProjectionExposesWikiKnowledgeIdAdditivelyForOpenEntry() {
+        AskCitation wiki = new AskCitation("E1", org.km.llmwiki.rag.EvidenceKind.WIKI,
+                "WIKI:page-1", "hash-wiki",
+                new org.km.llmwiki.ai.answer.AnswerContextProvenance.Wiki(
+                        "Page", "vault/page.md", 2, "2026-12-01T00:00:00Z", "page-1"));
+        AskCitation source = new AskCitation("E2",
+                org.km.llmwiki.rag.EvidenceKind.SOURCE_CHUNK,
+                "SOURCE_CHUNK:42", "hash-source",
+                new org.km.llmwiki.ai.answer.AnswerContextProvenance.Source(
+                        "design.pdf", 900L, 42L, 3, 17, null, null));
+        AskResult result = new AskResult(AskStatus.ANSWERED,
+                java.util.Optional.of("safe answer"), java.util.List.of(wiki, source),
+                java.util.List.of(wiki, source), java.util.Optional.empty(),
+                java.util.Optional.empty(), java.util.Optional.empty(),
+                new AskExecutionMetadata(2, 2, 4, false));
+
+        AskApiResponse response = AskApiResponse.from(result);
+
+        assertThat(response.citations().get(0).provenance().knowledgeId()).isEqualTo("page-1");
+        assertThat(response.citations().get(0).provenance().title()).isEqualTo("Page");
+        assertThat(response.citations().get(1).provenance().knowledgeId()).isNull();
+        assertThat(response.citations().get(1).provenance().sourceChunkId()).isEqualTo(42L);
     }
 
     @Test

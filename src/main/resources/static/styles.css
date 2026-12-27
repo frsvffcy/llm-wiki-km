@@ -452,7 +452,8 @@ button:disabled {
   padding-left: 1.25rem;
 }
 
-.citation-locate {
+.citation-locate,
+.citation-open {
   display: inline-flex;
   width: auto;
   max-width: 100%;

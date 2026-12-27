@@ -429,6 +429,16 @@ export function renderAskResponse(elements, payload, documentRef = document) {
       provenanceTitle(citationData.provenance));
     const details = provenanceDetails(citationData.provenance).join(" · ");
     appendTextElement(documentRef, content, "p", "citation-meta", details);
+    const knowledgeId = citationData.provenance && citationData.provenance.knowledgeId;
+    if (citationData.evidenceKind === "WIKI"
+        && typeof knowledgeId === "string" && knowledgeId.trim()) {
+      // #782：WIKI 引用開啟閱讀入口；原生連結鍵盤可操作，缺編號不顯示假入口。
+      const open = documentRef.createElement("a");
+      open.className = "citation-open";
+      open.textContent = "開啟知識頁面";
+      open.setAttribute("href", `#/wiki?knowledgeId=${encodeURIComponent(knowledgeId.trim())}`);
+      content.append(open);
+    }
     const chunkId = citationData.provenance && citationData.provenance.sourceChunkId;
     if (citationData.evidenceKind === "SOURCE_CHUNK" && chunkId) {
       const locate = documentRef.createElement("button");
