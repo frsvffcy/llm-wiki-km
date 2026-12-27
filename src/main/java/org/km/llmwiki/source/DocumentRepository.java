@@ -311,14 +311,52 @@ public class DocumentRepository {
     }
 
     public Optional<DocumentDeletionView> findDeletionView(long workspaceId, long documentId) {
-        return dsl.select(DOCUMENT.ID, DOCUMENT.SOURCE_PATH, DOCUMENT.STATUS)
+        return dsl.select(DOCUMENT.ID, DOCUMENT.SOURCE_PATH, DOCUMENT.STATUS,
+                        DOCUMENT.SHA256, DOCUMENT.DUPLICATE_OF_DOCUMENT_ID)
                 .from(DOCUMENT)
                 .where(DOCUMENT.WORKSPACE_ID.eq((int) workspaceId))
                 .and(DOCUMENT.ID.eq((int) documentId))
                 .fetchOptional(r -> new DocumentDeletionView(
                         r.get(DOCUMENT.ID).longValue(),
                         r.get(DOCUMENT.SOURCE_PATH),
-                        r.get(DOCUMENT.STATUS)));
+                        r.get(DOCUMENT.STATUS),
+                        r.get(DOCUMENT.SHA256),
+                        r.get(DOCUMENT.DUPLICATE_OF_DOCUMENT_ID) == null
+                                ? null
+                                : r.get(DOCUMENT.DUPLICATE_OF_DOCUMENT_ID).longValue()));
+    }
+
+    /**
+     * 同內容的現行 canonical（#786 復原用）：排除 DELETED／SUPERSEDED／DUPLICATE，
+     * 避免復原文件指向另一份 DUPLICATE 而破壞重複群組不變量。
+     */
+    public Optional<DocumentSummary> findCanonicalByWorkspaceAndSha256(long workspaceId, String sha256) {
+        return dsl.select(DOCUMENT.ID, DOCUMENT.SOURCE_PATH, DOCUMENT.SHA256)
+                .from(DOCUMENT)
+                .where(DOCUMENT.WORKSPACE_ID.eq((int) workspaceId))
+                .and(DOCUMENT.SHA256.eq(sha256))
+                .and(DOCUMENT.STATUS.notIn("DELETED", "SUPERSEDED", "DUPLICATE"))
+                .orderBy(DOCUMENT.ID.asc())
+                .limit(1)
+                .fetchOptional(r -> new DocumentSummary(
+                        r.get(DOCUMENT.ID).longValue(),
+                        r.get(DOCUMENT.SOURCE_PATH),
+                        r.get(DOCUMENT.SHA256)));
+    }
+
+    /** 移除復原（#786）：還原生命週期狀態與（可能因碰撞改名的）inbox 路徑。 */
+    public void restoreDocument(long id, String status, Long duplicateOfDocumentId,
+                                String sourcePath, String fileName) {
+        String now = DateTimeFormatter.ISO_INSTANT.format(Instant.now());
+        dsl.update(DOCUMENT)
+                .set(DOCUMENT.STATUS, status)
+                .set(DOCUMENT.DUPLICATE_OF_DOCUMENT_ID,
+                        duplicateOfDocumentId == null ? null : duplicateOfDocumentId.intValue())
+                .set(DOCUMENT.SOURCE_PATH, sourcePath)
+                .set(DOCUMENT.FILE_NAME, fileName)
+                .set(DOCUMENT.UPDATED_AT, now)
+                .where(DOCUMENT.ID.eq((int) id))
+                .execute();
     }
 
     public List<DocumentSummary> findCurrentDuplicatesOf(long workspaceId, long canonicalDocumentId) {

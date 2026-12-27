@@ -59,6 +59,11 @@ function uiElements() {
     filterForm: new FakeElement("form"),
     statusFilter: new FakeElement("select"),
     parseStatusFilter: new FakeElement("select"),
+    usabilityFilter: new FakeElement("select"),
+    undoBar: new FakeElement("div"),
+    undoText: new FakeElement("span"),
+    undoButton: new FakeElement("button"),
+    undoDismiss: new FakeElement("button"),
     list: new FakeElement("ul"),
     empty: new FakeElement("p"),
     hint: new FakeElement("p"),
@@ -86,6 +91,7 @@ function uiElements() {
     previewClose: new FakeElement("button")
   };
   elements.previewPanel.hidden = true;
+  elements.undoBar.hidden = true;
   return elements;
 }
 
@@ -1201,4 +1207,81 @@ test("double nextPage while loading advances one page and marks busy (#768 AC-02
   assert.equal(calls.length, 1);
   assert.match(calls[0], /page=1/u);
   assert.equal(elements.list["attr_aria-busy"], "false");
+});
+
+test("usability filter sends READY_TO_USE axis to backend (#786 AC-01)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), method: options?.method });
+    return jsonResponse(true, 200, {
+      data: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 }
+    });
+  };
+  const controller = createInboxController(elements, fetchImpl, fakeDocument());
+  elements.usabilityFilter.value = "READY_TO_USE";
+  await controller.applyFilter({ preventDefault() {} });
+  assert.equal(calls.at(-1).url,
+    "/api/v1/inbox?page=0&size=20&usability=READY_TO_USE");
+
+  controller.reset();
+  assert.equal(elements.usabilityFilter.value, "");
+});
+
+test("remove shows undo entry; restore posts and refreshes (#786 AC-01)", async () => {
+  const elements = uiElements();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), method: options?.method });
+    if (options?.method === "DELETE" || String(url).endsWith("/restore")) {
+      return { ok: true, status: 204, json: async () => null };
+    }
+    return jsonResponse(true, 200, {
+      data: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 }
+    });
+  };
+  const controller = createInboxController(elements, fetchImpl, fakeDocument());
+
+  await controller.remove(7, "gone.pdf");
+  assert.equal(elements.undoBar.hidden, false);
+  assert.match(elements.undoText.textContent, /gone\.pdf/u);
+  assert.equal(elements.undoButton["attr_aria-label"], "復原移除「gone.pdf」");
+  assert.ok(elements.undoButton.focusCount >= 1,
+    "focus must move to the undo button after removal");
+
+  await elements.undoButton.handlers.get("click")();
+  assert.ok(calls.some(call =>
+    call.url === "/api/v1/inbox/files/7/restore" && call.method === "POST"));
+  assert.equal(elements.undoBar.hidden, true);
+  assert.match(elements.hint.textContent, /已復原「gone\.pdf」/u);
+});
+
+test("restore failure keeps undo entry with typed message; dismiss hides it (#786 AC-01)", async () => {
+  const elements = uiElements();
+  const fetchImpl = async (url, options) => {
+    if (options?.method === "DELETE") {
+      return { ok: true, status: 204, json: async () => null };
+    }
+    if (String(url).endsWith("/restore")) {
+      return jsonResponse(false, 409, {
+        error: { code: "DOCUMENT_RESTORE_UNAVAILABLE", message: "gone" }
+      });
+    }
+    return jsonResponse(true, 200, {
+      data: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 }
+    });
+  };
+  const controller = createInboxController(elements, fetchImpl, fakeDocument());
+
+  await controller.remove(9, "lost.pdf");
+  assert.equal(elements.undoBar.hidden, false);
+
+  await controller.restoreRemoved();
+  assert.equal(elements.undoBar.hidden, false, "failure must keep the undo entry");
+  assert.equal(elements.undoButton.disabled, false, "retry must stay possible");
+  assert.match(elements.hint.textContent, /保留的檔案已不存在/u);
+  assert.match(elements.hint.className, /inline-feedback--error/u);
+
+  controller.dismissUndo();
+  assert.equal(elements.undoBar.hidden, true);
 });

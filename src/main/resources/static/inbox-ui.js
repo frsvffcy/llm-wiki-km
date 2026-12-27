@@ -49,6 +49,15 @@ export const LIFECYCLE_FILTER_STATUSES = Object.freeze(["PENDING", "DUPLICATE"])
 
 export const PARSE_STATUSES = Object.freeze(["PROCESSED", "FAILED", "UNSUPPORTED", "NEED_OCR"]);
 
+/**
+ * 可用狀態篩選軸（#786 F21）：值域與後端 usability 投影列舉一致，
+ * 篩選判定由後端 readiness 權威執行，Browser 不自行推導可用狀態。
+ */
+export const USABILITY_FILTER_STATUSES = Object.freeze([
+  "READY_TO_USE", "PROCESSING", "NOT_PROCESSED", "INDEX_PENDING", "INDEX_STALE",
+  "NOT_SEARCHABLE", "NEED_OCR", "UNSUPPORTED", "FAILED", "DUPLICATE"
+]);
+
 const STATUS_LABELS = Object.freeze({
   PENDING: "待處理",
   PROCESSING: "處理中",
@@ -128,6 +137,8 @@ const ERROR_MESSAGES = Object.freeze({
   NO_ACTIVE_WORKSPACE: ["尚未開啟知識庫", "請先在工作區建立或選擇工作區。"],
   DOCUMENT_NOT_FOUND: ["找不到文件", "指定的文件不存在或已移除，請重新整理清單。"],
   DOCUMENT_ALREADY_PROCESSED: ["文件已處理", "此文件已進入處理流程，無法移除。"],
+  DOCUMENT_NOT_DELETED: ["無法復原", "此文件未處於已移除狀態，請重新整理清單。"],
+  DOCUMENT_RESTORE_UNAVAILABLE: ["無法復原", "保留的檔案已不存在（可能已超過保留期），無法復原此文件。"],
   INVALID_REQUEST: ["要求不正確", "請確認輸入內容後再試一次。"]
 });
 
@@ -564,7 +575,9 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
                                       timers = createBrowserTimers(), diagnostics = console,
                                       confirmImpl = message =>
                                         typeof confirm !== "function" || confirm(message)) {
-  const state = { page: 0, status: "", parseStatus: "", documentId: null, previewPage: 0 };
+  const state = { page: 0, status: "", parseStatus: "", usability: "", documentId: null, previewPage: 0 };
+  // F14（#786）：最近一次移除的復原入口；失敗保留供重試，workspace 切換清除。
+  let pendingUndo = null;
   const panelFocus = createDynamicPanelFocus({
     panel: elements.previewPanel,
     heading: elements.previewHeading,
@@ -667,10 +680,13 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     state.page = 0;
     state.status = "";
     state.parseStatus = "";
+    state.usability = "";
     state.documentId = null;
     state.previewPage = 0;
+    hideUndo();
     elements.statusFilter.value = "";
     if (elements.parseStatusFilter) elements.parseStatusFilter.value = "";
+    if (elements.usabilityFilter) elements.usabilityFilter.value = "";
     elements.list.replaceChildren();
     elements.batchResult.hidden = true;
     elements.batchResult.replaceChildren();
@@ -689,6 +705,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     const params = new URLSearchParams({ page: String(state.page), size: String(PAGE_SIZE) });
     if (state.status) params.set("status", state.status);
     if (state.parseStatus) params.set("parseStatus", state.parseStatus);
+    if (state.usability) params.set("usability", state.usability);
 
     let response;
     try {
@@ -973,12 +990,67 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     await loadPreview(documentId, page, context, request, true);
   }
 
+  function showUndo(documentId, fileName) {
+    pendingUndo = { documentId, fileName };
+    if (!elements.undoBar) return;
+    if (elements.undoText) {
+      elements.undoText.textContent = fileName
+        ? `已移除「${fileName}」。` : "已移除文件。";
+    }
+    if (elements.undoButton) {
+      elements.undoButton.disabled = false;
+      elements.undoButton.setAttribute("aria-label",
+        fileName ? `復原移除「${fileName}」` : "復原移除");
+    }
+    elements.undoBar.hidden = false;
+    // 移除按鈕隨列消失，焦點移到復原按鈕，不讓鍵盤焦點掉回 body。
+    if (elements.undoButton && typeof elements.undoButton.focus === "function") {
+      elements.undoButton.focus();
+    }
+  }
+
+  function hideUndo() {
+    pendingUndo = null;
+    if (elements.undoBar) elements.undoBar.hidden = true;
+  }
+
+  function dismissUndo() {
+    hideUndo();
+  }
+
+  async function restoreRemoved() {
+    if (inFlight || !pendingUndo) return;
+    const { documentId, fileName } = pendingUndo;
+    inFlight = true;
+    if (elements.undoButton) elements.undoButton.disabled = true;
+    try {
+      const response = await fetchImpl(
+        `${INBOX_ENDPOINT}/files/${documentId}/restore`, { method: "POST" });
+      if (!response.ok && response.status !== 204) {
+        const envelope = await readEnvelope(response);
+        // 失敗保留復原入口供重試，並以 typed 訊息明示原因。
+        if (elements.undoButton) elements.undoButton.disabled = false;
+        showTypedError(envelope && envelope.error ? envelope.error : undefined);
+        return;
+      }
+      hideUndo();
+      const listOk = await fetchList();
+      if (!listOk) return;
+      setHint(fileName ? `已復原「${fileName}」。` : "已復原文件。", "success");
+    } catch {
+      if (elements.undoButton) elements.undoButton.disabled = false;
+      showTypedError(undefined);
+    } finally {
+      inFlight = false;
+    }
+  }
+
   async function remove(documentId, fileName = "") {
     if (inFlight) return;
-    // F14（#768）：移除前確認，顯示檔名與後果；取消不送 DELETE。
+    // F14（#768／#786）：移除前確認，顯示檔名與後果；取消不送 DELETE。
     const label = fileName ? `「${fileName}」` : "這份文件";
     if (!confirmImpl(`確定要移除文件${label}嗎？`
-        + "文件會標記為已刪除並從清單消失，畫面沒有復原入口。")) return;
+        + "文件會標記為已刪除並從清單消失；移除後可立即復原，系統保留檔案 7 天供復原。")) return;
     inFlight = true;
     elements.hint.textContent = "";
     try {
@@ -992,6 +1064,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
       const listOk = await fetchList();
       if (!listOk) return;
       setHint("已移除文件（標記為已刪除）。", "success");
+      showUndo(documentId, fileName);
     } catch {
       showTypedError(undefined);
     } finally {
@@ -1005,6 +1078,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     state.page = 0;
     state.status = elements.statusFilter.value;
     state.parseStatus = elements.parseStatusFilter ? elements.parseStatusFilter.value : "";
+    state.usability = elements.usabilityFilter ? elements.usabilityFilter.value : "";
     await refresh();
   }
 
@@ -1054,6 +1128,12 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
     }
   }
 
+  if (elements.undoButton) {
+    elements.undoButton.addEventListener("click", restoreRemoved);
+  }
+  if (elements.undoDismiss) {
+    elements.undoDismiss.addEventListener("click", dismissUndo);
+  }
   elements.filterForm.addEventListener("submit", applyFilter);
   elements.uploadForm.addEventListener("submit", uploadSingle);
   if (elements.clipForm) {
@@ -1078,7 +1158,7 @@ export function createInboxController(elements, fetchImpl = fetch, documentRef =
   }
   return {
     refresh, reset, uploadSingle, uploadBatch, clipWebPage, updateClipDisclosure, rescan,
-    extract, openPreview, closePreview, remove,
+    extract, openPreview, closePreview, remove, restoreRemoved, dismissUndo,
     applyFilter, nextPage, prevPage
   };
 }
@@ -1089,6 +1169,11 @@ function elementsFrom(documentRef) {
     filterForm: byId("inbox-filter-form"),
     statusFilter: byId("inbox-status-filter"),
     parseStatusFilter: byId("inbox-parse-status-filter"),
+    usabilityFilter: byId("inbox-usability-filter"),
+    undoBar: byId("inbox-undo"),
+    undoText: byId("inbox-undo-text"),
+    undoButton: byId("inbox-undo-button"),
+    undoDismiss: byId("inbox-undo-dismiss"),
     list: byId("inbox-list"),
     empty: byId("inbox-empty"),
     hint: byId("inbox-hint"),

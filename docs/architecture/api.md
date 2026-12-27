@@ -22,6 +22,14 @@
   改寫查詢才命中的項目為 null）；頂層 `rerank` 為同一 second-stage rerank policy 的唯讀
   投影（`policyVersion`／`status`／`noOpReason` 與每項目重新排序前後 ordinal），
   最終證據順序維持重新排序前的交接順序。不暴露 raw score。
+- 文件清單可用狀態篩選與移除復原（#786）：`GET /api/v1/inbox` additive 接受
+  `usability` 參數（後端 usability 投影列舉，如 `READY_TO_USE`），判定由後端
+  readiness 權威逐列 resolve 後過濾，總數為實際符合數；未知值回 typed 400。
+  `DELETE /api/v1/inbox/files/{documentId}` 軟刪除後 staged 檔案保留 7 天，
+  `POST /api/v1/inbox/files/{documentId}/restore` 可復原（重建重複群組不變量：
+  同內容已有 canonical 時復原為其 DUPLICATE；原檔名被占用時改名不覆寫）；
+  未刪除回 409 `DOCUMENT_NOT_DELETED`、保留檔不存在回 409
+  `DOCUMENT_RESTORE_UNAVAILABLE`，逾期保留檔於下次移除時清理。
 - WIKI 引用開啟入口（#782）：Ask citation 的 WIKI provenance additive 帶
   `knowledgeId`（引用身分 `WIKI:<knowledgeId>` 不變；SOURCE provenance 無此欄位），
   Browser 以原生連結連到閱讀視圖（`#/wiki?knowledgeId=…`），鍵盤可操作；

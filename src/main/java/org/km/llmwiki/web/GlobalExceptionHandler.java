@@ -12,6 +12,7 @@ import org.km.llmwiki.processing.ProcessingOperationNotFoundException;
 import org.km.llmwiki.source.DocumentAlreadyProcessedException;
 import org.km.llmwiki.source.DocumentExtractionException;
 import org.km.llmwiki.source.DocumentNotFoundException;
+import org.km.llmwiki.source.DocumentNotRestorableException;
 import org.km.llmwiki.source.SourceChunkNotFoundException;
 import org.km.llmwiki.source.WebClipException;
 import org.km.llmwiki.web.security.OwnerAuthenticationException;
@@ -229,6 +230,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleDocumentAlreadyProcessed(
             DocumentAlreadyProcessedException exception) {
         return respond(HttpStatus.CONFLICT, "DOCUMENT_ALREADY_PROCESSED", "文件已處理，無法執行此操作", exception);
+    }
+
+    @ExceptionHandler(DocumentNotRestorableException.class)
+    public ResponseEntity<ApiError> handleDocumentNotRestorable(
+            DocumentNotRestorableException exception) {
+        String message = switch (exception.reason()) {
+            case NOT_DELETED -> "文件未處於已移除狀態，無法復原";
+            case RETAINED_FILE_MISSING -> "保留的檔案已不存在，無法復原此文件";
+        };
+        return respond(HttpStatus.CONFLICT, exception.errorCode(), message, exception);
     }
 
     @ExceptionHandler(DocumentExtractionException.class)
