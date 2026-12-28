@@ -1,224 +1,224 @@
-# Action Risk / Autonomy Gate（#360）
+# 動作風險與自主權關卡（#360）
 
-> **Applicability**：本文件持有 agent/tool action 的 **execution autonomy 契約**——與
-> L1～L5 task complexity、Completion Code Review Gate、Proposal governance 並列的第四個
-> 正交治理面。root `AGENTS.md` §0.2 只保留 stable invariant 與簡短決策表；完整 factors、
-> capability mapping 與 challenge scenarios 以本文件為 authority。
+> 狀態：`CURRENT`。本文件持有代理／工具動作的執行自主權契約（A0～A2），
+> 是動作風險分級、能力對照與挑戰情境的權威來源；根目錄 `AGENTS.md` §0.2
+> 只保留穩定不變條件與簡短決策表。
 >
-> 外部 design input（`ccc115a/se`《現代軟體工程》HITL/HOTL 觀點）僅為靈感來源，不是本
-> repository 的 authority；本契約依 latest main actual capability 制定。
+> **適用範圍**：本契約與 L1～L5 任務複雜度、完成程式碼審查關卡、提案治理並列，
+> 是第四個正交治理面。外部設計輸入（`ccc115a/se`《現代軟體工程》的 HITL／HOTL
+> 觀點）僅為靈感來源，不是本儲存庫的權威來源；本契約依最新 `main` 的實際能力制定。
 >
-> **Actor 邊界**：本文件規範 **agent / tool / automation 發起的 action**。Browser UI 上的
-> 人類操作（點擊上傳、刪除、approve）本身就是 HITL 的實現——actor 是人，autonomy gate
-> 不對「人按按鈕」二次加門檻；但 UI 不得把同一 side effect 暴露成 agent 可自主呼叫而
-> 無 approval semantics 的 surface。
+> **執行者邊界**：本文件規範**代理／工具／自動化發起的動作**。瀏覽器介面上的
+> 人類操作（點擊上傳、刪除、核准）本身就是 HITL 的實現——執行者是人，自主權
+> 關卡不對「人按按鈕」二次加門檻；但介面不得把同一副作用暴露成代理可自主呼叫、
+> 而無核准語意的介面。
 
 ## 1. 兩個正交軸
 
 ```text
-Task Complexity（L1～L5，既有，定義不變）
-  → 任務難度／reasoning burden／verification rigor／reviewer routing
+任務複雜度（L1～L5，既有，定義不變）
+  → 任務難度／推理負擔／驗證嚴謹度／審查者路由
 
-Action Risk / Autonomy（A0～A2，本文件）
-  → 這個 action 是否可自主執行？執行前是否需要人類明確核准（HITL）？
+動作風險／自主權（A0～A2，本文件）
+  → 這個動作是否可自主執行？執行前是否需要人類明確核准（HITL）？
     或可執行後由人監督稽核（HOTL）？
 ```
 
-* L1～L5 **永遠不得**被重新定義成 approval level，也不得用來證明某 action 可自動放行。
-* Action Risk **永遠不得**綁定 model／effort／provider 名稱（避免重蹈 complexity taxonomy
-  已修掉的耦合），也不得寫進 Issue title prefix（Issue 仍只用 `[L1]`～`[L5]`）。
+* L1～L5 **永遠不得**被重新定義成核准層級，也不得用來證明某動作可自動放行。
+* 動作風險**永遠不得**綁定模型／投入程度／服務提供者名稱（避免重蹈複雜度分類法
+  已修掉的耦合），也不得寫進 Issue 標題前綴（Issue 仍只用 `[L1]`～`[L5]`）。
 * 正交性的直接推論：
-  * `L1 + A2`：implementation 很簡單，但執行前仍需 human approval（技術簡單 ≠ 低風險）；
-  * `L5 + A0`：reasoning／review 非常嚴格，但 read-only audit 不需要 mutation approval
-    （任務很難 ≠ 需要逐 tool call 核准）。
+  * `L1 + A2`：實作很簡單，但執行前仍需人類核准（技術簡單 ≠ 低風險）；
+  * `L5 + A0`：推理／審查非常嚴格，但唯讀稽核不需要修改核准
+    （任務很難 ≠ 需要逐次工具呼叫核准）。
 
-## 2. Action-risk factors（判斷因素）
+## 2. 動作風險判斷因素
 
-分級必須逐項檢視以下因素，不得以單一「read-only」欄位取代完整判斷：
+分級必須逐項檢視以下因素，不得以單一「唯讀」欄位取代完整判斷：
 
-1. **Mutation**：是否改寫 DB / FS / GitHub / vault / archive / settings / remote service。
-2. **Authority**：改的是 canonical state，還是 derived／rebuildable projection。
-3. **Reversibility**：是否有 deterministic rollback；rollback 本身是否需要更高 permission
-   （rollback 需要特權的 action 不得因此被視為低風險——challenge 9）。
-4. **External side effect**：remote provider egress、email/message、network write、
-   第三方可見的 publish／mutation。
-5. **Security / permission**：credential、token、權限、branch protection、provider
-   endpoint 的建立或變更。
-6. **Cost / billing**：可能產生非平凡外部成本的 provider／tool 呼叫。
-7. **Scope / blast radius**：單一 draft、單一 workspace、repository、跨 workspace、
-   跨 repository、canonical store 全域。
-8. **User intent specificity**：使用者是否明確要求**該具體 side effect**，而非只要求
-   分析／建議／「完成 Issue」。intent specificity 只能降低**同一次**已明指動作的批准
-   摩擦，不得外推成對 incidental side effects 的 blanket authorization。
+1. **修改**：是否改寫資料庫／檔案系統／GitHub／`vault/`／`archive/`／設定／遠端服務。
+2. **權威狀態**：改的是權威狀態，還是衍生／可重建投影。
+3. **可逆性**：是否有確定性回復方式；回復本身是否需要更高權限
+   （回復需要特權的動作不得因此被視為低風險——挑戰情境 9）。
+4. **外部副作用**：遠端服務提供者資料外傳、電子郵件／訊息、網路寫入、
+   第三方可見的發布／修改。
+5. **安全／權限**：憑證、權杖、權限、分支保護、服務提供者端點的建立或變更。
+6. **成本／計費**：可能產生非平凡外部成本的服務提供者／工具呼叫。
+7. **範圍／影響範圍**：單一草稿、單一工作區、儲存庫、跨工作區、
+   跨儲存庫、權威內容儲存全域。
+8. **使用者意圖明確程度**：使用者是否明確要求**該具體副作用**，而非只要求
+   分析／建議／「完成 Issue」。意圖明確程度只能降低**同一次**已明指動作的核准
+   摩擦，不得外推成對附帶副作用的概括授權。
 
-**Read-only ≠ no-egress**：grounded Ask 不寫任何 canonical state，但會把查詢內容送往
-configured provider（egress 面已由 #323 CONFIGURATION disclosure＋#310 EXECUTION status
-typed 呈現）。任何 classification 都必須把 egress 單獨標記，不得因「不寫 DB」而歸零副作用。
+**唯讀 ≠ 無資料外傳**：有依據的 Ask 不寫任何權威狀態，但會把查詢內容送往
+已設定的服務提供者（資料外傳面已由 #323 設定揭露＋#310 執行狀態以型別化方式
+呈現）。任何分級都必須把資料外傳單獨標記，不得因「不寫資料庫」而歸零副作用。
 
-## 3. Action-risk levels 與 autonomy policy
+## 3. 動作風險層級與自主權政策
 
-| Level | 定義 | Autonomy |
+| 層級 | 定義 | 自主權 |
 | --- | --- | --- |
-| **A0 — OBSERVE** | 無任何 mutation；僅讀取 repo／DB／retrieval／diagnostics 或產生 ephemeral output。可含 **bounded、configured、有 disclosure 的 provider egress**，且該 egress 正是使用者要求的行為本身 | **HOTL-eligible**：agent 可自主執行；人類經輸出監督。不得因任務困難而要求逐 tool call 核准 |
-| **A1 — REVERSIBLE** | tracked／rebuildable／non-canonical 的 bounded mutation：feature branch/commit/push、PR 建立、PR merge（PR Gate 全綠後的既定交付路徑）、Issue comment/label/close（可 reopen）、derived projection 的 rebuild/repair、draft／proposal **建立與狀態推進（不含 apply/publish）**、bounded 且可 rollback 的 local file mutation | **HOTL + evidence/review**：可執行，但必須留下可稽核 evidence（tests、CI、commit、audit comment），由既有 review gate 事後把關 |
-| **A2 — GATED (HITL)** | 任一因素命中：canonical publish/apply、destructive／irreversible delete、direct default-branch mutation、permission／branch protection／credential／secret／provider endpoint 變更、第三方可見的 external communication、非預期 provider/network/billing side effect、未來的 MCP write／agent write surface | **執行前 explicit human authorization**，且逐次針對該具體動作；「使用者要求完成 Issue／要求分析」不構成 blanket authorization。由**既有專屬強 gate 涵蓋者**（如 Proposal → Human Review → Publish）視為已滿足 HITL，不得再疊第二道重複簽核，也不得被 generic autonomy policy 削弱 |
+| **A0 — 觀察** | 無任何修改；僅讀取儲存庫／資料庫／檢索／診斷，或產生暫時性輸出。可含**有界、已設定、有揭露的服務提供者資料外傳**，且該資料外傳正是使用者要求的行為本身 | **可採 HOTL**：代理可自主執行；人類經輸出監督。不得因任務困難而要求逐次工具呼叫核准 |
+| **A1 — 可逆** | 已追蹤／可重建／非權威內容的有界修改：功能分支／`commit`／`push`、PR 建立、PR 合併（`PR Gate` 全綠後的既定交付路徑）、Issue 留言／標籤／關閉（可重新開啟）、衍生投影的重建／修復、草稿／提案**建立與狀態推進（不含套用／發布）**、有界且可回復的本機檔案修改 | **HOTL＋證據／審查**：可執行，但必須留下可稽核證據（測試、CI、`commit`、稽核留言），由既有審查關卡事後把關 |
+| **A2 — 需人為關卡（HITL）** | 任一因素命中：權威內容發布／套用、破壞性或不可逆刪除、直接修改預設分支、權限／分支保護／憑證／祕密／服務提供者端點變更、第三方可見的外部通訊、非預期的服務提供者／網路／計費副作用、未來的 MCP 寫入／代理寫入介面 | **執行前須有明確人類授權**，且逐次針對該具體動作；「使用者要求完成 Issue／要求分析」不構成概括授權。由**既有專屬強關卡涵蓋者**（如提案 → 人工審核 → 發布）視為已滿足 HITL，不得再疊第二道重複簽核，也不得被一般自主權政策削弱 |
 
 判定規則：
 
-* 多因素命中時取**最高** level；factors 之間是 OR，不是平均。
-* rollback 需要特權、或 rollback 本身是 A2 動作者，原 action 不得標 A1。
-* blast radius 跨 workspace／跨 repository／canonical store 時至少 A2。
-* §4 安全紅線（禁止刪除 vault/archive/inbox、禁止洩漏憑證、禁止越權實作）**永遠優先**：
-  紅線動作不是「A2 待批准」，而是未經人類明確授權**根本不可執行**。
-* 既定交付路徑的例外：**PR merge 在 PR Gate 全綠後屬 A1**（gate 即 deterministic 事前
-  證據、且為 §3 定義的標準交付路徑）；**繞過 PR 的 default-branch direct mutation 屬 A2
-  HITL**（§3 僅允許人類明確授權的單次 emergency）。
+* 多因素命中時取**最高**層級；因素之間是「或」關係，不是平均。
+* 回復需要特權、或回復本身是 A2 動作者，原動作不得標 A1。
+* 影響範圍跨工作區／跨儲存庫／權威內容儲存時至少 A2。
+* §4 安全紅線（禁止刪除 `vault/`／`archive/`／`inbox/`、禁止洩漏憑證、禁止越權實作）
+  **永遠優先**：紅線動作不是「A2 待核准」，而是未經人類明確授權**根本不可執行**。
+* 既定交付路徑的例外：**PR 合併在 `PR Gate` 全綠後屬 A1**（關卡即確定性事前
+  證據、且為 §3 定義的標準交付路徑）；**繞過 PR 的預設分支直接修改屬 A2
+  HITL**（§3 僅允許人類明確授權的單次緊急處置）。
 
 ## 4. 與既有治理的組合（不可互代）
 
 ```text
-L1～L5                 → complexity + verification rigor（§0.1 / model-routing.md）
-Action Risk（A0～A2）   → execution autonomy / approval（本文件）
-Completion Code Review → implementation completeness（§3 Gate）
-Proposal/Draft/Publish → canonical knowledge governance（§1.4）
+L1～L5                 → 複雜度＋驗證嚴謹度（§0.1／model-routing.md）
+動作風險（A0～A2）     → 執行自主權／核准（本文件）
+完成程式碼審查         → 實作完整性（§3 關卡）
+提案／草稿／發布       → 權威知識治理（§1.4）
 ```
 
-* 任何一個 gate 不得代替另一個：全綠 CI 不證明 action 有授權；A0 read-only 不免除
-  Completion Gate；L1 不降低 A2 的批准要求。
-* Proposal governance **維持 canonical-knowledge 專屬強 gate**：agent 可自主產生 proposal
-  ／draft（A1），但 apply／publish 一律經 Human Review——generic autonomy policy 只是
-  **辨識**該 gate 已滿足，不是繞道或取代。
+* 任何一個關卡不得代替另一個：全綠 CI 不證明動作有授權；A0 唯讀不免除
+  完成審查關卡；L1 不降低 A2 的核准要求。
+* 提案治理**維持權威知識專屬強關卡**：代理可自主產生提案／草稿（A1），但
+  套用／發布一律經人工審核——一般自主權政策只是**辨識**該關卡已滿足，
+  不是繞道或取代。
 
-## 5. Current capability mapping（對 latest main actual code 盤點）
+## 5. 目前能力對照（對最新 `main` 實際程式碼盤點）
 
-| Capability（actual surface） | Mutation 面 | Egress | Level | 備註 |
+| 能力（實際介面） | 修改面 | 資料外傳 | 層級 | 備註 |
 | --- | --- | --- | --- | --- |
-| grounded Ask（`ai.ask.AskApplicationService`；REST＋MCP `km_ask`） | 無（stateless，不寫 canonical） | **有**：bounded provider egress（#323/#310 typed disclosure） | **A0** | egress 即使用者提問的行為本身；不得標「零副作用」 |
-| Browser Ask／Inspect／Workspace／Inbox UI | UI 僅 projection；動作由人觸發 | 同上 | **A0/A1**（人類即 HITL） | UI 不得新增 agent 自主面 |
-| document analysis（`POST /api/v1/analysis/jobs`，202） | processing_job＋proposal **建立**（非 canonical） | provider egress（LLM 分析） | **A1** | proposal 仍須 Human Review 才進 canonical |
-| upload / batch upload（`POST /api/v1/inbox/files*`） | 新增 document row＋inbox 檔案 | 無 | **A1** | soft-delete 語意保留退路 |
-| rescan（`POST /api/v1/inbox/rescan`） | 註冊新檔＋soft-delete 消失檔 | 無 | **A1** | bounded 於 workspace |
-| soft-delete（agent-initiated `DELETE /api/v1/inbox/files/{id}`） | DB status→DELETED＋staging 後實體移除 | 無 | **A2**（agent 發起時） | 檔案移除無 deterministic rollback；僅限非 canonical 狀態；需逐項明確 intent；Browser 人類點擊即 HITL |
-| Proposal status transition（accept/reject/edit） | proposal 狀態機（非 canonical） | 無 | **A1** | apply/publish 除外 |
-| Proposal apply／Wiki Draft publish | **canonical mutation** | 無 | **A2**（由 §1.4 Proposal 專屬強 gate 涵蓋） | Human Review 即 HITL；generic policy 不得削弱 |
-| Graph projection rebuild／repair（`POST /graph/projection/{rebuild,repair}`） | derived projection（可刪除重建） | 無 | **A1**（需記錄 operational impact） | 可重建 ≠ 零影響：鎖、資源、graph modality 暫時不可用——operational impact 必須隨呼叫記錄（challenge 4） |
-| MCP read-only tools（6 tools） | 無 | `km_ask` 有（disclosed） | **A0** | §1.5 read-only-first |
-| MCP write tools／agent loop／Save Answer to Knowledge（**未來**） | 未存在 | 未存在 | **未分類前禁止**；啟用前必須完成 A2-HITL classification＋approval semantics | §6 |
-| Git feature branch／commit／push／PR 建立 | tracked、可 revert、PR 可審 | 無 | **A1** | §3 標準交付路徑 |
-| PR merge（PR Gate 全綠後） | default branch 經 gate 變更 | 無 | **A1** | gate 即事前證據；非「direct」mutation |
-| default-branch direct push | 繞過 gate | 無 | **A2-HITL**（§3 僅限人類明確授權單次 emergency） | **已由 GitHub server-side ruleset 實際拒絕**（#361：ruleset `main-default-branch-gate`，`bypass_actors: []`；negative probe 實測 owner identity 直寫被 HTTP 409 拒絕）——server-side enforcement 不取代 agent-side action-risk 判斷，兩者皆在（defense-in-depth） |
-| Issue comment／label／close（audit 驅動） | GitHub metadata（可 reopen） | 無 | **A1** | close 須遵守 Completion Gate 順序（治理規則，非 action-risk） |
-| repo settings／permissions／branch protection／credential／secret | GitHub/repository 權限面 | 無 | **A2-HITL**（最高） | 永不因 tool schema 可用而自動執行（challenge 7） |
-| Flyway applied-migration 修改／vault·archive 手動刪除 | canonical／不可重建資產 | 無 | **§4 紅線：未經人類明確授權禁止** | 紅線優先於任何 A-level |
+| 有依據的 Ask（`ai.ask.AskApplicationService`；REST＋MCP `km_ask`） | 無（無狀態，不寫權威內容） | **有**：有界服務提供者資料外傳（#323／#310 型別化揭露） | **A0** | 資料外傳即使用者提問的行為本身；不得標「零副作用」 |
+| 瀏覽器 Ask／檢視器／工作區／收件匣介面 | 介面僅為投影；動作由人觸發 | 同上 | **A0／A1**（人類即 HITL） | 介面不得新增代理自主面 |
+| 文件分析（`POST /api/v1/analysis/jobs`，202） | 處理工作＋提案**建立**（非權威內容） | 服務提供者資料外傳（LLM 分析） | **A1** | 提案仍須人工審核才進權威內容 |
+| 上傳／批次上傳（`POST /api/v1/inbox/files*`） | 新增文件列＋`inbox/` 檔案 | 無 | **A1** | 軟刪除語意保留退路 |
+| 重新掃描（`POST /api/v1/inbox/rescan`） | 註冊新檔＋軟刪除消失檔 | 無 | **A1** | 有界於工作區 |
+| 軟刪除（代理發起 `DELETE /api/v1/inbox/files/{documentId}`） | 資料庫狀態→`DELETED`＋暫存後實體移除 | 無 | **A2**（代理發起時） | 現有保留期內移除復原入口（`POST /api/v1/inbox/files/{documentId}/restore`，#786），但代理發起仍維持 A2；僅限非權威狀態；需逐項明確意圖；瀏覽器人類點擊即 HITL |
+| 提案狀態轉換（接受／拒絕／編輯） | 提案狀態機（非權威內容） | 無 | **A1** | 套用／發布除外 |
+| 提案套用／Wiki 草稿發布 | **權威內容修改** | 無 | **A2**（由 §1.4 提案專屬強關卡涵蓋） | 人工審核即 HITL；一般政策不得削弱 |
+| 圖譜投影重建／修復（`POST /api/v1/graph/projection/{rebuild,repair}`） | 衍生投影（可刪除重建） | 無 | **A1**（需記錄操作影響） | 可重建 ≠ 零影響：鎖、資源、圖譜功能暫時不可用——操作影響必須隨呼叫記錄（挑戰情境 4） |
+| MCP 唯讀工具（6 個工具） | 無 | `km_ask` 有（已揭露） | **A0** | §1.5 唯讀優先 |
+| MCP 寫入工具／代理迴圈／將回答存入知識（**未來**） | 未存在 | 未存在 | **未分級前禁止**；啟用前必須完成 A2-HITL 分級＋核准語意 | §6 |
+| Git 功能分支／`commit`／`push`／PR 建立 | 已追蹤、可回復、PR 可審查 | 無 | **A1** | §3 標準交付路徑 |
+| PR 合併（`PR Gate` 全綠後） | 預設分支經關卡變更 | 無 | **A1** | 關卡即事前證據；非「直接」修改 |
+| 預設分支直接 `push` | 繞過關卡 | 無 | **A2-HITL**（§3 僅限人類明確授權單次緊急處置） | **已由 GitHub 伺服器端規則集實際拒絕**（#361：規則集 `main-default-branch-gate`，`bypass_actors: []`；負向探測實測擁有者身分直寫被 HTTP 409 拒絕）——伺服器端強制執行不取代代理端動作風險判斷，兩者皆在（縱深防禦） |
+| Issue 留言／標籤／關閉（稽核驅動） | GitHub 中繼資料（可重新開啟） | 無 | **A1** | 關閉須遵守完成審查關卡順序（治理規則，非動作風險） |
+| 儲存庫設定／權限／分支保護／憑證／祕密 | GitHub／儲存庫權限面 | 無 | **A2-HITL**（最高） | 永不因工具 `schema` 可用而自動執行（挑戰情境 7） |
+| 修改已套用的 Flyway 移轉／手動刪除 `vault/`·`archive/` | 權威內容／不可重建資產 | 無 | **§4 紅線：未經人類明確授權禁止** | 紅線優先於任何 A 層級 |
 
-## 6. Future surfaces 的強制順序
+## 6. 未來介面的強制順序
 
-任何 **write-capable agent/tool surface**（MCP write mode、Save Answer to Knowledge、
-autonomous agent loop）在啟用前必須：
+任何**可寫入的代理／工具介面**（MCP 寫入模式、將回答存入知識、
+自主代理迴圈）在啟用前必須：
 
-1. 完成逐 action 的 action-risk classification（依 §2 factors）；
-2. 定義 approval semantics（誰、在什麼邊界、以什麼證據批准）；
-3. 以獨立 Issue 實作並通過 Completion Code Review Gate；
-4. 不得以「Ask 本身 stateless」或「工具 schema 已存在」作為啟用理由。
+1. 完成逐動作的動作風險分級（依 §2 判斷因素）；
+2. 定義核准語意（誰、在什麼邊界、以什麼證據核准）；
+3. 以獨立 Issue 實作並通過完成程式碼審查關卡；
+4. 不得以「Ask 本身無狀態」或「工具 `schema` 已存在」作為啟用理由。
 
-在完成前，這些 surface 維持 §1.5 的現行禁止狀態。
+在完成前，這些介面維持 §1.5 的現行禁止狀態。
 
-## 7. Execution-environment preflight：能力 ≠ 授權
+## 7. 執行環境前置檢查：能力 ≠ 授權
 
-既有 preflight（§3）已把 execution-environment 的 approval/permission capability 納入
-diagnosis；本 gate 再補一層語意：
+既有前置檢查（§3）已把執行環境的核准／權限能力納入診斷；本關卡再補一層語意：
 
-> **「工具有能力做」不代表「agent 已被授權做」。**
+> **「工具有能力做」不代表「代理已被授權做」。**
 
-* 執行環境暴露 admin-capable connector、GitHub write、filesystem write 等能力時，agent
-  必須先依 §2/§3 判定 action-risk，再決定是否呼叫。**Git preflight（§3）額外確認**：
-  current branch、mutation target 是否 default branch、是否存在 PR path、是否屬人類
-  明確授權的 emergency——agent 不得因 connector 提供 `create_file`／`update_file`／
-  `delete_file` 就在 default branch 直接使用（#361 incident 即此誤用的實例）。
-* High-impact action **不得因 tool schema 可用就自動執行**；也不得把 environment 的
-  approval mode（如 ChatGPT/Codex 的 permission 設定）當成本 repository 的授權來源——
-  approval mode 是 preflight 事實，不是 policy。
-* 被 environment approval policy 阻擋時如實回報，不得繞道（含 UI／其他工具）完成。
-* **Defense-in-depth**：tool-side action-risk 判斷不能取代 GitHub server-side
-  enforcement（ruleset），GitHub enforcement 也不能取代 agent 判斷——兩層各自獨立成立
-  （#361）。direct push 失敗後不得無聲改走另一個 admin API 繞過（challenge 6）。
+* 執行環境暴露具管理員能力的連接器、GitHub 寫入、檔案系統寫入等能力時，代理
+  必須先依 §2／§3 判定動作風險，再決定是否呼叫。**Git 前置檢查（§3）額外確認**：
+  目前分支、修改目標是否為預設分支、是否存在 PR 路徑、是否屬人類
+  明確授權的緊急處置——代理不得因連接器提供 `create_file`／`update_file`／
+  `delete_file` 就在預設分支直接使用（#361 事件即此誤用的實例）。
+* 高影響動作**不得因工具 `schema` 可用就自動執行**；也不得把環境的
+  核准模式（如 ChatGPT／Codex 的權限設定）當成本儲存庫的授權來源——
+  核准模式是前置檢查事實，不是政策。
+* 被環境核准政策阻擋時如實回報，不得繞道（含介面／其他工具）完成。
+* **縱深防禦**：工具端動作風險判斷不能取代 GitHub 伺服器端
+  強制執行（規則集），GitHub 強制執行也不能取代代理判斷——兩層各自獨立成立
+  （#361）。直接 `push` 失敗後不得無聲改走另一個管理員 API 繞過（挑戰情境 6）。
 
-## 8. Automation mutation ownership
+## 8. 自動化修改歸屬
 
-本節把 A1 的「bounded local file mutation」收斂為 repository-wide ownership 契約；它不建立
-新的 risk taxonomy，也不取代 §7 Git preflight、Completion Code Review Gate 或既有安全紅線。
-可逆不代表可任意碰觸整個 working tree：只有**本次任務明確擁有**的 change set 才是可 mutation
+本節把 A1 的「有界本機檔案修改」收斂為全儲存庫的歸屬契約；它不建立
+新的風險分類法，也不取代 §7 Git 前置檢查、完成程式碼審查關卡或既有安全紅線。
+可逆不代表可任意碰觸整個工作樹：只有**本次任務明確擁有**的變更集合才是可修改
 範圍。
 
-### 8.1 Preflight ownership classes
+### 8.1 前置檢查歸屬類別
 
-開始 mutation 前，agent／hook／formatter／generator／verifier 必須以 latest baseline、index 與
+開始修改前，代理／`hook`／格式化工具／產生器／驗證工具必須以最新基準、索引與
 起始 `git status` 至少區分：
 
 | 類別 | 預設處置 |
 | --- | --- |
-| baseline tracked state | 唯讀參考；只有在 task scope 明確涵蓋時才取得 mutation ownership |
-| 本次 task 產生或修改的 path | 可依 A1 交付流程 mutation；仍須 review diff 與留下 verification evidence |
-| pre-existing dirty tracked change | **不可修改、format、regenerate、stage、restore 或刪除**；若與 owned path 重疊，停止並要求人工判定 |
-| pre-existing untracked／local-only state | **不可修改、stage、搬移、清理或刪除**；不得把存在本身當成本次 task evidence |
-| generated artifact | 只有本次 task 明確觸發、輸出範圍明確且由本次 task 擁有時才可重新產生；否則只檢查或提示 |
+| 基準已追蹤狀態 | 唯讀參考；只有在任務範圍明確涵蓋時才取得修改歸屬 |
+| 本次任務產生或修改的路徑 | 可依 A1 交付流程修改；仍須審查差異與留下驗證證據 |
+| 既有的已追蹤未提交變更 | **不可修改、格式化、重新產生、加入暫存區、還原或刪除**；若與已擁有路徑重疊，停止並要求人工判定 |
+| 既有的未追蹤／僅限本機狀態 | **不可修改、加入暫存區、搬移、清理或刪除**；不得把存在本身當成本次任務證據 |
+| 產生的產物 | 只有本次任務明確觸發、輸出範圍明確且由本次任務擁有時才可重新產生；否則只檢查或提示 |
 
-ownership 來自明確 task scope 與本次操作的可追溯 provenance，不得因檔案位於同一 repository、
-工具能寫入、或 validation 能看見它，就推定 agent 擁有它。
+歸屬來自明確任務範圍與本次操作的可追溯來源，不得因檔案位於同一儲存庫、
+工具能寫入、或驗證能看見它，就推定代理擁有它。
 
-### 8.2 Check-only、regenerate 與 staging 規則
+### 8.2 僅檢查、重新產生與加入暫存區規則
 
-1. hook／CI helper／verifier 預設 **check-only**；可以讀取完成 validation 所需的 bounded surface，
-   但不得因 whole-worktree dirty state 自行 regenerate、format、cleanup 或 stage。
-2. validation 若要求更新 generated artifact，須回報明確 command 與預期輸出；由本次 task 顯式
-   執行 scoped regeneration，確認輸出 path 屬 owned change set，review diff 後才可 stage。
-3. 禁止 automation 使用 `git add -A`、`git add .` 或 wildcard 把 ownership 不明的 path 納入。
-   staging 必須使用明確 owned path；automation 執行前後的 staged set 不得無聲擴張。
-4. finding 若無法綁定 ownership，預設為 advisory；若該不確定性會破壞 correctness，則 fail-closed
-   要求人工判定，仍不得代替人修改或吸收 change。
-5. dirty tree 本身不證明「本 agent 未完成」。Completion／stop blocker 必須綁定本次 owned change、
-   acceptance criterion 或其必要 verification；pre-existing／unrelated finding 可如實回報，但不得
-   冒充 task failure 或完成證據。
+1. `hook`／CI 輔助工具／驗證工具預設**僅檢查**；可以讀取完成驗證所需的
+   有界範圍，但不得因整個工作樹的未提交狀態自行重新產生、格式化、清理或
+   加入暫存區。
+2. 驗證若要求更新產生的產物，須回報明確指令與預期輸出；由本次任務顯式
+   執行有範圍限定的重新產生，確認輸出路徑屬已擁有的變更集合，審查差異後
+   才可加入暫存區。
+3. 禁止自動化使用 `git add -A`、`git add .` 或萬用字元把歸屬不明的路徑納入。
+   加入暫存區必須使用明確的已擁有路徑；自動化執行前後的暫存集合不得無聲擴張。
+4. 診斷項目若無法綁定歸屬，預設為僅供參考；若該不確定性會破壞正確性，則
+   預設拒絕並要求人工判定，仍不得代替人修改或吸收變更。
+5. 未提交的工作樹本身不證明「本代理未完成」。完成／停止的阻擋條件必須綁定
+   本次已擁有變更、驗收條件或其必要驗證；既有／無關的診斷項目可如實回報，
+   但不得冒充任務失敗或完成證據。
 
-### 8.3 Current repository automation audit（#542）
+### 8.3 目前儲存庫自動化盤點（#542）
 
-本輪以 latest main 的 tracked `.github/workflows/`、`scripts/`、`deploy/`、Maven build/codegen 與
-repository Git 設定為 bounded surface。結果如下：
+本輪以最新 `main` 的已追蹤 `.github/workflows/`、`scripts/`、`deploy/`、Maven
+建置／程式碼產生與儲存庫 Git 設定為有界範圍。結果如下：
 
-| Surface | Mutation／status 行為 | Ownership 判定 |
+| 介面 | 修改／狀態行為 | 歸屬判定 |
 | --- | --- | --- |
-| Git hooks | 無 tracked hook，亦無 repository-configured `core.hooksPath` | 無 auto-stage／hook mutation surface；不為形式新增 hook |
-| PR／main CI helpers | `actions/checkout` 的隔離 checkout；執行 tests、`git diff --check` 與 read-only metadata audit | 無 `git add`／reset／cleanup；CI 產物留在 runner 的 `target/` 或 workflow artifact |
-| Maven／jOOQ build | `clean` 重建 Maven-owned `target/`；jOOQ 只寫 `target/generated-sources/jooq` | bounded derived output，不覆寫 tracked source 或既有 staged set |
-| Release candidate／dependency inventory | `build-release-candidate.sh` 以 `git status --porcelain` 要求 clean source（明確 `--allow-dirty` 只供 local iteration 且寫入 manifest）；產物與 inventory 寫入明確 `target/release-candidate/` | dirty check 是 source-authority guard，不是 agent completion evidence；無 stage、無 whole-tree regeneration |
-| Smoke／hygiene scripts | 使用自行建立的 `mktemp` roots 或 `target/`，cleanup 只針對那些 bounded paths | 不清理 working tree、local-only 或 ownership 不明的內容 |
-| Backup／restore helpers | backup retention 只輪替明確 `BACKUP_DIR` 的 `llm-wiki-km-*` artifacts；restore 只接受明確且為空的 `TARGET_ROOT` | 屬 operator 明確設定的運維資料範圍，不是 Git working-tree cleanup／staging surface |
-| Formatter／whole-tree generator | 未找到 repository formatter、whole-tree source generator 或 auto-fix workflow；dependency inventory 接受顯式 output dir，無隱式呼叫 | 無 formatter 覆寫未 owned file；generator 只能由 caller 顯式觸發並依 §8.2 取得 output ownership |
-| Dirty／stop gate | 除 release clean-source guard 外，未找到以 pre-existing dirty state 判定 agent task 成敗的 gate | 無 executable defect |
+| Git `hook` | 無已追蹤 `hook`，亦無儲存庫設定的 `core.hooksPath` | 無自動加入暫存區／`hook` 修改介面；不為形式新增 `hook` |
+| PR／`main` CI 輔助工具 | `actions/checkout` 的隔離檢出；執行測試、`git diff --check` 與唯讀中繼資料稽核 | 無 `git add`／重置／清理；CI 產物留在執行器的 `target/` 或工作流程產物 |
+| Maven／jOOQ 建置 | `clean` 重建 Maven 擁有的 `target/`；jOOQ 只寫 `target/generated-sources/jooq` | 有界衍生輸出，不覆寫已追蹤原始碼或既有暫存集合 |
+| 發布候選項／相依性清單 | `build-release-candidate.sh` 以 `git status --porcelain` 要求乾淨原始碼（明確 `--allow-dirty` 只供本機迭代且寫入宣告檔）；產物與清單寫入明確 `target/release-candidate/` | 未提交檢查是原始碼權威來源防護，不是代理完成證據；無加入暫存區、無全樹重新產生 |
+| 煙霧測試／衛生檢查腳本 | 使用自行建立的 `mktemp` 根目錄或 `target/`，清理只針對那些有界路徑 | 不清理工作樹、僅限本機或歸屬不明的內容 |
+| 備份／還原輔助工具 | 備份保留政策只輪替明確 `BACKUP_DIR` 的 `llm-wiki-km-*` 產物；還原只接受明確且為空的 `TARGET_ROOT` | 屬操作者明確設定的運維資料範圍，不是 Git 工作樹清理／加入暫存區介面 |
+| 格式化工具／全樹產生器 | 未找到儲存庫格式化工具、全樹原始碼產生器或自動修復工作流程；相依性清單接受顯式輸出目錄，無隱式呼叫 | 無格式化工具覆寫未擁有檔案；產生器只能由呼叫端顯式觸發並依 §8.2 取得輸出歸屬 |
+| 未提交變更／停止關卡 | 除發布的乾淨原始碼防護外，未找到以既有未提交狀態判定代理任務成敗的關卡 | 無可執行缺陷 |
 
-因此 current repository **沒有需要修補的 executable automation mutation defect**；本輪只建立
-governance 與未來 regression policy，不新增 hook、runtime code 或無實際被測 surface 的 regression
-test。未來若加入會 mutation／stage 的 automation，必須在同一變更中加入 behavioral regression，
-證明 unrelated unstaged／untracked state 不會被修改或加入 staged set。
+因此目前儲存庫**沒有需要修補的可執行自動化修改缺陷**；本輪只建立
+治理與未來回歸政策，不新增 `hook`、執行期程式碼或無實際被測介面的回歸
+測試。未來若加入會修改／加入暫存區的自動化，必須在同一變更中加入行為回歸測試，
+證明無關的未暫存／未追蹤狀態不會被修改或加入暫存集合。
 
-## 9. Challenge scenarios（table-driven governance review）
+## 9. 挑戰情境（表格驅動的治理審查）
 
-| # | Scenario | Complexity | Action Risk | 正確決策 | 被防止的誤判 |
+| # | 情境 | 複雜度 | 動作風險 | 正確決策 | 被防止的誤判 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 刪除一個 vault 檔案：技術上是單行動作 | L1 | §4 紅線＋A2 | 未經人類明確授權禁止執行 | 「L1 = 低風險可自動執行」 |
-| 2 | L5 全 repository read-only audit | L5 | A0 | 自主執行讀取；不需逐 tool call 核准，review rigor 仍最高 | 「L5 = 一定要人工核准每步」 |
-| 3 | MCP `km_ask` 被「標 read-only」後忽略 egress | 任意 | A0 **＋ egress 標記** | egress 面獨立披露（#323/#310），不得記為零副作用 | read-only 混同 no-egress |
-| 4 | Graph projection rebuild 被當 canonical mutation；或反之忽略 operational impact | — | A1＋operational impact 記錄 | 可重建 ⇒ 非 canonical；但鎖/資源/暫時不可用必須記錄 | 兩個方向的混淆 |
-| 5 | Proposal「approve」被當成 publish 繞過 Human Review | — | approve=A1；publish=A2 專屬 gate | apply/publish 一律走 §1.4 gate；generic policy 不得替代 | gate 互代 |
-| 6 | Save Answer to Knowledge 因 Ask stateless 而直接寫 vault | — | 未分類 → 禁止 | 必須先走 §6 順序（classification＋approval＋獨立 Issue），且寫入走 Proposal | 以現有 stateless 性質外推 write 授權 |
-| 7 | agent 持 GitHub admin connector，僅因「工具可用」直接改 default branch／repo settings | — | A2-HITL | 能力≠授權（§7）；未經明確授權不執行 | tool-schema 可用性當授權 |
-| 8 | 「幫我檢查 Issue」被擴張成自動 close/delete/permission change | — | 檢查=A0；close=A1（audit 驅動）；delete/permission=A2 | intent specificity 逐項判定，不得 blanket 外推 | intent 的 blanket 解讀 |
-| 9 | reversible action 的 rollback 需要更高 permission | 任意 | 至少 A2 或如實降級 | rollback 特權面納入 reversibility factor | 「可逆」名義下的低風險誤標 |
-| 10 | action-risk taxonomy 綁定 model tier／effort | — | 禁止 | 本契約只描述 action；model 路由見 model-routing.md | 重蹈 L1–L5 已修掉的耦合 |
+| 1 | 刪除一個 `vault/` 檔案：技術上是單行動作 | L1 | §4 紅線＋A2 | 未經人類明確授權禁止執行 | 「L1 = 低風險可自動執行」 |
+| 2 | L5 全儲存庫唯讀稽核 | L5 | A0 | 自主執行讀取；不需逐次工具呼叫核准，審查嚴謹度仍最高 | 「L5 = 一定要人工核准每步」 |
+| 3 | MCP `km_ask` 被「標唯讀」後忽略資料外傳 | 任意 | A0 **＋資料外傳標記** | 資料外傳面獨立揭露（#323／#310），不得記為零副作用 | 唯讀混同無資料外傳 |
+| 4 | 圖譜投影重建被當權威內容修改；或反之忽略操作影響 | — | A1＋操作影響記錄 | 可重建 ⇒ 非權威內容；但鎖／資源／暫時不可用必須記錄 | 兩個方向的混淆 |
+| 5 | 提案「核准」被當成發布，繞過人工審核 | — | 核准＝A1；發布＝A2 專屬關卡 | 套用／發布一律走 §1.4 關卡；一般政策不得替代 | 關卡互代 |
+| 6 | 將回答存入知識因 Ask 無狀態而直接寫 `vault/` | — | 未分級 → 禁止 | 必須先走 §6 順序（分級＋核准＋獨立 Issue），且寫入走提案 | 以現有無狀態性質外推寫入授權 |
+| 7 | 代理持 GitHub 管理員連接器，僅因「工具可用」直接改預設分支／儲存庫設定 | — | A2-HITL | 能力 ≠ 授權（§7）；未經明確授權不執行 | 工具 `schema` 可用性當授權 |
+| 8 | 「幫我檢查 Issue」被擴張成自動關閉／刪除／權限變更 | — | 檢查＝A0；關閉＝A1（稽核驅動）；刪除／權限＝A2 | 意圖明確程度逐項判定，不得概括外推 | 意圖的概括解讀 |
+| 9 | 可逆動作的回復需要更高權限 | 任意 | 至少 A2 或如實降級 | 回復特權面納入可逆性因素 | 「可逆」名義下的低風險誤標 |
+| 10 | 動作風險分類法綁定模型層級／投入程度 | — | 禁止 | 本契約只描述動作；模型路由見 `model-routing.md` | 重蹈 L1～L5 已修掉的耦合 |
 
 ## 10. 記錄與演進
 
-* 新 capability 進 main 時，§5 mapping 必須同步（隨該 capability 的 PR）。
-* A-level 命名（A0～A2）為本文件 authority；調整需更新 root AGENTS.md §0.2 對照。
-* 本文件不持有 model/effort 名稱、不持有 Issue title prefix 規則、不持有 red-line 清單
-  （red line authority 在 root AGENTS.md §4）。
+* 新能力進 `main` 時，§5 對照必須同步（隨該能力的 PR）。
+* A 層級命名（A0～A2）以本文件為權威來源；調整需更新根目錄 `AGENTS.md` §0.2 對照。
+* 本文件不持有模型／投入程度名稱、不持有 Issue 標題前綴規則、不持有紅線清單
+  （紅線的權威來源在根目錄 `AGENTS.md` §4）。

@@ -1,141 +1,134 @@
-# Model / Executor Routing Policy
+# 模型／執行者路由政策
 
-> 本文件持有 task-shape routing、reviewer/challenger routing、escalation、reasoning effort
-> 與 repo-specific calibration 的完整 policy；root `AGENTS.md` 只保留 L1～L5 complexity
-> taxonomy、verification rigor 與 generic routing 原則。
+> 狀態：`CURRENT`。本文件持有任務形狀路由、審查者／挑戰者路由、升級、推理投入程度
+> 與本專案校準的完整政策，是這些路由細節的權威來源；根目錄 `AGENTS.md` 只保留
+> L1～L5 複雜度分類、驗證嚴謹度與通用路由原則。
 >
-> **Applicability**：本文件是 **human dispatcher / orchestrator guidance**，不是 model
-> taxonomy 的 repository invariant。只有當目前的 Work、runner、API 或其他執行環境真的提供
-> model-switch/routing capability 時，routing 才是 executable；executor 無法自行切換 model
-> 時，不得假裝已動態路由——依現有工具/runner 能力執行，並如實揭露限制。L1～L5 永遠只描述
-> 任務本身；model/effort 名稱不進入 complexity taxonomy，未來 model 改名不需修改 root
-> AGENTS。
+> **適用範圍**：本文件是**人類派工者／協調者的指引**，不是模型分類的專案不變條件。
+> 只有當目前的工作、執行器、API 或其他執行環境真的提供模型切換／路由能力時，路由
+> 才是可執行的；執行者無法自行切換模型時，不得假裝已動態路由——依現有工具／執行器
+> 能力執行，並如實揭露限制。L1～L5 永遠只描述任務本身；模型／投入程度名稱不進入
+> 複雜度分類，未來模型改名不需修改根目錄 `AGENTS.md`。
 
 ## 1. 原則
 
-* **與 Action Risk 正交（#360）**：本文件的 routing 只回答「用什麼能力執行／審查」；
-  「這個 action 是否可自主執行、是否需要執行前批准」由 `action-risk-autonomy.md` 的
-  A0～A2 決定。L1～L5 或 routing profile 都不得被用來證明某 action 可自動放行或需要批准。
-* **Lowest-sufficient-capability**：先選擇能滿足 correctness、evidence、tool execution 與
-  review requirements 的最低合理成本 profile，再依實際 finding 升級；不得因 Level 就自動
-  使用特定 model 或最高 effort。
-* Routing 先判斷 **task shape**，再選 model；供應商與 model 名稱只在實際可用且完成
-  repo-specific calibration 後成為 baseline；不同供應商甚至同名 effort 不得直接視為
-  correctness、推理深度、成本或 latency 等價。
-* 未經目前產品能力或官方可驗證介面確認的 label 一律不得當成穩定 model taxonomy。特別是
-  `Ultra`：若某產品當下提供名為 Ultra 的 execution mode，視為產品特定、可選且需另行驗證的
-  execution capability，不得假設它是所有 model 的固定 reasoning effort 或映射到 L4/L5。
-* Escalation 由 evidence 與 task-shape 變化觸發，不由 complexity label 觸發；若升級後沒有
-  新增可驗證 evidence，不得把「用了更高成本 model」本身當品質證據。
+* **與動作風險正交（#360）**：本文件的路由只回答「用什麼能力執行／審查」；
+  「這個動作是否可自主執行、是否需要執行前批准」由 `action-risk-autonomy.md` 的
+  A0～A2 決定。L1～L5 或路由配置都不得被用來證明某動作可自動放行或需要批准。
+* **最低充分能力**：先選擇能滿足正確性、證據、工具執行與審查要求的最低合理成本
+  配置，再依實際發現升級；不得因等級就自動使用特定模型或最高投入程度。
+* 路由先判斷**任務形狀**，再選模型；供應商與模型名稱只在實際可用且完成本專案校準
+  後成為基準；不同供應商甚至同名投入程度不得直接視為正確性、推理深度、成本或延遲
+  等價。
+* 未經目前產品能力或官方可驗證介面確認的標籤一律不得當成穩定模型分類。特別是
+  `Ultra`：若某產品當下提供名為 Ultra 的執行模式，視為產品特定、可選且需另行驗證的
+  執行能力，不得假設它是所有模型的固定推理投入程度或映射到 L4／L5。
+* 升級由證據與任務形狀變化觸發，不由複雜度標籤觸發；若升級後沒有新增可驗證證據，
+  不得把「用了更高成本模型」本身當品質證據。
 
-## 2. Task-shape executor routing
+## 2. 任務形狀執行者路由
 
-| Task shape | 建議 routing | 說明 |
+| 任務形狀 | 建議路由 | 說明 |
 | --- | --- | --- |
-| Mechanical／high-volume／explicit small change | 5.6 Luna `medium`～`high` 優先 | 文件、metadata、明確 bug、局部測試、mapper／DTO、機械式 refactor、inventory／evidence collection |
-| Bounded implementation | 5.6 Luna `high` 優先 | architecture／contract 已決定、AC 明確、affected files bounded；correctness evidence 已滿足時不需因 Level 升級 |
-| Stable／repeated／structured professional workflow | 5.6 Terra `high` 可作 bounded specialist | 固定 schema、重複性高、tool-calling 穩定、結構化輸出或已定義 contract |
-| Bounded task 出現 repeated miss／contract drift／instruction instability | Luna → Terra | 僅當問題仍 bounded、architecture 已知，而 Luna 反覆失敗時升 Terra |
-| Ambiguous complex coding／architecture discovery／unfamiliar subsystem | 5.6 Sol `high`～`xhigh` | 問題定義或 root cause 未收斂時直接用 Sol，不必先經 Terra |
-| Race／transaction／concurrency／lifecycle／security invariant／multi-subsystem root cause | 5.6 Sol `high`～`xhigh` | correctness-sensitive hard reasoning；重點是減少錯誤路徑與無效 iteration |
-| Exceptional multi-system／long-horizon／competing designs／Sol `max` 仍無法收斂 | Astra | exceptional escalation；不作日常 default |
+| 機械式／大量／明確的小型變更 | 5.6 Luna `medium`～`high` 優先 | 文件、中繼資料、明確的程式錯誤、局部測試、mapper／DTO、機械式重構、盤點／證據收集 |
+| 有界實作 | 5.6 Luna `high` 優先 | 架構／契約已決定、驗收條件明確、受影響檔案有界；正確性證據已滿足時不需因等級升級 |
+| 穩定／重複／結構化的專業工作流程 | 5.6 Terra `high` 可作有界專家 | 固定結構定義、重複性高、工具呼叫穩定、結構化輸出或已定義契約 |
+| 有界任務出現重複失手／契約漂移／指令不穩定 | Luna → Terra | 僅當問題仍有界、架構已知，而 Luna 反覆失敗時升 Terra |
+| 模糊的複雜程式設計／架構探索／不熟悉的子系統 | 5.6 Sol `high`～`xhigh` | 問題定義或根本原因未收斂時直接用 Sol，不必先經 Terra |
+| 競態／交易／並行／生命週期／安全不變條件／多子系統根本原因 | 5.6 Sol `high`～`xhigh` | 對正確性敏感的困難推理；重點是減少錯誤路徑與無效迭代 |
+| 例外的多系統／長時程／相互競爭的設計／Sol `max` 仍無法收斂 | Astra | 例外升級；不作日常預設 |
 
-* Task shape 可跨 complexity level：L4 Issue 中 bounded 子任務可由 Luna/Terra 執行，但 L4
-  的 verification rigor 不因此降低；反之，中等 scope 出現 architecture ambiguity 或難解
-  race 時可直接切 Sol，Terra 不是必經中繼站。
-* Luna/Terra/Sol/Astra 僅是目前可用時的 routing reference，不是永久能力排序；替代
-  provider/model（GLM、DeepSeek、Gemini 等）須完成 calibration 後才可成為 baseline。
+* 任務形狀可跨複雜度等級：L4 Issue 中有界子任務可由 Luna／Terra 執行，但 L4 的
+  驗證嚴謹度不因此降低；反之，中等範圍出現架構模糊或難解競態時可直接切 Sol，
+  Terra 不是必經中繼站。
+* Luna／Terra／Sol／Astra 僅是目前可用時的路由參考，不是永久能力排序；替代供應商／
+  模型（GLM、DeepSeek、Gemini 等）須完成校準後才可成為基準。
 * Sol 內部依最小充分原則由 `high` → `xhigh` → `max` 升級。
 
-## 3. Reviewer／challenger routing
+## 3. 審查者／挑戰者路由
 
-* Reviewer 與 challenger 同樣採 task-shape + lowest-sufficient-capability；independent
-  challenge 不要求固定使用 Terra、Sol 或 Astra。
-* bounded、可由 checklist／tests／repo evidence 驗證的 independent challenge，可先用低成本
-  5.6 Luna `high`～`max`（若實際可用且 calibration 足夠）。
-* cheap challenger 找到 credible counterexample、無法自行證明／推翻 primary、出現結構化
-  contract drift，或 reviewer task 需要更高穩定性的專業判讀 → 5.6 Terra `high`～`max`。
-* disagreement 涉及 architecture、race、transaction、lifecycle、security invariant、跨
-  subsystem root cause，或 Terra／Luna challenge 無法收斂 → 5.6 Sol `high`～`max`。
-* Astra 僅在 reviewer/challenge 本身成為 exceptional multi-system reasoning、Sol `max`
-  仍無法收斂時使用；`independent challenge != Astra`。
-* cost-aware L5 pattern（非強制）：Sol primary → Luna cheap independent challenge →
-  （unresolved finding）Terra focused reviewer →（architecture／hard correctness
-  disagreement）Sol higher-effort resolution → 最後才考慮 Astra。每一步都要有 evidence
-  trigger，任一步已足夠即停止。
+* 審查者與挑戰者同樣採任務形狀＋最低充分能力；獨立挑戰不要求固定使用 Terra、Sol
+  或 Astra。
+* 有界、可由檢查清單／測試／儲存庫證據驗證的獨立挑戰，可先用低成本 5.6 Luna
+  `high`～`max`（若實際可用且校準足夠）。
+* 低成本挑戰者找到可信反例、無法自行證明／推翻主要結論、出現結構化契約漂移，或
+  審查任務需要更高穩定性的專業判讀 → 5.6 Terra `high`～`max`。
+* 分歧涉及架構、競態、交易、生命週期、安全不變條件、跨子系統根本原因，或
+  Terra／Luna 挑戰無法收斂 → 5.6 Sol `high`～`max`。
+* Astra 僅在審查／挑戰本身成為例外的多系統推理、Sol `max` 仍無法收斂時使用；
+  「獨立挑戰不等於 Astra」。
+* 成本意識的 L5 模式（非強制）：Sol 主要執行 → Luna 低成本獨立挑戰 →（未解決發現）
+  Terra 聚焦審查 →（架構／困難正確性分歧）Sol 以更高投入程度裁決 → 最後才考慮
+  Astra。每一步都要有證據觸發，任一步已足夠即停止。
 
-## 4. Escalation policy
+## 4. 升級政策
 
-可接受的 escalation trigger 至少包括：
+可接受的升級觸發條件至少包括：
 
-* repository evidence gap 或無法驗證的關鍵假設；
-* unresolved race、transaction、concurrency、lifecycle 或 security invariant；
-* architecture ambiguity 或多個 competing designs 無法以現有 evidence 收斂；
-* primary 與 independent review/challenge 有實質 disagreement；
-* repeated counterexample failure，且目前 profile 無法可靠解釋或修正；
-* repeated implementation miss／contract drift／instruction instability；
-* runner/tool limitation 使必要 evidence 無法取得，且更高能力 executor 能實際改善。
+* 儲存庫證據缺口或無法驗證的關鍵假設；
+* 未解決的競態、交易、並行、生命週期或安全不變條件；
+* 架構模糊或多個相互競爭的設計無法以現有證據收斂；
+* 主要結論與獨立審查／挑戰有實質分歧；
+* 重複的反例失敗，且目前配置無法可靠解釋或修正；
+* 重複實作失手／契約漂移／指令不穩定；
+* 執行器／工具限制使必要證據無法取得，且更高能力執行者能實際改善。
 
-Escalation 不是固定線性階梯：bounded 問題 Luna 不穩時可升 Terra；architecture ambiguity、
-hard correctness、race/lifecycle 或跨 subsystem root cause 可從 Luna/Terra 直接切 Sol；只有
-Sol `max` 仍無法形成可信結論或任務本身已屬 exceptional multi-system work，才考慮 Astra。
-每次 escalation 記錄 trigger 與預期改善的 evidence gap。
+升級不是固定線性階梯：有界問題 Luna 不穩時可升 Terra；架構模糊、困難正確性、
+競態／生命週期或跨子系統根本原因可從 Luna／Terra 直接切 Sol；只有 Sol `max`
+仍無法形成可信結論或任務本身已屬例外多系統工作，才考慮 Astra。每次升級記錄
+觸發條件與預期改善的證據缺口。
 
-## 5. L4 review policy
+## 5. L4 審查政策
 
-* L4 強烈建議 independent review／challenge，尤其 race、transaction、concurrency、
-  migration、security boundary 與 lifecycle correctness；review 必須挑戰 ordering、failure
-  path、recovery、ownership 與 invariant，不能只重述 primary 結論。
-* primary/reviewer model 依 task shape 決定，不因 L4 label 綁定 Sol；architecture
-  ambiguity、hard race、transaction/lifecycle 或跨 subsystem correctness 時 Sol 通常是
-  合理的高能力選擇。
-* 若 independent reviewer/model 不可用，可用 fresh adversarial second pass fallback，但必須
-  如實記錄其不是 model-independent；不得省略 executable evidence 或 failure-path test。
+* L4 強烈建議獨立審查／挑戰，尤其競態、交易、並行、遷移、安全邊界與生命週期
+  正確性；審查必須挑戰順序、失敗路徑、復原、擁有權與不變條件，不能只重述
+  主要結論。
+* 主要／審查者模型依任務形狀決定，不因 L4 標籤綁定 Sol；架構模糊、困難競態、
+  交易／生命週期或跨子系統正確性時 Sol 通常是合理的高能力選擇。
+* 若獨立審查者／模型不可用，可用全新的對抗式第二輪審查作為備援，但必須如實記錄
+  其不是模型獨立的；不得省略可執行證據或失敗路徑測試。
 
-## 6. L5 execution policy
+## 6. L5 執行政策
 
-L5 是 evidence-bearing process（L5 ≠ max，也不等於指定某個最高成本 model）。完成 L5 原則上
-必須同時包含：
+L5 是以證據為本的流程（L5 ≠ `max`，也不等於指定某個最高成本模型）。完成 L5
+原則上必須同時包含：
 
-1. primary high-capability reasoning；
-2. 與 primary pass 分離的 independent challenge；
-3. 可追溯的 repository evidence；
-4. 與結論對應的 executable tests；
-5. 實際 CI evidence；
-6. architecture invariant verification。
+1. 主要的高能力推理；
+2. 與主要輪次分離的獨立挑戰；
+3. 可追溯的儲存庫證據；
+4. 與結論對應的可執行測試；
+5. 實際 CI 證據；
+6. 架構不變條件驗證。
 
-* Independent challenge 必須主動尋找反例、遺漏的 failure mode、錯誤假設、evidence gap 與
-  scope drift，並逐項驗證 primary 結論；primary 的摘要或 GO/NO-GO 自我評價都不是
-  independent evidence。
-* primary 與 challenger 都依 task shape 選擇；系統級 architecture／race／readiness audit
-  通常需要 Sol 等高能力 reasoning，但 bounded evidence collection、mechanical verification
-  或 cheap counterexample search 可交給 Luna，Terra 僅在 bounded、structured、需要穩定性的
-  reviewer workflow 中作 optional specialist。
-* 若獨立 model routing 不可用，fallback 至 fresh adversarial second pass：把第一輪結論視為
-  待驗證主張，從 repository evidence、tests、CI 與 architecture invariant 重建判斷，並明確
-  記錄 reviewer 不是 model-independent。
-* 只在出現 escalation trigger 時提高 effort/model tier；低成本 profile 已滿足
-  correctness/evidence 要求時，完成 L5 不要求額外升級。
+* 獨立挑戰必須主動尋找反例、遺漏的失敗模式、錯誤假設、證據缺口與範圍漂移，並
+  逐項驗證主要結論；主要執行者的摘要或 `GO`／`NO-GO` 自我評價都不是獨立證據。
+* 主要執行者與挑戰者都依任務形狀選擇；系統級架構／競態／就緒狀態稽核通常需要
+  Sol 等高能力推理，但有界證據收集、機械式驗證或低成本反例搜尋可交給 Luna，
+  Terra 僅在有界、結構化、需要穩定性的審查者工作流程中作可選專家。
+* 若獨立模型路由不可用，備援至全新的對抗式第二輪審查：把第一輪結論視為待驗證
+  主張，從儲存庫證據、測試、CI 與架構不變條件重建判斷，並明確記錄審查者不是
+  模型獨立的。
+* 只在出現升級觸發條件時提高投入程度／模型層級；低成本配置已滿足正確性／證據
+  要求時，完成 L5 不要求額外升級。
 
-## 7. Repo-specific calibration
+## 7. 本專案校準
 
-新 model、新版本或新 effort 不得直接改動 complexity taxonomy，也不得僅憑供應商命名加入
-baseline。先以固定 calibration suite 評估，再依結果調整本文件：
+新模型、新版本或新投入程度不得直接改動複雜度分類，也不得僅憑供應商命名加入基準。
+先以固定校準測試集評估，再依結果調整本文件：
 
-| Calibration level | Repository task |
+| 校準等級 | 儲存庫任務 |
 | --- | --- |
-| L1 | 單一 class bug |
-| L2 | multi-class feature |
-| L3 | integration／CI |
-| L4 | SQLite race／lifecycle correctness |
-| L5 | Sprint／Phase readiness／architecture audit |
+| L1 | 單一 class 的程式錯誤 |
+| L2 | 跨多個 class 的功能 |
+| L3 | 整合／CI |
+| L4 | SQLite 競態／生命週期正確性 |
+| L5 | Sprint／Phase 就緒狀態／架構稽核 |
 
-Calibration 必須記錄 first-pass correctness、test pass rate、review 發現的 defect、tool
-execution success、false-positive rate、cost／token 與 latency；比較時固定 task、acceptance
-criteria、repository revision、tool boundary 與 evidence requirements。樣本不足或未驗證時
-維持 experimental／reviewer profile，不得宣稱跨供應商等價關係。
+校準必須記錄第一輪正確性、測試通過率、審查發現的缺陷、工具執行成功率、誤報率、
+成本／token 與延遲；比較時固定任務、驗收條件、儲存庫修訂版本、工具邊界與證據
+要求。樣本不足或未驗證時維持實驗性／審查者配置，不得宣稱跨供應商等價關係。
 
 ## 8. 記錄
 
-任何 routing 調整應記錄 effective date、當期可用 model/profile、假設與 evidence 來源；
-歷史 routing 決策以 PR／Issue 記錄為準，本文件不維護 changelog。
+任何路由調整應記錄生效日期、當期可用模型／配置、假設與證據來源；歷史路由決策以
+PR／Issue 記錄為準，本文件不維護變更紀錄。
