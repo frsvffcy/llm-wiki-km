@@ -1,72 +1,72 @@
-# Developer test workflow
+# 開發者測試工作流程
 
-The test suite is divided with JUnit 5 tags and Maven profiles. Tags are assigned at the
-test-class boundary so a test cannot silently move tiers because its class name changed.
+> 狀態：`CURRENT`。本文件持有測試分層、CI 歸屬、權威測試套件對照與各能力契約的測試責任；可執行權威來源仍是目前程式碼、測試與 CI 工作流程，治理規範以 [`AGENTS.md`](../../AGENTS.md) 為準。
 
-| Tier | Tag | Scope | Typical use |
+測試套件以 JUnit 5 標籤與 Maven profile 劃分。標籤指定在測試類別的邊界上，
+因此測試不會因為類別名稱改變而默默換層。
+
+| 層級 | 標籤 | 範圍 | 典型用途 |
 | --- | --- | --- | --- |
-| L1 Unit / Fast | `unit` | Pure Java tests with no Spring application context | Every coding iteration |
-| L2 Feature / Contract | `contract` | Stable domain, API-shape, and search-behavior contracts | Feature-ready changes |
-| L3 Integration | `integration` | Spring, SQLite, Flyway, jOOQ, REST, filesystem, transaction, parser, and FTS tests | Affected feature validation |
-| L4 Full regression | all Maven tests (no tag filter) | Complete Java regression coverage plus clean Maven lifecycle/code generation | Local final verification and main/nightly/manual canary |
-| Build Integrity | test execution intentionally omitted | Clean Maven lifecycle, Flyway/jOOQ code generation, compilation, package, and verify | Pull-request evidence |
+| L1 單元／快速 | `unit` | 不啟動 Spring 應用程式上下文的純 Java 測試 | 每一次撰寫程式的迭代 |
+| L2 功能／契約 | `contract` | 穩定的領域、API 形狀與搜尋行為契約 | 功能就緒的變更 |
+| L3 整合 | `integration` | Spring、SQLite、Flyway、jOOQ、REST、檔案系統、交易、抽取器與 FTS 測試 | 受影響功能的驗證 |
+| L4 完整迴歸 | 全部 Maven 測試（不以標籤過濾） | 完整的 Java 迴歸覆蓋，加上乾淨的 Maven 生命週期／程式碼產生 | 本機最終驗證，以及 `main`／每夜／手動的金絲雀檢查 |
+| 建置完整性 | 刻意略過測試執行 | 乾淨的 Maven 生命週期、Flyway／jOOQ 程式碼產生、編譯、打包與驗證 | Pull 請求的證據 |
 
-## Commands and default behavior
+## 指令與預設行為
 
-`mvn test` intentionally runs every test. It remains the safe default and must not be interpreted
-as a fast-only run. The explicit profiles are:
+`mvn test` 刻意執行每一個測試。它仍是安全的預設，不得解讀為只跑快速層。
+明確的 profile 如下：
 
 ```text
-node --test src/test/js/ask-ui.test.mjs # Browser Ask UI contract regression suite
-node --test src/test/js/navigation-ui.test.mjs # Browser navigation shell contract suite
-node --test src/test/js/workspace-ui.test.mjs # Browser workspace UI contract suite
-node --test src/test/js/inbox-ui.test.mjs # Browser inbox UI contract suite
-node --test src/test/js/graph-operations-ui.test.mjs # Browser Graph operations UI contract suite
-node --test src/test/js/pr-metadata.test.mjs # PR metadata guard regression suite
-node --test src/test/js/merge-settings.test.mjs # merge settings coverage-contract suite
-node --test src/test/js/merge-commit-guard.test.mjs # post-merge auto-close guard suite
+node --test src/test/js/ask-ui.test.mjs # Browser 提問 UI 契約迴歸套件
+node --test src/test/js/navigation-ui.test.mjs # Browser 導覽外殼契約套件
+node --test src/test/js/workspace-ui.test.mjs # Browser 工作區 UI 契約套件
+node --test src/test/js/inbox-ui.test.mjs # Browser 管理文件 UI 契約套件
+node --test src/test/js/graph-operations-ui.test.mjs # Browser 圖譜操作 UI 契約套件
+node --test src/test/js/pr-metadata.test.mjs # PR 中繼資料防護迴歸套件
+node --test src/test/js/merge-settings.test.mjs # 合併設定覆蓋契約套件
+node --test src/test/js/merge-commit-guard.test.mjs # 合併後自動關閉防護套件
 node --test src/test/js/language-governance.test.mjs # 語言治理 workflow 契約測試（#501）
-mvn test -Pfast         # unit + contract; no Spring context tests
-mvn test -Pintegration  # integration-tagged tests
-mvn clean verify -Pbuild-integrity # clean build evidence; test execution intentionally omitted
-mvn clean verify -Pfull # all tests plus clean package/build-integrity checks
+mvn test -Pfast         # unit + contract；不含 Spring 上下文測試
+mvn test -Pintegration  # 標記為 integration 的測試
+mvn clean verify -Pbuild-integrity # 乾淨建置證據；刻意略過測試執行
+mvn clean verify -Pfull # 全部測試，加上乾淨打包／建置完整性檢查
 ```
 
-The Browser UI contract suites (Ask, navigation shell, workspace, inbox, and Graph operations)
-run directly with the Node.js built-in test runner. They do not require npm dependencies, a
-frontend build, a browser automation server, provider credentials, or network access. The PR
-workflow pins its runtime to Node.js 22 LTS and runs every suite in the
-`Fast unit and contract tests` job before the Maven fast tier. A failure in
-any suite fails that job. The separate PR Metadata job executes the metadata guard regression
-suite (含 #501 語言治理 workflow 契約測試）, `node scripts/check-language-governance.mjs` and validates
-the live pull-request event. The `PR Gate` job aggregates PR Metadata, Fast, Integration,
-production ArcadeDB Graph adapter, Build Integrity, and sqlite-vec smoke results and fails unless
-every evidence job succeeds.
+Browser UI 契約套件（提問、導覽外殼、工作區、管理文件與圖譜操作）直接以
+Node.js 內建的測試執行器執行。它們不需要 npm 相依套件、前端建置、瀏覽器自動化
+伺服器、服務提供者憑證或網路存取。PR 工作流程將執行環境固定為 Node.js 22 LTS，
+並在 Maven 快速層之前，於 `Fast unit and contract tests` 工作中執行每一個套件。
+任一套件失敗，該工作即失敗。獨立的 PR 中繼資料工作執行中繼資料防護迴歸套件
+（含 #501 語言治理工作流程契約測試）、`node scripts/check-language-governance.mjs`，
+並驗證即時的 Pull 請求事件。`PR Gate` 工作彙總 PR 中繼資料、快速、整合、
+正式環境 ArcadeDB 圖譜轉接器、建置完整性與 sqlite-vec smoke 的結果，
+除非每一個證據工作都成功，否則失敗。
 
-The `full` profile deliberately applies no include or exclude filter. This guarantees that adding
-a new tagged test cannot accidentally remove it from the final gate. `fast` is feedback only; it
-may be skipped while investigating an unrelated build failure, but the affected contract or
-integration tests must run before a feature is declared ready.
+`full` profile 刻意不套用任何包含或排除過濾。這保證新增的標記測試不會意外地
+被移出最終關卡。`fast` 只是回饋；調查無關的建置失敗時可以略過，但在宣告功能
+就緒之前，受影響的契約或整合測試必須執行。
 
-`build-integrity` is a dedicated CI profile, not an ad-hoc `-DskipTests` invocation. It sets the
-Surefire execution switch defined in `pom.xml`, so tests are still compiled while test execution is
-intentionally omitted. `mvn clean verify -Pbuild-integrity` consequently retains the complete clean
-Maven lifecycle: Flyway-backed jOOQ generation, compilation, Spring Boot packaging, and verify. It
-is complementary to—not a replacement for—the Fast and Integration test inventories or the local
-and canary `full` gate.
+`build-integrity` 是專用的 CI profile，不是臨時的 `-DskipTests` 呼叫。它設定
+`pom.xml` 中定義的 Surefire 執行開關，因此測試仍會編譯，只是刻意略過執行。
+所以 `mvn clean verify -Pbuild-integrity` 保留完整的乾淨 Maven 生命週期：
+以 Flyway 為基礎的 jOOQ 產生、編譯、Spring Boot 打包與驗證。它與快速和
+整合測試清單、以及本機與金絲雀的 `full` 關卡互補，而非取代它們。
 
-The `full` profile is Maven-only. The Full Regression Canary runs
-`mvn --batch-mode clean verify -Pfull` plus the same required deterministic Browser
-contract suite as the PR Fast job, both through the single classification authority
-`scripts/run-browser-contract-tests.sh` (Refs #561). Every `src/test/js/*.test.mjs` Browser
-UI suite must still be run locally whenever its JavaScript surface is touched.
+`full` profile 只涵蓋 Maven。完整迴歸金絲雀執行
+`mvn --batch-mode clean verify -Pfull`，加上與 PR 快速工作相同的必要確定性
+Browser 契約套件，兩者都經由單一分類權威來源
+`scripts/run-browser-contract-tests.sh`（Refs #561）。每一個
+`src/test/js/*.test.mjs` Browser UI 套件，只要其 JavaScript 介面被觸及，
+本機仍必須執行。
 
-## MCP task-level evaluation（#583）
+## MCP 任務層級評測（#583）
 
-MCP 的 protocol／schema／REST parity／SDK interop 綠燈，只能證明 adapter contract；
-不能直接證明 tool-using model 看得懂工具說明或能完成 multi-tool composition。
+MCP 的協定／結構描述／REST 一致性／SDK 互通綠燈，只能證明轉接器契約；
+不能直接證明使用工具的模型看得懂工具說明或能完成多工具組合。
 
-Deterministic owner：
+確定性歸屬：
 
 ```text
 src/test/resources/mcp-eval/task-corpus-v1.json
@@ -81,292 +81,275 @@ mvn test -Dtest=McpTaskEvaluationContractTest -Pfast
 mvn test -Dtest=McpTaskEvaluationFixtureIntegrationTest -Pintegration
 ```
 
-這兩個 suite 只驗 repository-owned corpus、scorer negative canary 與真實
-Spring／SQLite／FTS／MCP executor 的 TOOL_CONTRACT substrate。真正的
-DISCOVERABILITY／COMPOSITION 必須依
+這兩個套件只驗由儲存庫持有語料、評分器負向金絲雀與真實
+Spring／SQLite／FTS／MCP 執行器的 `TOOL_CONTRACT` 底層。真正的
+`DISCOVERABILITY`／`COMPOSITION` 必須依
 `docs/evaluations/2026-09-22-mcp-task-discoverability-evaluation.md`
-執行 opt-in real-model run。
+執行明確選入的真實模型執行。
 
-Real-model run：
+真實模型執行：
 
-- 不進 required PR CI；
-- 不要求 CI secret；
-- 不讀 private corpus；
-- 每次必須 stamp model／provider／client／protocol／repo SHA／fixture version；
-- raw provider trace 不進 Git；
-- 無穩定 tool-using client evidence 時只能記 `CONDITIONAL GO`，不得把 deterministic test
-  假裝成 model discoverability PASS。
+- 不進必要 PR CI；
+- 不要求 CI 祕密；
+- 不讀私人語料；
+- 每次必須戳記模型／服務提供者／用戶端／協定／repo SHA／測試資料版本；
+- 原始服務提供者追蹤不進 Git；
+- 無穩定使用工具的用戶端證據時只能記 `CONDITIONAL GO`，不得把確定性測試
+  假裝成模型可發現性 PASS。
 
-## Local verification by change type
+## 依變更類型做本機驗證
 
-The local final gate depends on whether the change can affect product, test, build, or CI
-behavior:
+本機最終關卡取決於變更是否可能影響產品、測試、建置或 CI 行為：
 
-### General code, Test Architecture, and build changes
+### 一般程式碼、測試架構與建置變更
 
-For production code, test code or Test Architecture, migration/persistence, generated sources,
-Maven/package behavior, or CI changes, PR Ready requires both commands:
+對於正式環境程式碼、測試程式碼或測試架構、遷移／持久化、產生的來源、
+Maven／打包行為或 CI 變更，PR 就緒需要兩個指令都執行：
 
 ```bash
 mvn clean verify -Pfull
 git diff --check
 ```
 
-Do not replace this final gate with `-DskipTests`, `mvn compile`, `mvn clean package`, or a
-fast-only profile. The full command is the clean regression and build-integrity check, even when
-earlier coding feedback used a narrower profile.
+不得以 `-DskipTests`、`mvn compile`、`mvn clean package` 或只跑快速層的 profile
+取代這個最終關卡。即使先前的撰寫回饋用了較窄的 profile，完整指令仍是乾淨的
+迴歸與建置完整性檢查。
 
-### Docs-only or AGENTS-only changes
+### 只改文件或只改 AGENTS 的變更
 
-When a change is limited to documentation and/or `AGENTS.md`, and does not affect production
-behavior, test behavior or Test Architecture, migration/persistence, generated sources, Maven or
-package behavior, or CI workflow behavior, a reasonable docs-only verification is sufficient. It
-must include at least:
+當變更只限於文件和／或 `AGENTS.md`，且不影響正式環境行為、測試行為或測試架構、
+遷移／持久化、產生的來源、Maven 或打包行為、或 CI 工作流程行為時，
+合理的只改文件驗證即足夠。它至少必須包含：
 
 ```bash
 git diff --check
 ```
 
-Review the complete diff as well, and state in the PR body that the local full gate was not run
-because the change is docs-only and does not affect those behaviors. This exception changes only
-the local verification expectation: the PR CI `PR Gate` job must still succeed before merge. It
-must not be extended to Test Architecture, build, package, or CI
-behavior changes.
+也要審查完整的差異，並在 PR 內文說明本機完整關卡未執行，是因為變更只改文件
+且不影響上述行為。這個例外只改變本機驗證的預期：PR CI 的 `PR Gate` 工作
+在合併前仍必須成功。它不得延伸到測試架構、建置、打包或 CI 行為的變更。
 
-The fast profile is not a substitute for the jOOQ/Flyway clean-build gate. Changes to migrations,
-persistence wiring, generated sources, packaging, or build plugins require the full command even
-when the coding loop is otherwise limited to unit and contract tests.
+快速 profile 不能替代 jOOQ／Flyway 乾淨建置關卡。遷移、持久化接線、
+產生的來源、打包或建置 plugin 的變更，即使撰寫迴圈只限於單元與契約測試，
+仍需要完整指令。
 
-## Bounded vector scalability evidence
+## 有界向量可擴展性證據
 
-For storage-level vector KNN changes, scalability evidence must be deterministic and inspectable. A
-test double, instrumentation hook, or query contract assertion must prove that application-side
-vector decode and canonical authority revalidation are bounded by the configured over-fetch and
-refill caps (currently `min(200, 5 * requestedLimit)` with at most five refill rounds), rather than
-growing with the total number of projections in the workspace. The production adapter contract must
-also show that distance calculation, ordering, `LIMIT` and `OFFSET` remain inside the storage/native
-boundary and that unrelated workspace/corpus/provider/model/dimension/version/freshness rows are
-filtered before they can reach the application.
+對於儲存層的向量 KNN 變更，可擴展性證據必須是確定性且可檢視的。測試替身、
+量測掛鉤或查詢契約斷言，必須證明應用程式端的向量解碼與權威內容重新驗證，
+受設定的過量擷取與補充上限所約封裝（目前為 `min(200, 5 * requestedLimit)`，
+最多五輪補充），而不是隨工作區中投影總數成長。正式環境轉接器契約也必須顯示，
+距離計算、排序、`LIMIT` 與 `OFFSET` 都留在儲存／原生邊界之內，且無關的
+工作區／語料／服務提供者／模型／維度／版本／新鮮度列，會在到達應用程式之前
+先被過濾。
 
-Wall-clock benchmarks may be recorded as supplemental observations, but a timing threshold is not
-acceptable as the sole acceptance criterion because runner load, native extension loading and cache
-state vary. A result count below the requested limit is valid when authority revalidation rejects
-stale, ineligible or drifted rows; it must never be filled by an unbounded workspace scan or by
-treating projection data as canonical authority.
+實際耗時（wall-clock）的基準測試可記錄為補充觀察，但時間門檻不能作為唯一的
+驗收條件，因為執行器負載、原生擴充載入與快取狀態都會變動。當權威來源重新驗證
+拒絕過期、不合格或已漂移的列時，結果數低於要求的上限是有效的；絕不得以無界的
+工作區掃描、或把投影資料當作權威來源來補齊。
 
-## Phase 3 Graph capability boundary
+## 階段 3 圖譜能力邊界
 
-Phase 3 is a provider-neutral Knowledge Graph, bounded Graph Retrieval, and GraphRAG capability;
-it is not a commitment to a vendor as domain authority. Phase 3A owns the immutable
-domain/projection contract. Issue #244 adds a safe-default disabled production ArcadeDB Graph
-projection adapter plus SQLite-authoritative lifecycle/readiness. Issue #252 adds the independent
-provider-neutral bounded traversal read contract and query-time exact-snapshot validation, but still
-introduces no Evidence integration, Graph REST/UI, Ask mode, fusion, or GraphRAG surface. The
-lexical/vector retrieval baseline and its evidence contracts remain the active product surface. The
-architecture and production adoption decisions are recorded in
-[ADR 0007](../adr/0007-provider-neutral-knowledge-graph-and-graph-retrieval.md) and
-[ADR 0009](../adr/0009-arcadedb-production-projection-adoption.md); bounded traversal is recorded in
-[ADR 0011](../adr/0011-bounded-graph-retrieval-snapshot-currentness.md).
+階段 3 是與服務提供者無關的知識圖譜、有界圖譜檢索與 GraphRAG 能力；
+它不是承諾以某個廠商作為領域權威來源。階段 3A 持有不可變的領域／投影契約。
+Issue #244 新增預設安全停用的正式環境 ArcadeDB 圖譜投影轉接器，加上以 SQLite
+為權威來源的生命週期／就緒狀態。Issue #252 新增獨立、與服務提供者無關的
+有界遍歷讀取契約與查詢時的精確快照驗證，但仍不引入證據整合、圖譜 REST／UI、
+提問模式、融合或 GraphRAG 介面。詞彙／向量檢索基準與其證據契約仍是目前啟用的
+產品介面。架構與正式環境採用決策記錄在
+[ADR 0007](../adr/0007-provider-neutral-knowledge-graph-and-graph-retrieval.md) 與
+[ADR 0009](../adr/0009-arcadedb-production-projection-adoption.md)；有界遍歷記錄在
+[ADR 0011](../adr/0011-bounded-graph-retrieval-snapshot-currentness.md)。
 
-Graph work must provide evidence at each boundary:
+圖譜工作必須在每一個邊界提供證據：
 
-- `org.km.llmwiki.graph.GraphDomainContractTest` and
-  `org.km.llmwiki.graph.GraphProjectionContractTest` own the Phase 3A contract for Graph Entity,
-  Relation, Provenance, stable identity, workspace scope, bounded metadata, deterministic
-  rebuild input, projection snapshots, and typed failures. The
-  `org.km.llmwiki.graph.GraphVendorNeutralContractTest` guards the production package against
-  vendor API/query references. Cypher, GQL, SQL-PGQ, and vendor DTOs stay in adapter tests.
-- `GraphProjectionLifecycleServiceTest` owns cross-database ordering, interrupted operation
-  reconciliation, readiness degradation, lost-CAS revalidation, typed failure mapping, and
-  generation-owned clear semantics without process-local correctness locks.
-- `JooqGraphProjectionLifecycleRepositoryIntegrationTest` owns SQLite durable monotonic generation,
-  concurrent reservation, stale callback rejection, provider/version drift, migration constraints,
-  and reset completeness. SQLite stores only control/readiness proof, not Graph content.
-- `ArcadeDbGraphProjectionLifecycleIntegrationTest`, `ArcadeDbGraphProjectionBackendFactoryTest`,
-  and the production writer/rebuilder tests own real embedded backend evidence: staged/publish crash
-  windows, restart, repair, clear/rebuild, workspace isolation, missing/incompatible proof,
-  deterministic close/reopen, and same-path lock failure. These tests are integration-tier evidence;
-  Linux also runs the lifecycle/factory subset as a distinct PR job.
-- Projection input remains deterministic and workspace-scoped, assembled from prevalidated
-  canonical `archive/`/`vault/` content and authoritative metadata; adapter recovery may rebuild
-  derived state but never grants projection data canonical authority.
+- `org.km.llmwiki.graph.GraphDomainContractTest` 與
+  `org.km.llmwiki.graph.GraphProjectionContractTest` 持有階段 3A 契約，涵蓋圖譜實體、
+  關係、來源追溯、穩定身分、工作區範圍、有界中繼資料、確定性的重建輸入、
+  投影快照與型別化失敗。`org.km.llmwiki.graph.GraphVendorNeutralContractTest`
+  防護正式環境套件不引用廠商 API／查詢。Cypher、GQL、SQL-PGQ 與廠商 DTO
+  留在轉接器測試中。
+- `GraphProjectionLifecycleServiceTest` 持有跨資料庫排序、中斷操作的調和、
+  就緒狀態降級、遺失 CAS 的重新驗證、型別化失敗對應，以及由世代持有的
+  清除語意，且不使用程序本機的正確性鎖。
+- `JooqGraphProjectionLifecycleRepositoryIntegrationTest` 持有 SQLite 持久的單調
+  世代、並行保留、過期回呼的拒絕、服務提供者／版本漂移、
+  遷移約封裝與重設完整性。SQLite 只儲存控制／就緒狀態證明，不儲存圖譜內容。
+- `ArcadeDbGraphProjectionLifecycleIntegrationTest`、`ArcadeDbGraphProjectionBackendFactoryTest`
+  與正式環境寫入器／重建器測試，持有真實內嵌後端的證據：暫存／發布的當機窗口、
+  重新啟動、修復、清除／重建、工作區隔離、缺失／不相容的證明、確定性的
+  關閉／重開，以及同路徑鎖定失敗。這些測試是整合層的證據；Linux 也將
+  生命週期／工廠子集作為獨立的 PR 工作執行。
+- 投影輸入維持確定性且以工作區為範圍，由預先驗證過的權威 `封存/`／`vault/`
+  內容與權威中繼資料組裝；轉接器復原可以重建衍生狀態，但絕不賦予投影資料
+  權威地位。
 - `GraphTraversalContractTest`、`GraphTraversalServiceTest` 與
-  `GraphVendorNeutralContractTest` 持有 seed/depth/fan-out/visited/candidate hard caps、read/write port
-  分離、proof ordering、typed failure 與 materialized result validation。`ArcadeDbGraphTraversalTest`
-  持有 deterministic BFS/restart、cycle、每一種 truncation、composite-prefix source/workspace isolation、
-  malformed/orphan relation 與 RID-independent ordering；`CanonicalGraphTraversalIntegrationTest`
-  持有 canonical mutation 後拒絕 A 與 B publish 後拒絕 late A。Query-time snapshot currentness 的
-  共用 contract 由 `GraphSnapshotCurrentness` 單一來源持有（traversal serving 與 evidence admission
+  `GraphVendorNeutralContractTest` 持有種子／深度／扇出／visited／候選項硬上限、讀／寫介面埠
+  分離、證明排序、型別化失敗與 材料ized 結果驗證。`ArcadeDbGraphTraversalTest`
+  持有確定性 BFS／重新啟動、cycle、每一種截斷、composite-prefix 來源／工作區隔離、
+  格式錯誤／孤兒關係與 RID-independent 排序；`CanonicalGraphTraversalIntegrationTest`
+  持有權威內容變更後拒絕 A 與 B 發布後拒絕較晚 A。查詢-time 快照現行性的
+  共用契約由 `GraphSnapshotCurrentness` 單一來源持有（遍歷服務與證據准入
   共用），不得複製等價邏輯。
 - `rag.GraphEvidenceAdmissionServiceTest`、`rag.GraphEvidenceVendorNeutralContractTest`、
-  `rag.GraphEvidenceAdmissionBudgetTest` 與 `rag.GraphEvidenceAdmissionIntegrationTest` 持有 Graph
-  candidate → canonical evidence admission boundary：consumption-window snapshot revalidation（含
-  deterministic two-phase readiness stub 與 canonical mutation/rebuild race）、per-candidate
-  workspace/authority/provenance/freshness/eligibility revalidation、admitted relation profile
-  enforcement、non-evidence entity 與 non-citation authority 語意、canonical evidence identity、
-  hard admission budget、deterministic ordering 與 restart 後相等性。
-- Retrieval tests prove graph candidates undergo authority, provenance, freshness, and eligibility
-  revalidation before `EvidenceBundle` assembly, citation creation, and grounded Answer validation.
-  The admission boundary itself is owned by the Graph evidence admission suites above; lexical +
-  vector + graph fusion ranking and the Ask-facing orchestration are owned by the Phase 3D (#262)
-  and Phase 3E (#264) suites below.
-- Adapter-unavailable tests prove lexical/vector retrieval remains usable and that operational
-  failure is not reported as a false empty graph result. Cloud adapter evaluation must also record
-  local-first/offline fit, latency, projection/sync complexity, cost, IAM/security,
-  residency/privacy, operability, scale, developer ergonomics, and portability/lock-in.
+  `rag.GraphEvidenceAdmissionBudgetTest` 與 `rag.GraphEvidenceAdmissionIntegrationTest` 持有圖譜
+  候選項 → 權威證據准入邊界：消費窗口快照重新驗證（含
+  確定性兩階段就緒狀態替身與權威內容變更／重建競態）、逐候選項
+  工作區／權威來源／來源追溯／新鮮度／合格性重新驗證、已准入關係 profile
+  強制執行、非證據 實體 與非引用來源權威來源語意、權威證據身分、
+  硬性准入預算、確定性排序與重新啟動後相等性。
+- 檢索測試證明圖譜候選項在 `EvidenceBundle` 組裝、引用來源建立與有依據回答
+  驗證之前，會經過權威來源、來源追溯、新鮮度與合格性的重新驗證。准入邊界
+  本身由上述圖譜證據准入套件持有；詞彙＋向量＋圖譜的融合排序與面向提問的
+  編排，則由下方的階段 3D（#262）與階段 3E（#264）套件持有。
+- 轉接器不可用的測試證明詞彙／向量檢索仍可使用，且操作失敗不會被回報為
+  假的空圖譜結果。雲端轉接器評測也必須記錄本機優先／離線契合度、延遲、
+  投影／同步複雜度、成本、IAM／安全、資料駐留／隱私、可操作性、規模、
+  開發者體驗與可攜性／鎖定風險。
 
-These checks are selected by changed surface and must be assigned to the existing unit, contract,
-or integration tiers; introducing a graph backend does not justify bypassing the current
-authority/evidence suites or making a vendor the default solely because it is generally available.
+這些檢查依變更介面選用，且必須指派到既有的單元、契約或整合層；引入圖譜後端
+不能作為繞過目前權威來源／證據套件、或僅因某廠商普遍可用就使其成為預設的理由。
 
-## PR CI and merge gate
+## PR CI 與合併關卡
 
-Every pull request runs `.github/workflows/pr-ci.yml` with six complementary evidence jobs and one
-aggregate merge gate. A non-`main` stacked PR must carry the explicit metadata exception described
-below; ordinary delivery still targets `main`:
+每一個 Pull 請求都執行 `.github/workflows/pr-ci.yml`，包含六個互補的證據工作
+與一個彙總合併關卡。非 `main` 的堆疊 PR 必須帶有下方說明的明確中繼資料例外；
+一般交付仍以 `main` 為目標：
 
-| CI job | Command | Purpose |
+| CI 工作 | 指令 | 用途 |
 | --- | --- | --- |
-| PR metadata | `sh scripts/run-browser-contract-tests.sh governance`<br>`node scripts/check-language-governance.mjs`<br>`node scripts/validate-pr-metadata.mjs`<br>`node scripts/audit-merge-settings.mjs` | Validates the `main` base, explicit stacked/non-Issue exception, absence of auto-closing keywords in **the PR title, the PR body and every source commit message** (`Closes/Fixes/Resolves` ＋ `#N`／`owner/repo#N`／issue URL，colon/uppercase 變形，任何 target repository；以單一 closing-reference grammar 掃描；title/commit 掃 raw text 不享 Markdown-strip 特權；commit retrieval 失敗 fail-closed — Issues close only after the Completion Audit；#349／#357), non-closing Issue references (`Refs #N`), and same-repository Issue existence with a read-only token。Issue linkage（`Refs #N`／bare `#N`）與 PR lineage（`PR #N`／`Pull Request #N`／`/pull/N` URL）為分層契約（#411）：PR reference 不充當 Issue linkage、不觸發 Issue-existence error，`Refs #N` 指向 PR 仍 fail closed。Title/body/base 以當下 GitHub PR metadata（live API）為 authority，workflow rerun 不重用 stale event snapshot；current metadata 取回失敗 fail-closed。`audit-merge-settings.mjs` 以官方 enum＋recorded baseline 驗證 repository merge/squash/rebase 設定，證明 merge-generated commit text 皆可追溯到已受 guard 的 title/body/source commits（#357）；Actions `GITHUB_TOKEN` 只能取得 reduced repository object（無 merge settings 欄位）時進入 documented safe fallback（structural enum coverage 測試＋post-merge guard 承接；見 github-delivery-governance.md）。`check-language-governance.mjs` 為 current UI 與治理入口的 bounded 回歸提醒（#501），失敗即 fail-closed；術語唯一詳細來源仍為 `language-and-terminology.md` |
-| Fast unit and contract tests | `sh scripts/run-browser-contract-tests.sh check`<br>`sh scripts/run-browser-contract-tests.sh required`<br>`sh scripts/tests/test-browser-first-mile-smoke.sh`<br>`mvn --batch-mode test -Pfast` | Browser UI contract regression through the shared runner (classification completeness guard plus the deterministic offline suite including the wiring lock, each file exactly once) and the packaged-gate fixture matrix, plus quick feedback for pure Java and contract coverage |
-| Integration tests | `mvn --batch-mode test -Pintegration` | Spring, SQLite, Flyway, filesystem, REST, parser, and FTS coverage |
-| Production ArcadeDB graph adapter smoke | `mvn --batch-mode -Dtest=ArcadeDbGraphProjectionLifecycleIntegrationTest,ArcadeDbGraphProjectionBackendFactoryTest,CanonicalGraphIngressIntegrationTest,ArcadeDbGraphTraversalTest,CanonicalGraphTraversalIntegrationTest,GraphEvidenceAdmissionIntegrationTest,GraphProjectionOperationalApiIntegrationTest test` | Linux／Java 21 evidence for the production embedded lifecycle, canonical ingress/currentness, deterministic bounded traversal, graph evidence admission, operational API lifecycle, restart/recovery, workspace isolation, file locking, and deterministic resource close/reopen contract |
-| Build integrity | `git diff --check`<br>`mvn --batch-mode clean verify -Pbuild-integrity` | Whitespace check plus clean Flyway/jOOQ source generation, compilation, verification, and package; Java tests are not re-executed |
-| sqlite-vec JDBC smoke | Pinned Linux archive download, checksum, and `scripts/sqlite-vec-jdbc-smoke.sh` | Linux JDBC/native extension portability evidence with a distinct failure stage |
-| PR Gate | Requires all six jobs above to succeed | Stable aggregate merge gate; fails on any upstream failure, cancellation, or skip |
+| PR 中繼資料 | `sh scripts/run-browser-contract-tests.sh governance`<br>`node scripts/check-language-governance.mjs`<br>`node scripts/validate-pr-metadata.mjs`<br>`node scripts/audit-merge-settings.mjs` | 驗證 `main` 為基礎分支、明確的堆疊／非 Issue 例外，以及**PR 標題、PR 本體與每一則來源 commit 訊息**中不存在自動關閉關鍵字（`Closes/Fixes/Resolves` ＋ `#N`／`owner/repo#N`／Issue URL，含冒號／大寫變形，指向任何目標儲存庫；以單一關閉參照文法掃描；標題／commit 掃描原始文字，不享 Markdown 移除特權；commit 檢索失敗即失敗時關閉——Issue 只能在完成稽核後關閉；#349／#357）、非關閉式 Issue 參照（`Refs #N`），以及以唯讀權杖驗證同儲存庫 Issue 存在。Issue 連結（`Refs #N`／裸 `#N`）與 PR 血緣（`PR #N`／`Pull Request #N`／`/pull/N` URL）為分層契約（#411）：PR 參照不充當 Issue 連結、不觸發 Issue 存在性錯誤，`Refs #N` 指向 PR 仍失敗時關閉。標題／本體／基礎分支以當下 GitHub PR 中繼資料（即時 API）為權威來源，工作流程重跑不重用過期事件快照；目前中繼資料取回失敗即失敗時關閉。`audit-merge-settings.mjs` 以官方 enum＋已記錄基準驗證儲存庫合併／squash／rebase 設定，證明合併產生的 commit 文字皆可追溯到已受防護的標題／本體／來源 commit（#357）；Actions `GITHUB_TOKEN` 只能取得精簡的儲存庫物件（無合併設定欄位）時，進入已記錄的安全備援（結構性 enum 覆蓋測試＋合併後防護承接；見 `github-delivery-governance.md`）。`check-language-governance.mjs` 為目前 UI 與治理入口的有界回歸提醒（#501），失敗即失敗時關閉；術語唯一詳細來源仍為 `language-and-terminology.md` |
+| 快速單元與契約測試 | `sh scripts/run-browser-contract-tests.sh check`<br>`sh scripts/run-browser-contract-tests.sh required`<br>`sh scripts/tests/test-browser-first-mile-smoke.sh`<br>`mvn --batch-mode test -Pfast` | 經由共用執行器的 Browser UI 契約迴歸（分類完整性防護，加上包含接線鎖定的確定性離線套件，每個檔案恰好一次）與打包關卡測試資料矩陣，再加上純 Java 與契約覆蓋的快速回饋 |
+| 整合測試 | `mvn --batch-mode test -Pintegration` | Spring、SQLite、Flyway、檔案系統、REST、抽取器與 FTS 覆蓋 |
+| 正式環境 ArcadeDB 圖譜轉接器 smoke | `mvn --batch-mode -Dtest=ArcadeDbGraphProjectionLifecycleIntegrationTest,ArcadeDbGraphProjectionBackendFactoryTest,CanonicalGraphIngressIntegrationTest,ArcadeDbGraphTraversalTest,CanonicalGraphTraversalIntegrationTest,GraphEvidenceAdmissionIntegrationTest,GraphProjectionOperationalApiIntegrationTest test` | Linux／Java 21 證據，涵蓋正式環境內嵌生命週期、權威內容進入／現行性、確定性有界遍歷、圖譜證據准入、操作 API 生命週期、重新啟動／復原、工作區隔離、檔案鎖定，以及確定性的資源關閉／重開契約 |
+| 建置完整性 | `git diff --check`<br>`mvn --batch-mode clean verify -Pbuild-integrity` | 空白檢查，加上乾淨的 Flyway／jOOQ 來源產生、編譯、驗證與打包；Java 測試不重複執行 |
+| sqlite-vec JDBC smoke | 固定版本的 Linux 封存檔下載、檢查碼與 `scripts/sqlite-vec-jdbc-smoke.sh` | Linux JDBC／原生擴充可攜性證據，失敗階段獨立區分 |
+| PR 關卡 | 需要上方六個工作全部成功 | 穩定的彙總合併關卡；任一上游失敗、取消或略過即失敗 |
 
-The six evidence jobs retain independent coverage, while `PR Gate` is the stable aggregate PR
-safety gate. It uses the workflow `needs` results and succeeds only when PR Metadata, Fast,
-Integration, production ArcadeDB Graph adapter, Build Integrity, and sqlite-vec Smoke all report
-`success`; an upstream failure, cancellation, or skip cannot produce a green gate. The Build
-Integrity job's `clean` phase removes generated build output
-before Maven runs `generate-sources`; the jOOQ generator then applies all published Flyway
-migrations to a fresh temporary SQLite database and the generated sources are compiled into the
-package. Maven dependency caching only reuses downloaded dependencies and does not replace this
-clean-build semantics. This job runs `git diff --check` and uploads package artifacts, while test
-reports remain attributable to the Fast and Integration jobs.
+六個證據工作保留各自獨立的覆蓋，而 `PR Gate` 是穩定的彙總 PR 安全關卡。
+它使用工作流程的 `needs` 結果，只有在 PR 中繼資料、快速、整合、
+正式環境 ArcadeDB 圖譜轉接器、建置完整性與 sqlite-vec Smoke 全部回報
+`success` 時才成功；上游失敗、取消或略過不能產生綠燈關卡。建置完整性工作的
+`clean` 階段會在 Maven 執行 `generate-sources` 之前移除產生的建置輸出；接著 jOOQ
+產生器將全部已發布的 Flyway 遷移套用到全新的暫時 SQLite 資料庫，
+產生的來源會編譯進套件。Maven 相依套件快取只重用已下載的相依套件，
+不取代這個乾淨建置語意。這個工作執行 `git diff --check` 並上傳套件產物，
+而測試報告仍歸屬於快速與整合工作。
 
-The sqlite-vec job downloads the official v0.1.9 Linux x86_64 loadable archive, verifies its
-SHA-256, and checks Java 21 plus the project's pinned Xerial driver, extension loading, `vec0`, and
-a 3-dimensional nearest-neighbour query. This is capability evidence only; it does not enable the
-application capability or create vector persistence. The local macOS Apple Silicon variant uses the
-same source with the official macOS aarch64 archive. See
-[ADR 0003](../adr/0003-vector-capability-and-sqlite-vec-feasibility.md) for the platform matrix and
-exact checksums.
+sqlite-vec 工作下載官方 v0.1.9 Linux x86_64 可載入封存檔，驗證其 SHA-256，
+並檢查 Java 21 加上專案固定版本的 Xerial driver、擴充載入、`vec0` 與
+3 維最近鄰查詢。這只是能力證據；它不啟用應用程式能力，也不建立向量持久化。
+本機 macOS Apple Silicon 變體以官方 macOS aarch64 封存檔使用相同來源。平台矩陣與
+確切檢查碼見 [ADR 0003](../adr/0003-vector-capability-and-sqlite-vec-feasibility.md)。
 
-`.github/workflows/full-regression-canary.yml` runs `mvn --batch-mode clean verify -Pfull` as
-Maven clean end-to-end evidence on every push to `main`, daily at 02:17 Asia/Taipei, and on
-manual dispatch, followed by the same required deterministic Browser contract suite the PR
-Fast job gates (`sh scripts/run-browser-contract-tests.sh check` then `required`, Refs #561).
-This keeps one classification authority across PR and canary instead of two drifting file
-lists, while the complete Maven regression canary and the PR's complementary evidence jobs
-retain their split without removing the full safety net.
+`.github/workflows/full-regression-canary.yml` 在每一次 push 到 `main` 時、
+每日 Asia/Taipei 02:17，以及手動觸發時，執行 `mvn --batch-mode clean verify -Pfull`
+作為 Maven 乾淨端到端證據，之後執行與 PR 快速工作相同的必要確定性 Browser
+契約套件（`sh scripts/run-browser-contract-tests.sh check` 再 `required`，Refs #561）。
+這讓 PR 與金絲雀共用單一分類權威來源，而不是兩份會漂移的檔案清單，同時完整的
+Maven 迴歸金絲雀與 PR 的互補證據工作保留其分工，不移除完整的安全網。
 
-Before this split, PR #216 recorded Fast 339 + Integration 249 = Full 588 Java test executions,
-so the PR workflow repeated the Java regression inventory. After this split, Fast and Integration
-remain the only PR Java test tiers; Build Integrity executes no Java tests. Record the actual job
-durations and Maven/Surefire counts from the PR workflow in the PR description for before/after
-wall-clock evidence. These figures are observations rather than an SLA because runner load and
-dependency-cache state vary.
+在這個拆分之前，PR #216 記錄了快速 339 + 整合 249 = 完整 588 次 Java
+測試執行，因此 PR 工作流程重複了 Java 迴歸清單。拆分之後，快速與整合
+仍是 PR 僅有的 Java 測試層；建置完整性不執行 Java 測試。在 PR 說明中記錄
+PR 工作流程的實際工作耗時與 Maven／Surefire 計數，作為前後實際耗時的證據。
+這些數字是觀察值而非 SLA，因為執行器負載與相依套件快取狀態會變動。
 
-The Logical PR Gate always requires a pull request targeting `main` plus successful PR Metadata,
-Fast, Integration, production ArcadeDB Graph adapter, Build Integrity, sqlite-vec Smoke, and
-aggregate `PR Gate` checks. A GitHub
-branch protection rule or ruleset may additionally make `PR Gate` a server-enforced required check,
-but plan, visibility, or permissions can make that enforcement unavailable or unverifiable. In that
-case, contributors must not claim it is enforced and must explicitly inspect every Logical PR Gate
-check before merging. Do not remove any Browser UI command from the Fast job or reduce any
-existing coverage. See [GitHub delivery governance](github-delivery-governance.md) for the current
-capability evidence and private-repository fallback.
+邏輯 PR 關卡永遠需要一個以 `main` 為目標的 Pull 請求，加上成功的 PR 中繼資料、
+快速、整合、正式環境 ArcadeDB 圖譜轉接器、建置完整性、sqlite-vec Smoke
+與彙總 `PR Gate` 檢查。GitHub 分支保護規則或 ruleset 可以再將 `PR Gate` 設為
+伺服器強制執行的必要檢查，但方案、可見性或權限可能使該強制執行不可用或
+無法驗證。在這種情況下，貢獻者不得宣稱它已被強制執行，且必須在合併前明確檢視
+每一個邏輯 PR 關卡檢查。不得從快速工作移除任何 Browser UI 指令，也不得減少
+既有覆蓋。目前的能力證據與私人儲存庫備援見
+[GitHub 交付治理](github-delivery-governance.md)。
 
-## Tag/profile smoke checks
+## 標籤／profile smoke 檢查
 
-The frontend commands must report every Browser UI contract suite passing. When recording smoke
-evidence, report the actual test counts from the `src/test/js/*.test.mjs` suites rather than
-relying on hard-coded counts. Profile
-selection is verified by running each Maven command and inspecting the Surefire summary. The fast
-run must report zero skipped integration classes; the integration run must execute the
-integration-tagged classes; and the full run must execute the union of the Maven unit, contract,
-and integration sets. Keep these checks in the PR description when changing test tags or Maven
-configuration.
+前端指令必須回報每一個 Browser UI 契約套件通過。記錄 smoke 證據時，回報
+`src/test/js/*.test.mjs` 套件的實際測試計數，而不是依賴寫死的計數。Profile
+選用以執行每一個 Maven 指令並檢視 Surefire 摘要來驗證。快速執行必須回報
+零個被略過的整合類別；整合執行必須執行標記為整合的類別；完整執行
+必須執行 Maven 單元、契約與整合集合的聯集。變更測試標籤或 Maven
+設定時，將這些檢查保留在 PR 說明中。
 
-## Evaluation report convention
+## 評測報告慣例
 
-評測或 repository review 的報告檔名採 `<topic>-YYYYMMDD.md`。每份報告至少記錄 branch、HEAD SHA、
-當時 `origin/main` SHA，以及此次是 read-only review 還是實際執行測試／benchmark；同時列出
-evidence sources、finding priority、residual risk 與 non-goal。
+評測或儲存庫審查的報告檔名採 `<topic>-YYYYMMDD.md`。每份報告至少記錄分支、HEAD SHA、
+當時 `origin/main` SHA，以及此次是唯讀審查還是實際執行測試／基準測試；同時列出
+證據來源、診斷項目優先級、殘餘風險與非目標。
 
-Benchmark 或 metric 是帶有 corpus、policy、版本與 revision 脈絡的 versioned observation，
-不是 universal guarantee 或固定 SLA。
+基準測試或指標是帶有語料、政策、版本與修訂版脈絡的版本化觀察，
+不是普遍保證或固定 SLA。
 
-### Retrieval evaluation trust contract（#541）
+### 檢索評測信任契約（#541）
 
-可用於 roadmap/default decision 的 retrieval benchmark，必須先證明「這次實驗有效」，再解讀
-recall/MRR/precision 等品質分數。共通規則：
+可用於路線圖/預設決策的檢索基準測試，必須先證明「這次實驗有效」，再解讀
+召回/MRR/精確率等品質分數。共通規則：
 
-- **Environment stamp**：至少記錄 corpus/fixture identity、ranking/policy version、enabled
-  channels、適用時的 Graph projection version + generation、provider/model（若不適用明記
-  `N/A`）、cache/seed identity（無 cache 明記 `N/A`）、deterministic/stochastic 與 run kind；
-  tracked/report convention 仍須依上文保留 branch／HEAD／origin-main revision。
-- **Substrate liveness**：需要 Graph/vector/rerank/rewrite substrate 的 benchmark，在量測前／量測中
-  必須有 executable observation 證明 substrate真的可用。必要 substrate 不成立時結果為
-  `EVAL_REFUSED`／`UNOBSERVED`，不得輸出可被誤讀成「功能沒幫助」的 decision-grade headline。
-- **Channel attribution**：report至少能回答 feature/channel 是否真的被 touched；對會改候選集／排序的
-  feature，同時記錄是否觀察到 candidate/ranking delta。Metadata/diagnostic 不因此升格為
-  Evidence/citation authority。
-- **A/A noise floor**：只有 provider、approximate index、外部 runtime、stochastic ordering 等真的有
-  measurable noise 的 evaluation 才要求 A/A。完全 deterministic fixture 不為 ceremony 強制 A/A。
-- **Cache/currentness**：重用 expensive cache/seed 時，identity 必須包含會影響 substrate 的
-  code/config/fixture content identity；mismatch fail closed。無 cache 的 harness 明記 `N/A`。
-- **Evidence strength**：沿 #509 使用 `MEASURED`／`DERIVED_PROXY`／`UNOBSERVED`；
+- **環境戳記**：至少記錄語料/測試資料身分、排序/政策版本、已啟用
+  通道、適用時的圖譜投影版本 + 世代、服務提供者/模型（若不適用明記
+  `N/A`）、快取/種子身分（無快取明記 `N/A`）、確定性/隨機與執行種類；
+  受追蹤/報告慣例仍須依上文保留分支／HEAD／origin-main 修訂版。
+- **底層存活狀態**：需要圖譜/向量/重新排序/改寫底層的基準測試，在量測前／量測中
+  必須有可執行觀察證明底層真的可用。必要底層不成立時結果為
+  `EVAL_REFUSED`／`UNOBSERVED`，不得輸出可被誤讀成「功能沒幫助」的決策等級標題。
+- **通道歸因**：報告至少能回答功能/通道是否真的被已觸及；對會改候選集／排序的
+  功能，同時記錄是否觀察到候選項/排序差異。中繼資料/診斷不因此升格為
+  證據/引用來源權威來源。
+- **A/A 雜訊下限**：只有服務提供者、近似索引、外部執行期、隨機排序等真的有
+  可量測雜訊的評測才要求 A/A。完全確定性測試資料不為儀式強制 A/A。
+- **快取/現行性**：重用昂貴快取/種子時，身分必須包含會影響底層的
+  程式碼/設定/測試資料內容身分；不符失敗時關閉。無快取的測試架構明記 `N/A`。
+- **證據強度**：沿 #509 使用 `MEASURED`／`DERIVED_PROXY`／`UNOBSERVED`；
   `EVAL_REFUSED / UNOBSERVED ≠ PASS ≠ NO BENEFIT`。
 
-Current applicability：
+目前適用性：
 
-| Evaluation | Substrate requirement | Attribution / trust rule |
+| 評測 | 底層需求 | 歸因 / 信任規則 |
 | --- | --- | --- |
-| Hybrid deterministic fixture | in-memory lexical + vector fixture；無 external provider/cache | fixture fingerprint + lexical/vector touched；deterministic，因此 A/A = N/A |
-| Graph quality/generalization | READY/current Graph projection + production-equivalent lexical/vector/graph runners | 三個 mode 都需 live/touched；report帶 projection version/generation + trust assessment |
-| Rerank | non-empty qualified baseline candidate window + 至少一個 non-control rerank policy | per-query `rerankTouched` 與 `rankingChanged`；沒候選或沒執行 rerank則拒絕解讀 |
-| Query Transformation | production-equivalent retrieval baseline + 至少一個 non-control transformation plan | per-query rewrite touch / retrieval delta；全部退回 ORIGINAL 而無 rewrite input 時為 UNOBSERVED |
+| 混合確定性測試資料 | 記憶體內詞彙 + 向量測試資料；無外部服務提供者/快取 | 測試資料指紋 + 詞彙/向量已觸及；確定性，因此 A/A = N/A |
+| 圖譜品質/泛化 | READY/目前圖譜投影 + 與正式環境等價詞彙/向量/圖譜執行器 | 三個模式都需即時/已觸及；報告帶投影版本/世代 + 信任評估 |
+| 重新排序 | 非空已通過資格判定基準候選項窗口 + 至少一個非控制組重新排序政策 | 逐查詢 `rerankTouched` 與 `rankingChanged`；沒候選或沒執行重新排序則拒絕解讀 |
+| 查詢轉換 | 與正式環境等價檢索基準 + 至少一個非控制組轉換計畫 | 逐查詢改寫觸及 / 檢索差異；全部退回 ORIGINAL 而無改寫輸入時為 UNOBSERVED |
 
-共通 executable owner 是
-`rag.EvaluationTrustContract`／`rag.EvaluationTrustContractTest`（test-only，不進 production
-serving path）。Negative canary 至少覆蓋：starved substrate、live-but-untouched channel、
-stale/mismatched fixture stamp；這些 case 必須讓 verifier 變紅，而不是產生看似正常的 score。`target/quality-reports/` 可維持 git-ignored runtime
-evidence；若要保存 tracked summary，必須說明用途，且不得取代本文件的 canonical test ownership。
-`.ai_llm_wiki_km/` 若為 local-only／git-ignored，只能在 tracked 文件中描述其 authority 與保存
+共通可執行持有者是
+`rag.EvaluationTrustContract`／`rag.EvaluationTrustContractTest`（僅供測試，不進正式環境
+服務路徑）。負向金絲雀至少覆蓋：底層資源不足、存活但未觸及的通道、
+過期／不符的測試資料戳記；這些案例必須讓驗證器變紅，而不是產生看似正常的分數。`target/quality-reports/` 可維持被 Git 忽略執行期
+證據；若要保存受追蹤摘要，必須說明用途，且不得取代本文件的權威測試歸屬。
+`.ai_llm_wiki_km/` 若為僅本機／被 Git 忽略，只能在受追蹤文件中描述其權威來源與保存
 邊界，不得假裝已透過 GitHub PR 更新私人檔案。
 
-## Canonical 契約測試擁有權
+## 權威契約測試歸屬
 
-跨 Story 的 invariant 由既有 canonical suite 負責；若 invariant 沒有改變，後續 Story 應回歸或擴充下列 suite，不另建等價的 integration scenario：
+跨故事的不變條件由既有權威套件負責；若不變條件沒有改變，後續故事應回歸或擴充下列套件，不另建等價的整合情境：
 
-| Invariant | Canonical owner | 驗證重點 |
+| 不變條件 | 權威持有者 | 驗證重點 |
 | --- | --- | --- |
-| Workspace isolation | `workspace.WorkspaceApiIntegrationTest`、`workspace.WorkspaceOpenIntegrationTest` | active workspace、目錄邊界、可修復目錄與既有資料保留 |
-| FTS serving freshness / projection version | `search.FtsSearchIndexRepositoryIntegrationTest`、`search.SourceChunkIndexingServiceIntegrationTest`、`search.SearchApiIntegrationTest` | canonical hash／revision／eligibility、workspace scope、provenance 與 projection version |
-| Structure-preserving parse 與 chunking policy version | `source.FlatTextStructureSegmenterTest`、`source.SourceChunkerTest`、`source.HeadingAnchoredChunkingPolicyTest`、`source.ChunkingPolicyRegistryTest`、`source.ParsedDocumentTest`、`source.SourceChunkIntegrationTest`、`source.TikaDocumentParserIntegrationTest` | application-owned block ordinals／provenance、v1 byte-equivalence、policy version stamping 與 stale-version hook、parser/chunking 分離 |
-| Embedding projection lifecycle / readiness | `search.embedding.EmbeddingProjectionServiceTest`、`search.embedding.EmbeddingProjectionRepositoryIntegrationTest`、`search.embedding.EmbeddingProjectionReadinessRepositoryIntegrationTest` | authority-derived projection、workspace isolation、freshness、partial/ready/stale/failed 狀態與 interrupted recovery |
-| Graph projection lifecycle / readiness | `graph.GraphProjectionLifecycleServiceTest`、`persistence.graph.JooqGraphProjectionLifecycleRepositoryIntegrationTest`、`persistence.graph.arcadedb.ArcadeDbGraphProjectionLifecycleIntegrationTest`、`persistence.graph.arcadedb.ArcadeDbGraphProjectionBackendFactoryTest` | SQLite-authoritative generation/readiness、crash ordering/reconciliation、repair/clear、workspace isolation、proof mismatch、file locking 與 deterministic resource lifecycle |
-| Retrieval failure semantics | `rag.RetrievalServiceIntegrationTest`、`rag.RetrievalServiceTest` | authority drift、workspace scope 與 fail-closed evidence assembly |
-| FTS rebuild / health / restart recovery | `search.FtsRebuildHealthIntegrationTest` | rebuild、missing/stale/orphan、partial failure、queued/running recovery 與 health state |
-| CJK search quality | `search.CjkFtsSearchQualitySpikeTest`、`search.CjkBigramProjectorTest` | CJK 短詞／bigram、技術 token、literal query 與可重現 recall/precision evidence |
+| 工作區隔離 | `workspace.WorkspaceApiIntegrationTest`、`workspace.WorkspaceOpenIntegrationTest` | 目前工作區、目錄邊界、可修復目錄與既有資料保留 |
+| FTS 服務新鮮度 / 投影版本 | `search.FtsSearchIndexRepositoryIntegrationTest`、`search.SourceChunkIndexingServiceIntegrationTest`、`search.SearchApiIntegrationTest` | 權威雜湊／修訂版／合格性、工作區範圍、來源追溯與投影版本 |
+| 保留結構的抽取與分段政策版本 | `source.FlatTextStructureSegmenterTest`、`source.SourceChunkerTest`、`source.HeadingAnchoredChunkingPolicyTest`、`source.ChunkingPolicyRegistryTest`、`source.ParsedDocumentTest`、`source.SourceChunkIntegrationTest`、`source.TikaDocumentParserIntegrationTest` | 由應用程式持有區塊序號／來源追溯、v1 位元組等價、政策版本蓋章與過期版本掛鉤、抽取器/分段分離 |
+| 向量嵌入投影生命週期 / 就緒狀態 | `search.embedding.EmbeddingProjectionServiceTest`、`search.embedding.EmbeddingProjectionRepositoryIntegrationTest`、`search.embedding.EmbeddingProjectionReadinessRepositoryIntegrationTest` | 權威來源衍生投影、工作區隔離、新鮮度、部分/就緒/過期/失敗狀態與中斷復原 |
+| 圖譜投影生命週期 / 就緒狀態 | `graph.GraphProjectionLifecycleServiceTest`、`persistence.graph.JooqGraphProjectionLifecycleRepositoryIntegrationTest`、`persistence.graph.arcadedb.ArcadeDbGraphProjectionLifecycleIntegrationTest`、`persistence.graph.arcadedb.ArcadeDbGraphProjectionBackendFactoryTest` | SQLite-權威世代/就緒狀態、當機排序/調和、修復/清除、工作區隔離、證明不符、檔案鎖定與確定性資源生命週期 |
+| 檢索失敗語意 | `rag.RetrievalServiceIntegrationTest`、`rag.RetrievalServiceTest` | 權威來源漂移、工作區範圍與失敗時關閉證據組裝 |
+| FTS 重建 / 健康狀態 / 重新啟動復原 | `search.FtsRebuildHealthIntegrationTest` | 重建、缺失/過期/孤兒、部分失敗、已排入佇列/執行中復原與健康狀態 |
+| CJK 搜尋品質 | `search.CjkFtsSearchQualitySpikeTest`、`search.CjkBigramProjectorTest` | CJK 短詞／bigram、技術 token、字面查詢與可重現召回/精確率證據 |
 
-## Workspace layout 驗證／explicit repair 測試責任（#284）
+## 工作區版面驗證／明確修復測試責任（#284）
 
-`workspace.WorkspaceLayoutValidatorTest` 負責驗證 layout validator 的副作用邊界：
-`validate(Path)` 只能讀取 root 與七個 rebuildable child directories；缺少目錄、普通檔案、
-root 不存在與 filesystem unavailable 都必須以 deterministic、經 `DiagnosticRedaction` 處理的
+`workspace.WorkspaceLayoutValidatorTest` 負責驗證版面驗證器的副作用邊界：
+`validate(Path)` 只能讀取根目錄與七個可重建子目錄；缺少目錄、普通檔案、
+根目錄不存在與檔案系統不可用都必須以確定性、經 `DiagnosticRedaction` 處理的
 問題回報，且 `repairedDirectories` 必須保持空白。只有明確呼叫 `repair(Path)` 才可建立缺少的
-child directories；root 本身不由 repair 建立。
+子目錄；根目錄本身不由修復建立。
 
-`workspace.WorkspaceOpenIntegrationTest` 持有 application/API contract：workspace create 仍
-建立完整 layout；startup、`GET /api/v1/workspaces/current` 與 `PUT /api/v1/workspaces/current`
-只做 read-only validation，不因重複讀取或 open 而改變 filesystem；`POST
-/api/v1/workspaces/current/repair` 與 registered workspace ID repair 才是 mutation，且不得
-接受 arbitrary root path、不得改動 `archive/`／`vault/` canonical content，也不得破壞
-single-active workspace invariant。Controller 只轉送 workspace authority，repair policy 由
+`workspace.WorkspaceOpenIntegrationTest` 持有應用程式/API 契約：工作區建立仍
+建立完整版面；啟動、`GET /api/v1/workspaces/current` 與 `PUT /api/v1/workspaces/current`
+只做唯讀驗證，不因重複讀取或開啟而改變檔案系統；`POST
+/api/v1/workspaces/current/repair` 與已登錄工作區 ID 修復才是變更，且不得
+接受任意根目錄路徑、不得改動 `封存/`／`vault/` 權威內容，也不得破壞
+單一目前工作區不變條件。控制器只轉送工作區權威來源，修復政策由
 `WorkspaceService`／`WorkspaceLayoutValidator` 持有。
 
 重跑命令：
@@ -376,214 +359,214 @@ mvn test -Dtest=WorkspaceLayoutValidatorTest -Pfast
 mvn test -Dtest=WorkspaceOpenIntegrationTest -Pintegration
 ```
 
-### Sprint 6 Ask/Answer canonical ownership
+### Sprint 6 提問／回答權威歸屬
 
-Sprint 6 的 Ask/Answer 是 stateless、ephemeral response surface；以下 suites 負責其跨 Story
-invariants。這些測試只驗證 grounded response、citation、provider transport、orchestration
-與 presentation contract，不代表 Answer 已進入持久知識變更流程；任何 Save Answer to
-Knowledge capability 仍須回到 Proposal → Draft → Human Review → Publish。
+Sprint 6 的提問/回答是無狀態、ephemeral 回應介面；以下套件負責其跨故事
+不變條件。這些測試只驗證有依據回應、引用來源、服務提供者傳輸、編排
+與 presentation 契約，不代表回答已進入持久知識變更流程；任何 Save 回答至
+知識能力仍須回到提案 → 草稿 → 人類審查 → 發布。
 
-| Invariant | Canonical owner | 驗證重點 |
+| 不變條件 | 權威持有者 | 驗證重點 |
 | --- | --- | --- |
-| Grounded prompt / response contract | `ai.answer.GroundedAnswerPromptContractTest`、`ai.answer.GroundedAnswerResponseContractTest` | `grounded-answer@v2` prompt/schema、unknown-field rejection、escaped/untrusted evidence boundary、grounded answer 與 citation validation |
-| Evidence-to-context / citation identity | `ai.answer.AnswerContextAssemblerTest` | bounded context、evidence identity、citation mapping 與 evidence ordering |
-| Provider transport / failure taxonomy | `ai.provider.ProviderEndpointSecurityPolicyTest`、`ai.answer.provider.openai.OpenAiCompatibleAnswerClientTest`、`ai.answer.provider.openai.OpenAiCompatibleAnswerClientHttpIntegrationTest`、`ai.answer.AnswerFailureTest` | 共用 endpoint security policy、request transport、response mapping、timeout/HTTP/parse failure 與 typed failure semantics |
-| Ask orchestration / insufficient evidence / provider failure mapping | `ai.ask.AskServiceTest` | retrieval-to-answer orchestration、insufficient evidence、provider failure 與 stateless result mapping |
-| Ask REST request / response / error contract | `ai.ask.AskApiContractTest`、`ai.ask.AskApiIntegrationTest` | request validation、`ApiResponse` shape、error mapping、HTTP boundary 與 provider-disabled behavior |
-| Browser Ask UI rendering / stateless / security behavior | `src/test/js/ask-ui.test.mjs` | citation rendering、independent submissions、safe error display，以及 browser 不接觸 provider credential 或 local files |
-| Browser Graph projection operations UI adapter / security behavior | `src/test/js/graph-operations-ui.test.mjs` | readiness rendering、explicit rebuild/repair、typed operation errors、double-submit protection、unknown-on-readiness-failure，以及 browser 不接觸 graph backend internals 或 destructive controls |
+| 有依據提示詞 / 回應契約 | `ai.answer.GroundedAnswerPromptContractTest`、`ai.answer.GroundedAnswerResponseContractTest` | `grounded-answer@v5` 提示詞/結構描述、未知欄位拒絕、escaped/untrusted 證據邊界、有依據回答與引用來源驗證 |
+| 證據-to-上下文 / 引用來源身分 | `ai.answer.AnswerContextAssemblerTest` | 有界上下文、證據身分、引用來源對應與證據排序 |
+| 服務提供者傳輸 / 失敗分類法 | `ai.provider.ProviderEndpointSecurityPolicyTest`、`ai.answer.provider.openai.OpenAiCompatibleAnswerClientTest`、`ai.answer.provider.openai.OpenAiCompatibleAnswerClientHttpIntegrationTest`、`ai.answer.AnswerFailureTest` | 共用端點安全政策、請求傳輸、回應對應、逾時/HTTP/抽取失敗與型別化失敗語意 |
+| 提問編排 / 不足證據 / 服務提供者失敗對應 | `ai.ask.AskServiceTest` | 檢索-to-回答編排、不足證據、服務提供者失敗與無狀態結果對應 |
+| 提問 REST 請求 / 回應 / 錯誤契約 | `ai.ask.AskApiContractTest`、`ai.ask.AskApiIntegrationTest` | 請求驗證、`ApiResponse` 形狀、錯誤對應、HTTP 邊界與服務提供者停用行為 |
+| Browser 提問 UI 呈現 / 無狀態 / 安全行為 | `src/test/js/ask-ui.test.mjs` | 引用來源呈現、independent submissions、安全錯誤顯示，以及 browser 不接觸服務提供者憑證或本機 files |
+| Browser 圖譜投影操作 UI 轉接器 / 安全行為 | `src/test/js/graph-operations-ui.test.mjs` | 就緒狀態呈現、明確重建/修復、型別化操作 errors、重複提交保護、未知-on-就緒狀態失敗，以及 browser 不接觸圖譜後端內部細節或破壞性控制項 |
 
-### Graph-grounded Ask productization 測試責任（#265）
+### 圖譜輔助提問產品化測試責任（#265）
 
-REST 與 Browser 為 adapter-only：mode selection/validation、DTO mapping、HTTP error mapping、
-safe diagnostics presentation 與 answer/citation rendering；controller/UI 不得重新實作 seed
-selection、traversal、authority revalidation、fusion/ranking、currentness、dedupe 或 citation
-identity。此 invariant 由 `ai.ask.AskApiContractTest.controllerOwnsNoRetrievalFusionOrGraphPolicy`
-（controller declared fields 不得引用 graph/fusion 型別）與 `src/test/js/ask-ui.test.mjs` 的
-static-source guard（不得出現 vendor/internal identifiers、不得呼叫 ask 以外的 `/api/v1` endpoint）
+REST 與 Browser 為僅轉接器：模式選取/驗證、DTO 對應、HTTP 錯誤對應、
+安全診斷 presentation 與回答/引用來源呈現；控制器/UI 不得重新實作種子
+選取、遍歷、權威來源重新驗證、融合/排序、現行性、去重或引用來源
+身分。此不變條件由 `ai.ask.AskApiContractTest.controllerOwnsNoRetrievalFusionOrGraphPolicy`
+（控制器 declared 欄位不得引用圖譜/融合型別）與 `src/test/js/ask-ui.test.mjs` 的
+static-來源防護（不得出現廠商/內部 identifiers、不得呼叫提問以外的 `/api/v1` 端點）
 共同鎖住。
 
-`HYBRID_GRAPH` 的 public surface 覆蓋：`AskApiContractTest` 驗證七個 public mode 走同一 JSON
-boundary、omitted mode 無 default injection、unknown mode 拒絕；`AskApiIntegrationTest` 驗證
-`HYBRID_GRAPH` 200/ANSWERED、Graph degraded 但 lexical/vector baseline 足夠時仍為
-`ANSWERED` + valid citations（degradation 僅為 typed metadata，不得偽裝成整體 failure）、
-internal detail 不外洩。`ask-ui.test.mjs` 驗證 mode selector additive（`HYBRID_FTS` 仍為
-第一個選項且語意不變、label 為圖譜增強且不含 backend 實作詞）、submit 傳送所選 mode、
-graph degraded/unavailable 呈現為 safe notice 而非 failure/insufficient masquerade、
-browser 依 server 順序渲染 citation 不重排。
+`HYBRID_GRAPH` 的公開介面覆蓋：`AskApiContractTest` 驗證七個公開模式走同一 JSON
+邊界、omitted 模式無預設注入、未知模式拒絕；`AskApiIntegrationTest` 驗證
+`HYBRID_GRAPH` 200/ANSWERED、圖譜已降級但詞彙/向量基準足夠時仍為
+`ANSWERED` + 有效引用來源（降級僅為型別化中繼資料，不得偽裝成整體失敗）、
+內部細節不外洩。`ask-ui.test.mjs` 驗證模式選取器新增式（`HYBRID_FTS` 仍為
+第一個選項且語意不變、標籤為圖譜增強且不含後端實作詞）、submit 傳送所選模式、
+圖譜已降級/不可用呈現為安全通知而非失敗/不足 masquerade、
+browser 依伺服器順序渲染引用來源不重排。
 
-### Sprint 7 Embedding canonical ownership
+### Sprint 7 向量嵌入權威歸屬
 
-Embedding 是獨立於 Answer 的 provider-neutral boundary。`ai.embedding.EmbeddingContractTest`、
+向量嵌入是獨立於回答的與服務提供者無關邊界。`ai.embedding.EmbeddingContractTest`、
 `ai.embedding.EmbeddingFailureTest` 與
-`ai.embedding.provider.openai.OpenAiCompatibleEmbeddingClientTest` 負責 input identity、bounded
-single/batch contract、finite/dimension/cardinality/order validation、authoritative metadata、
-usage 與 typed failure taxonomy。`ProviderEndpointSecurityPolicyTest` 與兩個 provider adapter
-共同驗證 HTTPS、loopback HTTP、remote HTTP explicit opt-in 與 fail-closed 行為。
+`ai.embedding.provider.openai.OpenAiCompatibleEmbeddingClientTest` 負責輸入身分、有界
+單一/批次 契約、finite/維度/cardinality/順序驗證、權威中繼資料、
+用量與型別化失敗分類法。`ProviderEndpointSecurityPolicyTest` 與兩個服務提供者轉接器
+共同驗證 HTTPS、loopback HTTP、遠端 HTTP 明確明確選入與失敗時關閉行為。
 `OpenAiCompatibleEmbeddingClientHttpIntegrationTest` 使用
-localhost deterministic fixture 驗證 `/embeddings` transport 與 credential boundary；不使用真實
-provider/network/key。
+localhost 確定性測試資料驗證 `/embeddings` 傳輸與憑證邊界；不使用真實
+服務提供者/網路/金鑰。
 
-`EmbeddingRequest`/`EmbeddingResult` 的 identity、vector dimension、values、provider/model
-metadata 與 optional usage 僅供 provider-neutral vector candidate boundary 使用；不得依賴
-OpenAI-compatible JSON、transport 或 credential。Embedding contract 不把 raw vectors 變成
-Ask、REST 或 Browser 公開資料。
+`EmbeddingRequest`/`EmbeddingResult` 的身分、向量維度、值、服務提供者/模型
+中繼資料與選用用量僅供與服務提供者無關向量候選項邊界使用；不得依賴
+OpenAI-compatible JSON、傳輸或憑證。向量嵌入契約不把原始 vectors 變成
+提問、REST 或 Browser 公開資料。
 
-### Sprint 7 Ask semantic/hybrid canonical ownership
+### Sprint 7 提問語意／混合權威歸屬
 
-Ask 沿用 `RetrievalRequest`、`RetrievalStrategy`、`RetrievalDiagnostics` 與既有
-authority revalidation → `EvidenceBundle` → `AnswerContextAssembler` → `grounded-answer@v2`
+提問沿用 `RetrievalRequest`、`RetrievalStrategy`、`RetrievalDiagnostics` 與既有
+權威來源重新驗證 → `EvidenceBundle` → `AnswerContextAssembler` → `grounded-answer@v5`
 流程。`WIKI_ONLY`、`SOURCE_ONLY`、`HYBRID_FTS` 維持原語意；新增 `SEMANTIC_WIKI`、
-`SEMANTIC_SOURCE`、`HYBRID_VECTOR` 只透過既有 `retrievalMode` enum 擴充 request shape。
-`HYBRID_VECTOR` 的 lexical fallback 以安全 retrieval metadata 標示 degraded；semantic vector
-unavailable 回傳 `RETRIEVAL_VECTOR_UNAVAILABLE`/503，與 `INSUFFICIENT_EVIDENCE`/200 分離。
-REST/Browser 僅顯示 strategy 與 signal 狀態，不顯示 raw score、embedding、native path 或
-provider credential。Browser contract suite 持續驗證 selector、citation、typed error、degraded
-notice、double-submit 與 stateless/safe DOM invariants；PR 與 smoke evidence 必須回報當次實際
+`SEMANTIC_SOURCE`、`HYBRID_VECTOR` 只透過既有 `retrievalMode` enum 擴充請求形狀。
+`HYBRID_VECTOR` 的詞彙備援以安全檢索中繼資料標示已降級；語意向量
+不可用回傳 `RETRIEVAL_VECTOR_UNAVAILABLE`/503，與 `INSUFFICIENT_EVIDENCE`/200 分離。
+REST/Browser 僅顯示策略與 signal 狀態，不顯示原始分數、向量嵌入、native 路徑或
+服務提供者憑證。Browser 契約套件持續驗證選取器、引用來源、型別化錯誤、已降級
+通知、重複提交與無狀態/安全 DOM 不變條件；PR 與 smoke 證據必須回報當次實際
 執行的測試數，不得維護固定數字。
 
-### Sprint 7 Embedding Projection lifecycle/readiness ownership
+### Sprint 7 向量嵌入投影生命週期／就緒狀態歸屬
 
-`search.embedding.EmbeddingProjectionServiceTest` 驗證從 authoritative Wiki／Source content
-建立 projection、內容變更 freshness 與 provider failure；
-`search.embedding.EmbeddingProjectionRepositoryIntegrationTest` 驗證 projection persistence、
-workspace isolation、failed row 與 schema boundary；
+`search.embedding.EmbeddingProjectionServiceTest` 驗證從權威 Wiki／來源內容
+建立投影、內容變更新鮮度與服務提供者失敗；
+`search.embedding.EmbeddingProjectionRepositoryIntegrationTest` 驗證投影持久化、
+工作區隔離、失敗列與結構描述邊界；
 `search.embedding.EmbeddingProjectionReadinessRepositoryIntegrationTest` 驗證
-`QUEUED` → `REBUILDING` → `PARTIAL`／`READY`、`STALE` 與 linked interrupted recovery。
-`EmbeddingProjectionJobService` 的非同步 enqueue/rebuild 入口與
-`EmbeddingProjectionStartupReconciler` 的啟動復原是這些 readiness invariants 的 production
-wiring；若修改其 orchestration，必須補充或更新受影響的 integration/contract evidence，不得
-以 service/repository unit coverage 推定 REST 或 startup 行為已被覆蓋。
+`QUEUED` → `REBUILDING` → `PARTIAL`／`READY`、`STALE` 與 linked 中斷復原。
+`EmbeddingProjectionJobService` 的非同步排入佇列/重建入口與
+`EmbeddingProjectionStartupReconciler` 的啟動復原是這些就緒狀態不變條件的正式環境
+接線；若修改其編排，必須補充或更新受影響的整合/契約證據，不得
+以服務/儲存庫單元覆蓋推定 REST 或啟動行為已被覆蓋。
 
-Issue #214 的 generation-aware lifecycle evidence 由 V25--V27 提供：V25 的
-`embedding_projection_operation` 是每個 workspace/corpus/processing-job 的 immutable
-generation ledger；V26 持久化 `target_generation`、`applied_generation` 與
-`projection_snapshot_token`；V27 將每個 projection row 綁定至 `projection_generation`。
-`READY` 必須同時滿足 target operation 已完成、effective generations 沒有 queued/running/
-latest failure、`applied_generation == target_generation`、authority 與 projection stable-ID
-集合相等、內容 hash 相等、所有 row 都是合法同一 projection identity，且 snapshot token
-存在。這些條件是 persisted proof，不以目前 executor 的單執行緒順序作 correctness 前提。
+Issue #214 的感知世代的生命週期證據由 V25--V27 提供：V25 的
+`embedding_projection_operation` 是每個工作區/語料/處理工作的不可變
+世代帳本；V26 持久化 `target_generation`、`applied_generation` 與
+`projection_snapshot_token`；V27 將每個投影列綁定至 `projection_generation`。
+`READY` 必須同時滿足目標操作已完成、有效 generations 沒有已排入佇列/執行中/
+最新失敗、`applied_generation == target_generation`、權威來源與投影穩定-ID
+集合相等、內容雜湊相等、所有列都是合法同一投影身分，且快照 token
+存在。這些條件是已持久化證明，不以目前執行器的單執行緒順序作正確性前提。
 
-測試必須覆蓋：同 corpus 連續兩個 queued incrementals 完成後回到 `READY`；較舊 completion
-在較新 generation pending 時不得恢復 `READY`；較舊 failure 不得覆寫較新完整 proof，而
-最新 effective failure 必須 fail closed；full→incremental 與 incremental→full overlap；
-provider/model/dimension/projection-version drift 與 mixed metadata（不依賴 row ordering）；
-legacy generation-zero row 不得成為新 proof；empty-corpus full rebuild 可 deterministic
-`READY`；workspace isolation；以及 restart 時多個 queued/running generations 的
-`EmbeddingProjectionStartupReconciler` recovery。Full operation 在 persisted generation boundary
-上 supersede earlier operations，later incrementals 再以 current authority/projection proof
-驗證；因此 completion/failure race 的結果由 generation/operation state 決定，不由 thread timing
-決定。`target_generation` 與 `projection_snapshot_token` 也必須穩定地保留給 #215 的 query
-snapshot/revalidation boundary；#215 的 TOCTOU contract 不在本 Issue 實作。
+測試必須覆蓋：同語料連續兩個已排入佇列 incrementals 完成後回到 `READY`；較舊完成
+在較新世代待處理時不得恢復 `READY`；較舊失敗不得覆寫較新完整證明，而
+最新有效失敗必須失敗時關閉；完整→增量與增量→完整 overlap；
+服務提供者/模型/維度/投影版本漂移與混合中繼資料（不依賴列排序）；
+舊版世代-zero 列不得成為新證明；empty-語料完整重建可確定性
+`READY`；工作區隔離；以及重新啟動時多個已排入佇列/執行中 generations 的
+`EmbeddingProjectionStartupReconciler` 復原。完整操作在已持久化世代邊界
+上 supersede earlier 操作，later incrementals 再以目前權威來源/投影證明
+驗證；因此完成/失敗競態的結果由世代/操作狀態決定，不由 thread 時間
+決定。`target_generation` 與 `projection_snapshot_token` 也必須穩定地保留給 #215 的查詢
+快照/重新驗證邊界；#215 的 TOCTOU 契約不在本 Issue 實作。
 
-Issue #210 的 lifecycle evidence 必須明確覆蓋以下 transition：prior `READY` 在 Wiki
-incremental 成功、Source add/update 成功，以及 orphan/superseded/ineligible cleanup 成功後
-仍為 `READY`；prior `PARTIAL`、`FAILED`、`STALE` 或 `NOT_BUILT` 不得因單筆 incremental
-success 提升為 `READY`；provider/authority failure 必須保持 fail-closed；canonical mutation
-commit 後若 transaction create、durable enqueue 或 dispatch 失敗，readiness 必須留下
-`STALE`/repair-needed persisted state。`incremental_prior_ready` 只保留作為 legacy schema／
-相容欄位，不能作為 completion authority 或由 readiness API 暴露成 serving-ready；generation
-ledger 與 set-based proof 才是目前 invariant。
+Issue #210 的生命週期證據必須明確覆蓋以下 transition：prior `READY` 在 Wiki
+增量成功、來源 add/update 成功，以及孤兒/已被取代/不合格清理成功後
+仍為 `READY`；prior `PARTIAL`、`FAILED`、`STALE` 或 `NOT_BUILT` 不得因單筆增量
+成功提升為 `READY`；服務提供者/權威來源失敗必須保持失敗時關閉；權威內容變更
+commit 後若交易建立、durable 排入佇列或派送失敗，就緒狀態必須留下
+`STALE`/修復-needed 已持久化狀態。`incremental_prior_ready` 只保留作為舊版結構描述／
+相容欄位，不能作為完成權威來源或由就緒狀態 API 暴露成服務就緒；世代
+帳本與集合-based 證明才是目前不變條件。
 
-Incremental operation counters 的測試要區分 `attempted`、`fresh/success`、`failed`、`removed`
-與 `skipped`。正常 cleanup 不得增加 `failedCount`，且完成時必須驗證 `failedCount <=
-expectedCount`、`processedCount == totalCount`；既有 Processing Job API 沒有另行公開
-`removedCount`，因此 cleanup 以相容的 `skippedCount` 表達。Job query 的
-`PARTIAL_FAILURE` 只可由真正 failed items 觸發。Semantic-only 在 readiness 非 `READY` 時必須
-fail closed；`HYBRID_VECTOR` 只能沿用既有 degraded lexical fallback，不能把 scheduling
-failure 顯示成 READY + zero-match。#211 的 immutable job corpus metadata 不屬於本組測試與修正
+增量操作計數器的測試要區分 `attempted`、`fresh/success`、`failed`、`removed`
+與 `skipped`。正常清理不得增加 `failedCount`，且完成時必須驗證 `failedCount <=
+expectedCount`、`processedCount == totalCount`；既有處理工作 API 沒有另行公開
+`removedCount`，因此清理以相容的 `skippedCount` 表達。工作查詢的
+`PARTIAL_FAILURE` 只可由真正失敗項目觸發。語意僅在就緒狀態非 `READY` 時必須
+失敗時關閉；`HYBRID_VECTOR` 只能沿用既有已降級詞彙備援，不能把 scheduling
+失敗顯示成 READY + zero-match。#211 的不可變工作語料中繼資料不屬於本組測試與修正
 範圍。
 
-這些 suite 是 ownership map，不表示每個 Story 都要重跑全部 suite；依 changed surface 執行 affected owner，PR Ready 再由 full gate 做完整 regression。
+這些套件是歸屬 map，不表示每個故事都要重跑全部套件；依 changed 介面執行 affected 持有者，PR 就緒再由完整關卡做完整迴歸。
 
-### Issue #211 Processing Job metadata 與 readiness 分離
+### Issue #211 處理工作中繼資料與就緒狀態分離
 
-`processing_job.operation_metadata_json` 是 generic、nullable 的 immutable operation history
-欄位。`EMBEDDING_REBUILD` 建立時由 embedding-owned codec 寫入 bounded canonical
+`processing_job.operation_metadata_json` 是通用、可為空的不可變操作歷史
+欄位。`EMBEDDING_REBUILD` 建立時由向量嵌入-owned 編解碼器寫入有界權威
 `embedding-rebuild-operation-v1` JSON，只允許 `schema` 與 `corpus`（`WIKI`、`SOURCE`、`ALL`）。
-Job query 只從這份建立時 metadata 讀取 corpus；不得使用
-`embedding_projection_readiness.processing_job_id` 反推歷史 operation scope。
+工作查詢只從這份建立時中繼資料讀取語料；不得使用
+`embedding_projection_readiness.processing_job_id` 反推歷史操作範圍。
 
-Readiness 仍是每個 workspace/corpus 的 current serving state 與 current linked job，不是
-歷史表。後續 rebuild 或 incremental job 改變 current link 時，舊 job response 必須維持原本
-的 metadata。既有 legacy job 沒有 metadata，或 metadata 缺欄位、格式錯誤、超過上限、含
-未知欄位或不在 allowlist 的值時，測試應驗證 deterministic unknown semantics：API 省略
-`corpus`（domain value 為 `null`），且絕不從 readiness 猜測。
+就緒狀態仍是每個工作區/語料的目前服務狀態與目前 linked 工作，不是
+歷史表。後續重建或增量工作改變目前 link 時，舊工作回應必須維持原本
+的中繼資料。既有舊版工作沒有中繼資料，或中繼資料缺欄位、格式錯誤、超過上限、含
+未知欄位或不在允許清單的值時，測試應驗證確定性未知語意：API 省略
+`corpus`（領域值為 `null`），且絕不從就緒狀態猜測。
 
-此範圍的 affected evidence 至少包括 `EmbeddingProjectionJobQueryIntegrationTest` 的歷史
-immutability、ALL/WIKI/SOURCE、workspace isolation、unrelated job、legacy metadata 與
-failure sanitization cases，以及 `EmbeddingProjectionJobServiceTest` 的建立時 metadata
-assertions、`EmbeddingRebuildOperationMetadataCodecTest` 的 bounded/allowlist validation。
+此範圍的 affected 證據至少包括 `EmbeddingProjectionJobQueryIntegrationTest` 的歷史
+immutability、ALL/WIKI/SOURCE、工作區隔離、unrelated 工作、舊版中繼資料與
+失敗 sanitization 案例，以及 `EmbeddingProjectionJobServiceTest` 的建立時中繼資料
+斷言、`EmbeddingRebuildOperationMetadataCodecTest` 的有界/允許清單驗證。
 
-## 自動化 tier 與 cleanup guard
+## 自動化層級與清理防護
 
-`testsupport.TestTierCoverageGuard` 掃描已編譯的 `target/test-classes`，以 JUnit `@Testable` 與 executable method 判定測試，不依賴檔名 regex。它解析 direct、composed、inherited 及 enclosing-class annotations，因此 `@SpringIntegrationTest`、nested test 與共用 base class 都會取得正確 tier；abstract、interface、annotation、enum 與非 executable support class 會排除。每個 executable test class 必須有 `unit`、`contract` 或 `integration` 至少一層；full-only 例外必須同時加入 explicit whitelist、理由與本文件說明，目前 whitelist 為空。
+`testsupport.TestTierCoverageGuard` 掃描已編譯的 `target/test-classes`，以 JUnit `@Testable` 與可執行方法判定測試，不依賴檔名 正規表示式。它解析直接、組合式、繼承的 及 外層類別註解，因此 `@SpringIntegrationTest`、巢狀 測試與共用基礎類別都會取得正確層；抽象、介面、註解、enum 與非可執行 支援類別會排除。每個可執行測試類別必須有 `unit`、`contract` 或 `integration` 至少一層；完整僅例外必須同時加入明確允許清單、理由與本文件說明，目前允許清單為空。
 
-`testsupport.DatabaseCleanupPolicy` 在每次 shared SQLite reset 前查詢 `sqlite_master`，對照 application schema 與 hard-coded cleanup order。新 application／FTS table 未納入 cleanup 時會 fail-fast；`flyway_schema_history`、`sqlite_sequence`、FTS shadow tables，以及 migration-owned immutable `search_index_contract` 會明確保留，不以刪除 metadata 或破壞 FTS isolation 來通過檢查。測試專用 schema probe 必須在自身 `@AfterEach` 清除。
+`testsupport.DatabaseCleanupPolicy` 在每次共用 SQLite 重設前查詢 `sqlite_master`，對照應用程式結構描述與寫死的 清理順序。新應用程式／FTS 表格未納入清理時會快速失敗；`flyway_schema_history`、`sqlite_sequence`、FTS shadow tables，以及遷移-owned 不可變 `search_index_contract` 會明確保留，不以刪除中繼資料或破壞 FTS 隔離來通過檢查。測試專用結構描述探針必須在自身 `@AfterEach` 清除。
 
-Tier inventory 的驗收條件是：unclassified executable tests = 0；`fast` + `integration` 應覆蓋 full inventory，若日後存在 full-only test，必須有上述 explicit documented whitelist。PR body 應記錄各 tier 與 full 的實際 test count，以及 smoke command 的結果。
+層清單的驗收條件是：unclassified 可執行測試 = 0；`fast` + `integration` 應覆蓋完整清單，若日後存在完整僅測試，必須有上述明確 documented 允許清單。PR 本體應記錄各層與完整的實際測試計數，以及 smoke 指令的結果。
 
-## Canonical Graph ingress 測試責任（#246）
+## 權威圖譜進入測試責任（#246）
 
-`persistence.graph.CanonicalGraphIngressIntegrationTest` 持有 production assembler/currentness 的 canonical mapping、chunk reextraction identity、freshness、read-time invalidation、restart、workspace isolation、publication ledger 與 SQLite writer reservation、stale/newer operation race、budget 及 unavailable 路徑。使用既有 isolated integration context 與真實 ArcadeDB，納入 integration/full 及 production smoke。底層 lifecycle/CAS/vendor-neutral invariant 繼續由既有 suite 持有，不重複建立等價測試。
+`persistence.graph.CanonicalGraphIngressIntegrationTest` 持有正式環境組裝器/現行性的權威對應、來源片段 重新抽取 身分、新鮮度、讀取時失效、重新啟動、工作區隔離、發布帳本與 SQLite 寫入者保留、過期/較新 操作競態、預算及不可用路徑。使用既有 隔離 整合上下文與真實 ArcadeDB，納入整合/完整及正式環境 smoke。底層生命週期/CAS/廠商-中立 不變條件繼續由既有套件持有，不重複建立等價測試。
 
-`testsupport.AssumedCurrentGraphFixture` 僅供 synthetic input 的低層 lifecycle/backend tests 顯式假設 canonical currentness；production integration 使用實際 `SqliteGraphCanonicalCurrentness`，不得以 fixture 證明 production READY。
+`testsupport.AssumedCurrentGraphFixture` 僅供合成輸入的低層生命週期/後端測試顯式假設權威現行性；正式環境整合使用實際 `SqliteGraphCanonicalCurrentness`，不得以測試資料證明正式環境 READY。
 
-## Bounded Graph Retrieval 測試責任（#252）
+## 有界圖譜檢索測試責任（#252）
 
-`graph.GraphTraversalContractTest` 驗證 query/bounds/candidate contract 與 hard maxima；`graph.GraphTraversalServiceTest` 驗證 lifecycle → backend proof → traversal → backend proof → final lifecycle/canonical check 的 ordering、typed drift 與 fail-closed result validation。`persistence.graph.arcadedb.ArcadeDbGraphTraversalTest` 使用真實 production adapter 驗證 deterministic directed BFS、restart、cycle、所有 hard-stop diagnostics、composite index prefix、workspace、row proof 及 orphan/endpoint corruption。`persistence.graph.CanonicalGraphTraversalIntegrationTest` 使用隔離 SQLite、production canonical assembler/lifecycle 與真實 ArcadeDB 重現 canonical mutation A 及 late callback A/B race。
+`graph.GraphTraversalContractTest` 驗證查詢/界限/候選項契約與硬性最大值；`graph.GraphTraversalServiceTest` 驗證生命週期 → 後端證明 → 遍歷 → 後端證明 → 最終生命週期/權威檢查的排序、型別化漂移與失敗時關閉結果驗證。`persistence.graph.arcadedb.ArcadeDbGraphTraversalTest` 使用真實正式環境轉接器驗證確定性有向 BFS、重新啟動、循環、所有硬性停止診斷、複合索引前綴、工作區、列證明及孤兒／端點損壞。`persistence.graph.CanonicalGraphTraversalIntegrationTest` 使用隔離 SQLite、正式環境權威組裝器/生命週期與真實 ArcadeDB 重現權威內容變更 A 及較晚回呼 A/B 競態。
 
-這些 tests 不證明 `EvidenceBundle`、Ask、REST/UI、fusion 或 GraphRAG；Graph candidate 尚未取得 citation authority。L5 challenge 必須另行檢查 stale topology、SQLite/backend generation mismatch、fingerprint/version/workspace drift、RID/vendor ordering leakage 與極端 bounds，並在 PR 記錄 reviewer independence limitation。
+這些測試不證明 `EvidenceBundle`、提問、REST/UI、融合或 GraphRAG；圖譜候選項尚未取得引用來源權威來源。L5 挑戰必須另行檢查過期拓撲、SQLite/後端世代不符、指紋/版本/工作區漂移、RID/廠商排序洩漏 與極端界限，並在 PR 記錄 審查者獨立性限制。
 
-## Graph Evidence admission 測試責任（#260）
+## 圖譜證據准入測試責任（#260）
 
-`rag.GraphEvidenceAdmissionServiceTest` 以 deterministic two-phase readiness stub（非 sleep/retry）驗證 consumption-window TOCTOU：traversal 回傳後 canonical/projection drift 於 admission 前 fail closed、authority read 期間 drift 於 final check 丟棄整批、disabled/not-ready/backend unavailable 維持 typed failure、per-candidate workspace/authority/provenance/freshness/eligibility drift 以 typed rejection 拒絕、`MENTIONS`/`RELATED_TO` path 不得成為 evidence path、non-evidence entity 與 SOURCE_DOCUMENT non-citation authority 語意、duplicate identity dedup、hard admission budget、depth-derived deterministic score 與 authority read failure 不得偽裝成 insufficient evidence。
+`rag.GraphEvidenceAdmissionServiceTest` 以確定性兩階段就緒狀態替身（非 睡眠／重試）驗證 消費窗口 TOCTOU：遍歷回傳後權威/投影漂移於准入前失敗時關閉、權威來源讀取期間漂移於最終檢查丟棄整批、停用/未就緒/後端不可用維持型別化失敗、逐候選項工作區/權威來源/來源追溯/新鮮度/合格性漂移以型別化拒絕拒絕、`MENTIONS`/`RELATED_TO` 路徑不得成為證據路徑、非證據 實體 與 SOURCE_DOCUMENT 非引用來源權威來源語意、重複身分 去重、硬性准入預算、depth-衍生確定性分數與權威來源讀取失敗不得偽裝成不足證據。
 
-`rag.GraphEvidenceVendorNeutralContractTest` 持有 admission production sources 的 vendor-neutral 掃描、provider-neutral contract surface（record components/package）、canonical `WIKI:`/`SOURCE_CHUNK:` evidence identity contract 與 bounded rejection diagnostics。`rag.GraphEvidenceAdmissionBudgetTest` 持有 hard budget bounds。
+`rag.GraphEvidenceVendorNeutralContractTest` 持有准入正式環境 sources 的廠商-中立 掃描、與服務提供者無關契約介面（記錄 components/套件）、權威 `WIKI:`/`SOURCE_CHUNK:` 證據身分契約與有界拒絕診斷。`rag.GraphEvidenceAdmissionBudgetTest` 持有硬性預算界限。
 
-`rag.GraphEvidenceAdmissionIntegrationTest` 使用隔離 SQLite、production canonical assembler/lifecycle 與真實 ArcadeDB 驗證 production traversal → admission → canonical evidence：wiki/source chunk canonical identity、canonical mutation race、projection rebuild race、backend restart 後 admission 相等性，以及 graph disabled 時 typed `CAPABILITY_DISABLED` 且 lexical baseline（`RetrievalService`）完全不受影響。納入 integration/full 與 production ArcadeDB graph adapter smoke job。
+`rag.GraphEvidenceAdmissionIntegrationTest` 使用隔離 SQLite、正式環境權威組裝器/生命週期與真實 ArcadeDB 驗證正式環境遍歷 → 准入 → 權威證據：wiki/來源片段權威身分、權威內容變更競態、投影重建競態、後端重新啟動後准入相等性，以及圖譜停用時型別化 `CAPABILITY_DISABLED` 且詞彙基準（`RetrievalService`）完全不受影響。納入整合/完整與正式環境 ArcadeDB 圖譜轉接器 smoke 工作。
 
-Admission 產出的是 revalidated canonical `EvidenceItem`，不等於 fusion/Ask/REST 接入；lexical + vector + graph fusion ranking 與 degraded modality contract 屬後續 Phase 3D story。
+准入產出的是 re已驗證 權威 `EvidenceItem`，不等於融合/提問/REST 接入；詞彙 + 向量 + 圖譜融合排序與已降級模態契約屬後續階段 3D 故事。
 
-## Modality fusion 與 publication currentness 測試責任（#262）
+## 模態融合與發布現行性測試責任（#262）
 
-`rag.ModalityRankFusionTest` 持有 identity 級 reciprocal rank fusion 的數學：per-channel one-based rank、跨 channel 累加、tie-break identity、channel completion order 無關性、per-channel duplicate 不得放大 rank、raw score 完全不在 contract 內。
+`rag.ModalityRankFusionTest` 持有身分級 reciprocal 排名融合的數學：逐通道 以一為起點 排名、跨通道累加、平手裁決身分、通道完成順序無關性、逐通道重複不得放大排名、原始分數完全不在契約內。
 
-`rag.FusedEvidenceServiceTest` 以 deterministic two-phase stub 與真實 `GraphTraversalService`（mock ports）驗證三模 fusion：raw score scale 不主導 fused order、cross-modality hit 折疊為單一 canonical identity、terminal projection drift drop graph-only evidence 且保留 lexical baseline、terminal canonical revision/eligibility drift drop stale evidence、terminal reject 不補位、graph disabled/stale/infrastructure failure 的 typed degradation、vector unavailable 保留 lexical、lexical infrastructure failure typed（非 insufficient evidence）、cross-workspace candidate 於 channel revalidation 被拒、duplicate hits 不得繞過 global budget、traversal query 的 relation vocabulary 僅限 admitted profile（`MENTIONS`/`RELATED_TO` 不得進入）、重複呼叫 deterministic。
+`rag.FusedEvidenceServiceTest` 以確定性兩階段替身與真實 `GraphTraversalService`（模擬介面埠）驗證三模融合：原始分數 尺度 不主導融合後順序、跨模態 命中 折疊為單一權威身分、終端投影漂移丟棄僅圖譜證據且保留詞彙基準、終端權威修訂版/合格性漂移丟棄過期證據、終端拒絕不補位、圖譜停用/過期/基礎設施失敗的型別化降級、向量不可用保留詞彙、詞彙基礎設施失敗型別化（非不足證據）、跨工作區候選項於通道重新驗證被拒、重複 命中 不得繞過 全域 預算、遍歷查詢的關係 詞彙表 僅限已准入 profile（`MENTIONS`/`RELATED_TO` 不得進入）、重複呼叫確定性。
 
-`rag.FusedEvidenceIntegrationTest` 使用隔離 SQLite、真實 FTS serving、production canonical assembler/lifecycle 與真實 ArcadeDB：三模端到端 fusion（lexical-discovered seed + graph-discovered non-seed target）、canonical mutation 以 call-count barrier 發生在 channel revalidation 與 terminal publication 之間並由 terminal guard 拒絕、projection rebuild 後 fusion 僅以 generation B served 且 stale lexical candidates 被 revalidation 拒絕、graph excluded/disabled 時 typed DISABLED 且 lexical baseline 完整。納入 integration/full。
+`rag.FusedEvidenceIntegrationTest` 使用隔離 SQLite、真實 FTS 服務、正式環境權威組裝器/生命週期與真實 ArcadeDB：三模端到端融合（詞彙發現的 種子 + 圖譜發現的 非種子目標）、權威內容變更以呼叫計數屏障發生在通道重新驗證與終端發布之間並由終端防護拒絕、投影重建後融合僅以世代 B 提供服務且過期詞彙候選項被重新驗證拒絕、圖譜 excluded/停用時型別化 DISABLED 且詞彙基準完整。納入整合/完整。
 
-Fusion 輸出 `FusedEvidenceResult`（revalidated、deduped、budget-bounded、terminal-guarded items，並攜帶 per-item modality provenance 與 admitted graph snapshot 作為 handoff diagnostics），本身不接 Ask/REST；Graph-grounded Ask surface 由 #264 的 fused retrieval orchestration 接續。
+融合輸出 `FusedEvidenceResult`（re已驗證、去重ed、預算有界、終端-受防護的 項目，並攜帶逐項目模態來源追溯與已准入圖譜快照作為交接診斷），本身不接提問/REST；圖譜有依據提問介面由 #264 的融合後檢索編排接續。
 
-## Graph-grounded Ask orchestration 與 last-mile handoff currentness 測試責任（#264）
+## 圖譜輔助提問編排與最後一哩交接現行性測試責任（#264）
 
-`rag.FusedRetrievalOrchestratorTest` 持有 `HYBRID_GRAPH` Ask-facing orchestration 的 unit contract：`FusedEvidenceResult` → `EvidenceBundle` 保留 canonical identity/order/mode/budget、last-mile canonical revision 與 source eligibility drift 於 handoff 被 drop 且 fuse 只呼叫一次（no silent backfill）、last-mile projection drift drop graph-only evidence 且 cross-modality evidence 保留獨立 lexical 證明鏈、graph degradation 不得拖垮 lexical baseline、handoff infrastructure failure 為 typed `RetrievalUnavailableException`（非 insufficient evidence）、cross-workspace identity 於 handoff 被拒、handoff drop 後 budget/counts 反映 survivors 且 selection truncation 保留、重複呼叫 deterministic、graph 未參與時不進行 projection check、`FusedModalityDiagnostics` → `RetrievalDiagnostics` 的 typed degradation mapping（degraded ≠ normal zero result）。
+`rag.FusedRetrievalOrchestratorTest` 持有 `HYBRID_GRAPH` 面向提問的 編排的單元契約：`FusedEvidenceResult` → `EvidenceBundle` 保留權威身分/順序/模式/預算、最後一哩權威修訂版與來源合格性漂移於交接被丟棄且 fuse 只呼叫一次（無默默回填）、最後一哩投影漂移丟棄僅圖譜證據且跨模態證據保留獨立詞彙證明鏈、圖譜降級不得拖垮詞彙基準、交接基礎設施失敗為型別化 `RetrievalUnavailableException`（非不足證據）、跨工作區身分於交接被拒、交接丟棄後預算/計數反映 survivors 且選取截斷保留、重複呼叫確定性、圖譜未參與時不進行投影檢查、`FusedModalityDiagnostics` → `RetrievalDiagnostics` 的型別化降級對應（已降級 ≠ 正常 zero 結果）。
 
-`rag.RetrievalServiceTest` 補上 `FUSED` strategy 分派（delegate 至 orchestrator、不得直接觸碰 channel）、未接線時 fail closed，以及 explicit contract：`HYBRID_GRAPH` 為 additive mode，既有六個 mode 的 corpus/strategy 語意完全不變。`ai.ask.AskServiceTest` 驗證 FUSED retrieval failure 保留 typed failure 與 fused diagnostics；`AskApiContractTest`/`AskApiIntegrationTest` 驗證 `HYBRID_GRAPH` 於 API 邊界被接受、graph signal metadata 可達 Browser 且不含內部 detail。
+`rag.RetrievalServiceTest` 補上 `FUSED` 策略分派（delegate 至 orchestrator、不得直接觸碰通道）、未接線時失敗時關閉，以及明確契約：`HYBRID_GRAPH` 為新增式模式，既有六個模式的語料/策略語意完全不變。`ai.ask.AskServiceTest` 驗證 FUSED 檢索失敗保留型別化失敗與融合後診斷；`AskApiContractTest`/`AskApiIntegrationTest` 驗證 `HYBRID_GRAPH` 於 API 邊界被接受、圖譜 signal 中繼資料可達 Browser 且不含內部細節。
 
-`rag.FusedRetrievalOrchestrationIntegrationTest` 使用隔離 SQLite、真實 FTS、production canonical assembler/lifecycle 與真實 ArcadeDB：三模端到端 bundle（lexical seed + graph-discovered target、deterministic repeat）、canonical mutation 以 probe + call-count barrier 精確發生在 Ask handoff revalidation 並被 drop（fusion terminal guard 仍見 current state）、projection drift 以 readiness reader barrier 在 handoff 觸發 rebuild 至 generation B，graph-only evidence 被拒而 lexical baseline 存活；shared context 的 disabled projection 經 shared orchestrator 仍服務 lexical baseline。納入 integration/full。
+`rag.FusedRetrievalOrchestrationIntegrationTest` 使用隔離 SQLite、真實 FTS、正式環境權威組裝器/生命週期與真實 ArcadeDB：三模端到端封裝（詞彙種子 + 圖譜發現的 目標、確定性重複）、權威內容變更以探針 + 呼叫計數屏障精確發生在提問交接重新驗證並被丟棄（融合終端防護仍見目前狀態）、投影漂移以就緒狀態 reader 屏障在交接觸發重建至世代 B，僅圖譜證據被拒而詞彙基準存活；共用上下文的停用投影經共用 orchestrator 仍服務詞彙基準。納入整合/完整。
 
-Graph-grounded Ask 仍為 stateless/read-only；`FusedRetrievalOrchestrator` 不寫入 `vault/`/`archive/`，graph evidence 僅能經 STORY-807 admission 進入 bundle，`MENTIONS`/`RELATED_TO` 無法繞過 relation profile。REST productization、Browser mode selector、Graph REST/UI 依後續 story 另行建立。
+圖譜有依據提問仍為無狀態/唯讀；`FusedRetrievalOrchestrator` 不寫入 `vault/`/`封存/`，圖譜證據僅能經 STORY-807 准入進入封裝，`MENTIONS`/`RELATED_TO` 無法繞過關係 profile。REST productization、Browser 模式選取器、圖譜 REST/UI 依後續故事另行建立。
 
-## Graph retrieval failure normalization 測試責任（#268）
+## 圖譜檢索失敗正規化測試責任（#268）
 
-`rag.GraphRetrievalFailurePolicyTest` 持有 optional-graph 邊界共用的 failure normalization contract：recognized operational failure（`GraphProjectionFailureType` operational family 與 control-plane `DataAccessException`）→ typed `DEGRADE`（DISABLED/NOT_READY/DEGRADED/UNAVAILABLE + bounded vendor-free detail）；integrity/correctness violation（`PROJECTION_CORRUPT`/`INVALID_PROJECTION_INPUT`/`INVALID_PROVENANCE`/`CROSS_WORKSPACE`/`INVALID_TRAVERSAL_BOUNDS`/`LOCAL_VALIDATION`）→ `FAIL_CLOSED`，以 `RetrievalUnavailableException(Dependency.GRAPH)` typed fail，不得偽裝成 optional-modality degradation；unrecognized runtime fault → `PROPAGATE`（不得 blanket 吞成 degradation）。
+`rag.GraphRetrievalFailurePolicyTest` 持有選用圖譜邊界共用的失敗正規化契約：已辨識操作失敗（`GraphProjectionFailureType` 操作家族與 控制層 `DataAccessException`）→ 型別化 `DEGRADE`（DISABLED/NOT_READY/DEGRADED/UNAVAILABLE + 有界廠商-free 細節）；完整性/正確性違規（`PROJECTION_CORRUPT`/`INVALID_PROJECTION_INPUT`/`INVALID_PROVENANCE`/`CROSS_WORKSPACE`/`INVALID_TRAVERSAL_BOUNDS`/`LOCAL_VALIDATION`）→ `FAIL_CLOSED`，以 `RetrievalUnavailableException(Dependency.GRAPH)` 型別化失敗，不得偽裝成選用模態降級；未辨識執行期故障 → `PROPAGATE`（不得 blanket 吞成降級）。
 
-`rag.FusedEvidenceServiceTest` 以 deterministic fault injection 驗證 initial readiness、traversal pre-check、backend open/read/traverse、terminal publication guard 各邊界：control-plane/backend 基礎設施故障 → graph modality typed UNAVAILABLE/DEGRADED 且 lexical/vector baseline 完整；terminal 基礎設施故障 drop graph-only evidence（`terminalRejectedCount` 計入、no silent backfill）、cross-modality/lexical evidence 保留獨立證明鏈；corrupt proof 與 cross-workspace → typed `GRAPH` fail closed；unexpected runtime defect 原樣傳播。此 suite 同時鎖住 backend invariant-breaking result（如 visitedNodeCount < seeds）不得被吞成 degradation。
+`rag.FusedEvidenceServiceTest` 以確定性故障注入驗證 初始 就緒狀態、遍歷 預先檢查、後端開啟/讀取/遍歷、終端發布防護各邊界：控制層/後端基礎設施故障 → 圖譜模態型別化 UNAVAILABLE/DEGRADED 且詞彙/向量基準完整；終端基礎設施故障丟棄僅圖譜證據（`詞彙inalRejectedCount` 計入、無默默回填）、跨模態/詞彙證據保留獨立證明鏈；損壞證明與跨工作區 → 型別化 `GRAPH` 失敗時關閉；未預期 執行期缺陷原樣傳播。此套件同時鎖住後端不變條件-破壞 結果（如 visitedNodeCount < 種子）不得被吞成降級。
 
-`rag.FusedRetrievalOrchestratorTest` 覆蓋 Ask handoff 邊界的同一 policy：handoff readiness 基礎設施故障 → graph-only fail closed、cross-modality 保留、baseline 繼續、`graphUnavailable` typed diagnostics、fuse 只呼叫一次；corrupt proof → typed `GRAPH` fail closed；unexpected runtime defect 傳播。`ai.ask.AskServiceTest`/`AskApiIntegrationTest` 驗證 typed `GRAPH` failure 映射為 `RETRIEVAL_UNAVAILABLE`（非 `INSUFFICIENT_EVIDENCE`）、graph unavailable/degradation + 足夠 baseline 仍 `ANSWERED` + valid citations、內部 detail 不外洩 REST/Browser。既有七個 public mode 語意不變（`HYBRID_FTS`/`HYBRID_VECTOR` 未被改義）。
+`rag.FusedRetrievalOrchestratorTest` 覆蓋提問交接邊界的同一政策：交接就緒狀態基礎設施故障 → 僅圖譜失敗時關閉、跨模態保留、基準繼續、`graphUnavailable` 型別化診斷、fuse 只呼叫一次；損壞證明 → 型別化 `GRAPH` 失敗時關閉；未預期 執行期缺陷傳播。`ai.ask.AskServiceTest`/`AskApiIntegrationTest` 驗證型別化 `GRAPH` 失敗映射為 `RETRIEVAL_UNAVAILABLE`（非 `INSUFFICIENT_EVIDENCE`）、圖譜不可用/降級 + 足夠基準仍 `ANSWERED` + 有效引用來源、內部細節不外洩 REST/Browser。既有七個公開模式語意不變（`HYBRID_FTS`/`HYBRID_VECTOR` 未被改義）。
 
-## Graph projection operational API 測試責任（#271）
+## 圖譜投影操作 API 測試責任（#271）
 
-`graph.GraphProjectionStatusResponseTest` 持有 safe public status projection 的 contract：record 結構不得含 fingerprint/token/owner/path 欄位、ready/BUILDING（含 operation kind）/STALE/REPAIR_REQUIRED/backend failure/corrupt 的 status、generation、failure code、retryable 與 repair recommendation 推導，且 string values 不得攜帶 hex fingerprint、snapshot token 或 owner material。
+`graph.GraphProjectionStatusResponseTest` 持有安全公開狀態投影的契約：記錄結構不得含指紋/token/持有者/路徑欄位、就緒/BUILDING（含操作種類）/STALE/REPAIR_REQUIRED/後端失敗/損壞的狀態、世代、失敗程式碼、可重試 與修復建議推導，且字串值不得攜帶 十六進位 指紋、快照 token 或持有者 材料。
 
-`graph.GraphProjectionApiIntegrationTest` 持有 operational REST contract：readiness 為純 status query（DISABLED 亦回 200）、rebuild/repair 成功回 READY DTO、disabled/not-configured 操作拒絕為 409 typed（非 fake success）、superseded → 409、backend locked/filesystem → 503、corrupt → 500（不得偽裝成 unavailable）、無 active workspace → 404、controller 以 active workspace 為 target、controller declared fields 不得引用 backend/persistence 型別。
+`graph.GraphProjectionApiIntegrationTest` 持有操作 REST 契約：就緒狀態為純狀態查詢（DISABLED 亦回 200）、重建/修復成功回 READY DTO、停用/not-configured 操作拒絕為 409 型別化（非假成功）、已被取代 → 409、後端已鎖定/檔案系統 → 503、損壞 → 500（不得偽裝成不可用）、無目前工作區 → 404、控制器以目前工作區為目標、控制器 declared 欄位不得引用後端/持久化型別。
 
-`persistence.graph.GraphProjectionOperationalApiIntegrationTest` 使用隔離 SQLite 與真實 ArcadeDB：rebuild → READY（DTO 不含 canonical fingerprint/vault path）→ canonical 刪除 → STALE + repair recommendation → repair → READY generation monotonic；late rebuild completion 經 operations port 仍被 lifecycle CAS 拒絕且最終 READY 為較新 generation；併發 rebuild 一律 typed（不得 untyped fault）且事後 sequential rebuild 收斂 READY；planted active operation 呈現 BUILDING/operation kind 而非 READY；HYBRID_GRAPH retrieval 在 NOT_READY 下僅 typed degradation、generation 不變（Ask 不得自動 rebuild）。此 suite 納入 PR CI 的 production ArcadeDB smoke 清單。
+`persistence.graph.GraphProjectionOperationalApiIntegrationTest` 使用隔離 SQLite 與真實 ArcadeDB：重建 → READY（DTO 不含權威指紋/vault 路徑）→ 權威刪除 → STALE + 修復建議 → 修復 → READY 世代單調；較晚重建完成經操作介面埠仍被生命週期 CAS 拒絕且最終 READY 為較新世代；併發重建一律型別化（不得無型別故障）且事後循序重建收斂 READY；預置作用中操作呈現 BUILDING/操作種類而非 READY；HYBRID_GRAPH檢索在 NOT_READY下僅型別化降級、世代不變（提問不得自動重建）。此套件納入 PR CI 的正式環境 ArcadeDB smoke 清單。
 
-## Browser Graph projection operations UI 測試責任（#277）
+## Browser 圖譜投影操作 UI 測試責任（#277）
 
-`src/test/js/graph-operations-ui.test.mjs` 持有 Browser Graph projection operations 的 adapter 與安全 contract：readiness lifecycle label、projection version／generation／operation／failure 的 safe DTO rendering、明確 `Rebuild`／`Repair` POST、操作後 readiness refresh、pending double-submit lock、409／503／500 typed error、malformed／network response 的 `UNKNOWN` fallback，以及不提供 destructive controls、不接觸 Graph backend internals、path、RID、token 或 raw exception。Browser 不持有 Graph lifecycle/currentness policy；REST status、failure taxonomy 與 SQLite-authoritative correctness 仍由 #271 的 Java contract/integration suites 負責。
+`src/test/js/graph-operations-ui.test.mjs` 持有 Browser 圖譜投影操作的轉接器與安全契約：就緒狀態生命週期標籤、投影版本／世代／操作／失敗的安全 DTO 呈現、明確 `Rebuild`／`Repair` POST、操作後就緒狀態重新整理、待處理重複提交鎖定、409／503／500 型別化錯誤、格式錯誤／網路回應的 `UNKNOWN` 備援，以及不提供破壞性控制項、不接觸圖譜後端內部細節、路徑、RID、token 或原始例外。Browser 不持有圖譜生命週期/現行性政策；REST 狀態、失敗分類法與 SQLite-權威正確性仍由 #271 的 Java 契約/整合套件負責。
 
 重跑命令：
 
@@ -591,69 +574,69 @@ Graph-grounded Ask 仍為 stateless/read-only；`FusedRetrievalOrchestrator` 不
 node --test src/test/js/graph-operations-ui.test.mjs
 ```
 
-## Graph-grounded retrieval quality gate 測試責任（#272）
+## 圖譜輔助檢索品質關卡測試責任（#272）
 
-`rag.GraphRetrievalQualityGateTest`（integration tier）持有確定性離線 graph-grounded retrieval 品質 gate：以 versioned golden corpus（`rag.GraphRetrievalGoldenCorpus`，`graph-retrieval-golden-v1`）驅動生產等價的 application contract pipeline——真實 SQLite FTS、真實 `VectorCandidateSearchService`（readiness snapshot + authority revalidation + identity tie-break）、真實 ArcadeDB projection lifecycle/traversal/admission、真實 `FusedEvidenceService`/`FusedRetrievalOrchestrator`——在 `HYBRID_FTS`/`HYBRID_VECTOR`/`HYBRID_GRAPH` 三種 mode 下計算 identity-level recall@k=8、MRR、noise、graph-added discovery，寫出 `target/quality-reports/graph-retrieval-quality.json` 與 `.md` 報告。
+`rag.GraphRetrievalQualityGateTest`（整合層）持有確定性離線圖譜輔助檢索品質關卡：以版本化黃金語料（`rag.GraphRetrievalGoldenCorpus`，`graph-retrieval-golden-v1`）驅動與正式環境等價的應用程式契約處理流程——真實 SQLite FTS、真實 `VectorCandidateSearchService`（就緒狀態快照 + 權威來源重新驗證 + 身分平手裁決）、真實 ArcadeDB 投影生命週期/遍歷/准入、真實 `FusedEvidenceService`/`FusedRetrievalOrchestrator`——在 `HYBRID_FTS`/`HYBRID_VECTOR`/`HYBRID_GRAPH` 三種模式下計算身分層級召回@k=8、MRR、雜訊、圖譜新增發現，寫出 `target/quality-reports/graph-retrieval-quality.json` 與 `.md` 報告。
 
-兩個 deterministic fixture 邊界必須區分清楚：`rag.DeterministicConceptEmbeddingClient` 取代外部 embedding provider（12 維概念向量、無網路、無 sleep；`EmbeddingClient` 是既有可替換 provider contract）；`rag.DeterministicVectorSimilaritySearch` 取代 SQLite + sqlite-vec KNN storage adapter（實作同一 bounded KNN contract：freshness/metadata filter、cosine 正規化到 [0,1]、相同 `distance ASC, evidence_kind ASC, stable_id ASC` 決定性 ordering，於記憶體對 persisted `embedding_projection` rows 計算）。production SQLite/sqlite-vec adapter 的正確性仍由其專屬 contract tests 與 CI sqlite-vec smoke 持有；本 suite 不取代兩者的既有證據，也不因 fixture 而繞過任何 authority/currentness 邊界。
+兩個確定性測試資料邊界必須區分清楚：`rag.DeterministicConceptEmbeddingClient` 取代外部向量嵌入服務提供者（12 維概念向量、無網路、無 睡眠；`EmbeddingClient` 是既有可替換服務提供者契約）；`rag.DeterministicVectorSimilaritySearch` 取代 SQLite + sqlite-vec KNN 儲存 轉接器（實作同一有界 KNN 契約：新鮮度/中繼資料過濾、餘弦 正規化到 [0,1]、相同 `distance ASC, evidence_kind ASC, stable_id ASC` 決定性排序，於記憶體對已持久化 `embedding_projection` 列計算）。正式環境 SQLite/sqlite-vec 轉接器的正確性仍由其專屬契約測試與 CI sqlite-vec smoke 持有；本套件不取代兩者的既有證據，也不因測試資料而繞過任何權威來源/現行性邊界。
 
-Hard gates（任何一項違反即 fail）：safety violations 恆為空（stale hash、外部 workspace、`MENTIONS`-only 三類負向樣本在任何 mode 都不得被 retrieve）；baseline modes 的 graph-only found 恆為 0；`HYBRID_GRAPH` 必須找回 graph-only relevant target（graph-added 增益不是 fixture artifact）；rebuild 前 `HYBRID_GRAPH` 對 NOT_READY projection 必須 typed degradation 且保留 lexical+vector baseline（`degradedBaselineRetained`）。Metric floors 為量測 baseline 減 headroom（floors 是 floor 不是 pin，低於 floor 的下降才視為 regression）：STORY-812 初版量測 HYBRID_FTS 0.444/0.667、HYBRID_VECTOR 0.889/1.000、HYBRID_GRAPH 1.000/0.833，並經 STORY-813 ranking calibration 後 HYBRID_GRAPH 量測值為 1.000/1.000、floors 更新為 0.40/0.60、0.80/0.90、0.95/0.90；更新 corpus 或 ranking 後必須同步檢查 baseline 記錄。此 suite 的 report 是文字資產、不進 Git；重跑命令：`mvn test -Dtest=GraphRetrievalQualityGateTest -Pintegration`。
+硬性關卡（任何一項違反即失敗）：安全違規恆為空（過期雜湊、外部工作區、`MENTIONS`-僅三類負向樣本在任何模式都不得被檢索）；基準模式的僅圖譜找到恆為 0；`HYBRID_GRAPH` 必須找回僅圖譜相關目標（圖譜新增增益不是測試資料產物）；重建前 `HYBRID_GRAPH` 對 NOT_READY投影必須型別化降級且保留詞彙+向量基準（`degradedBaselineRetained`）。指標下限為量測基準減餘裕（下限是下限不是固定，低於下限的下降才視為迴歸）：STORY-812 初版量測HYBRID_FTS 0.444/0.667、HYBRID_VECTOR 0.889/1.000、HYBRID_GRAPH 1.000/0.833，並經 STORY-813 排序校準後HYBRID_GRAPH量測值為 1.000/1.000、下限更新為 0.40/0.60、0.80/0.90、0.95/0.90；更新語料或排序後必須同步檢查基準記錄。此套件的報告是文字資產、不進 Git；重跑命令：`mvn test -Dtest=GraphRetrievalQualityGateTest -Pintegration`。
 
-## Fusion ranking calibration 測試責任（#276）
+## 融合排序校準測試責任（#276）
 
-`rag.GraphFusionRankingCalibrationTest`（integration tier）持有 application-owned fusion ranking policy 的 offline calibration 與 selection regression contract：以 `fusion-rrf-v1`（k=60 uniform，STORY-812 baseline）為對照，對 bounded deterministic candidate policies（不同 k、bounded modality weighting）在 golden corpus（`graph-retrieval-golden-v1`，獨立 workspace）與 holdout corpus（`graph-retrieval-holdout-v1`，另一獨立 workspace）上計算 identity-level recall@8/MRR/graph-added，寫出 `target/quality-reports/fusion-ranking-calibration.json` 與 `.md`。Holdout corpus 刻意重現 golden Q2 的 tie-break 缺陷機制（graph-only noise identity 在字序上排在 relevant vector hit 之前），使 selection 必須在全新資料上成立；holdout 並攜帶自有 stale hash 負向樣本（`holdout-stale-db`，於 holdout workspace 內被任何 mode retrieve 即 safety violation）與外部 workspace 負向樣本，safety 檢查不是空集合。
+`rag.GraphFusionRankingCalibrationTest`（整合層）持有由應用程式持有融合排序政策的離線校準與選取迴歸契約：以 `fusion-rrf-v1`（k=60 均勻，STORY-812 基準）為對照，對有界確定性候選項 政策（不同 k、有界模態 加權）在黃金語料（`graph-retrieval-golden-v1`，獨立工作區）與保留集語料（`graph-retrieval-holdout-v1`，另一獨立工作區）上計算身分層級召回@8/MRR/圖譜新增，寫出 `target/quality-reports/fusion-ranking-calibration.json` 與 `.md`。保留集語料刻意重現黃金 Q2 的平手裁決缺陷機制（僅圖譜雜訊身分在字序上排在相關向量 命中 之前），使選取必須在全新資料上成立；保留集並攜帶自有過期雜湊負向樣本（`holdout-stale-db`，於保留集工作區內被任何模式檢索即安全違規）與外部工作區負向樣本，安全檢查不是空集合。
 
-選定 policy 為 `fusion-rrf-v2-graph-damped`（k=60 不變；GRAPH channel contribution 乘上 bounded 0.75 權重）。量測：golden HYBRID_GRAPH MRR 0.8333→1.0000、holdout 0.8333→1.0000（combined 0.8333→1.0000），recall@8 與 graph-added discovery（2/2）不變，`HYBRID_FTS`/`HYBRID_VECTOR` aggregates 跨 policy 完全一致（fusion policy 只作用於 fused boundary）。被拒候選：`cand-k20-uniform`（0.8333，k 不是此缺陷的槓桿）、`cand-k20-graph-damped`（1.0000，但 k 變更為非必要 delta）、`cand-k60-vector-boost`（1.0000，boost vector 的改動面大於 damping 噪聲 channel）。Anti-overfit evidence：leave-one-query-out 六個 fold 全部 selected ≥ baseline、sensitivity 鄰域 k∈{40,60,80}×w∈{0.65,0.75,0.85} 九點全部保持 graph-added 2/2、recall 1.0、MRR ≥ baseline（選定點不是 needle）。
+選定政策為 `fusion-rrf-v2-graph-damped`（k=60 不變；GRAPH 通道貢獻 乘上有界 0.75 權重）。量測：黃金HYBRID_GRAPH MRR 0.8333→1.0000、保留集 0.8333→1.0000（合併 0.8333→1.0000），召回@8 與圖譜新增發現（2/2）不變，`HYBRID_FTS`/`HYBRID_VECTOR` 彙總 跨政策完全一致（融合政策只作用於融合後邊界）。被拒候選：`cand-k20-均勻`（0.8333，k 不是此缺陷的槓桿）、`cand-k20-graph-damped`（1.0000，但 k 變更為非必要差異）、`cand-k60-vector-提升`（1.0000，提升 向量的改動面大於 阻尼 噪聲通道）。防過度擬合 證據：留一查詢 六個 折 全部選定 ≥ 基準、敏感度 鄰域 k∈{40,60,80}×w∈{0.65,0.75,0.85} 九點全部保持圖譜新增 2/2、召回 1.0、MRR ≥ 基準（選定點不是 needle）。
 
-契約要點：`rag.FusionRankingPolicy` 為 versioned/bounded value object（k∈[1,200]、weights∈[0.25,2.0]、全部 modality 必須有 weight、unknown version fail-fast）；`rag.ModalityRankFusion.fuse(channels, policy)` 維持 one-based rank、in-channel first-rank dedupe、identity-ascending tie-break；weights 是 application 常數，raw FTS score/vector similarity/path multiplicity/backend order 一律不進 fusion arithmetic。Production wiring：`rag.FusionRankingPolicyProvider`（`km.rag.fusion.policy-version`，預設 `fusion-rrf-v2-graph-damped`）→ `FusedEvidenceService`；`ReciprocalRankFusion`（`HYBRID_FTS`/`HYBRID_VECTOR` 的兩通道 boundary）刻意不動，observable semantics 不變。Graph seed selection 刻意維持 uniform baseline policy。Calibration 測試同時 re-verify `FusionRankingPolicy.production()` == 測試內 SELECTED policy，未經記錄的 policy 抽換會 fail。Gate floors 依新量測值更新（HYBRID_GRAPH floor MRR 0.75→0.90）。
+契約要點：`rag.FusionRankingPolicy` 為版本化/有界值物件（k∈[1,200]、權重∈[0.25,2.0]、全部模態必須有權重、未知版本快速失敗）；`rag.ModalityRankFusion.fuse(channels, policy)` 維持 以一為起點 排名、通道內第一排名去重、身分-ascending 平手裁決；權重是應用程式常數，原始 FTS 分數/向量相似度/路徑 multiplicity/後端順序一律不進融合運算。正式環境接線：`rag.FusionRankingPolicyProvider`（`km.rag.fusion.policy-version`，預設 `fusion-rrf-v2-graph-damped`）→ `FusedEvidenceService`；`ReciprocalRankFusion`（`HYBRID_FTS`/`HYBRID_VECTOR` 的兩通道邊界）刻意不動，可觀察 語意不變。圖譜種子選取刻意維持 均勻 基準政策。校準測試同時重新驗證 `FusionRankingPolicy.production()` == 測試內 SELECTED 政策，未經記錄的政策抽換會失敗。關卡下限依新量測值更新（HYBRID_GRAPH下限 MRR 0.75→0.90）。
 
-## Graph ranking generalization 評測責任（#280）
+## 圖譜排序泛化評測責任（#280）
 
-`rag.GraphRetrievalGeneralizationEvaluationTest`（integration tier）持有 fusion ranking 的 versioned 泛化評測 gate：以多元化 corpus（`rag.GraphRetrievalEvaluationCorpusV2`，`graph-retrieval-evaluation-v2`，獨立 workspace）驅動與 STORY-812/813 相同的生產等價 pipeline（真實 FTS、真實 `VectorCandidateSearchService`、真實 ArcadeDB projection traversal/admission/fusion），在 `HYBRID_FTS`/`HYBRID_VECTOR`/`HYBRID_GRAPH` 三 mode 下、分別以 `fusion-rrf-v1`（baseline）與 `fusion-rrf-v2-graph-damped`（production）各跑一次，寫出 `target/quality-reports/graph-retrieval-generalization-v2.json` 與 `.md`（含 per-queryClass/per-relation 診斷）。Corpus 覆蓋全部 admitted relation 情境：`LINKS_TO` 1-hop（含 cross-modality duplicate collapse）、`LINKS_TO` 2-hop（經 intermediate hub）、`LINKS_TO` multi-target（單一 seed 兩個 graph-only target）、`DERIVED_FROM`→`CONTAINS` 2-hop 到 `SOURCE_CHUNK` citation authority（`SOURCE_DOCUMENT` 為 non-citation authority 必須被 admission 拒絕）、`MENTIONS` plain-text NO-GO 負向（mentioned page 為 forbidden identity）；`TAGGED_WITH` 以 dead-end TAG node 呈現（tag 永遠無法產生 traversal path，虛假 tag 增益會以 safety violation 呈現）。Safety 負向：stale hash 頁、deleted legacy document 的 chunk identity（canonical projection 必須排除）、外部 workspace 頁。
+`rag.GraphRetrievalGeneralizationEvaluationTest`（整合層）持有融合排序的版本化泛化評測關卡：以多元化語料（`rag.GraphRetrievalEvaluationCorpusV2`，`graph-retrieval-evaluation-v2`，獨立工作區）驅動與 STORY-812/813 相同的與正式環境等價處理流程（真實 FTS、真實 `VectorCandidateSearchService`、真實 ArcadeDB 投影遍歷/准入/融合），在 `HYBRID_FTS`/`HYBRID_VECTOR`/`HYBRID_GRAPH` 三模式下、分別以 `fusion-rrf-v1`（基準）與 `fusion-rrf-v2-graph-damped`（正式環境）各跑一次，寫出 `target/quality-reports/graph-retrieval-generalization-v2.json` 與 `.md`（含逐查詢類別/per-關係診斷）。語料覆蓋全部已准入關係情境：`LINKS_TO` 1-跳（含跨模態重複收合）、`LINKS_TO` 2-跳（經 中介 樞紐）、`LINKS_TO` 多目標（單一種子兩個僅圖譜目標）、`DERIVED_FROM`→`CONTAINS` 2-跳到 `SOURCE_CHUNK` 引用來源權威來源（`SOURCE_DOCUMENT` 為非引用來源權威來源必須被准入拒絕）、`MENTIONS` 純文字 NO-GO 負向（被提及的 頁面為禁止身分）；`TAGGED_WITH` 以 死路 TAG 節點 呈現（標籤永遠無法產生遍歷路徑，虛假標籤增益會以安全違規呈現）。安全負向：過期雜湊頁、已刪除舊版文件的來源片段身分（權威投影必須排除）、外部工作區頁。
 
-設計約束（生產語意，不是 fixture 自由度）：vector channel 是 thresholdless top-K（每個 embedded 頁面在每個 query 都是 candidate，與 concept 重疊無關）、graph admission budget 每 query 最多 4 個 evidence items 並依 traversal 順序截斷、fused budget 服務 k=8、production policy 對 graph channel 有 0.75 damping。Corpus 因此只保留兩個 embedded 頁面（cross-modality duplicate 與 stale 安全頁），使每個 query 的 baseline channels 最多貢獻兩個 identity、每個 query 最多兩個可 admission 的 traversal candidates，所有 graph-only relevant target 在兩種 policy 下都落在服務窗口內；corpus 膨脹量測的是 budget 壓力而非 ranking 品質。此 corpus 量測泛化（relation 覆蓋、budget fit、跨 policy 無退化），不是 ranking 區辨力——tie-break 缺陷機制由 holdout corpus 持有。
+設計約封裝（正式環境語意，不是測試資料自由度）：向量通道是 無門檻 前 K 名（每個 已嵌入 頁面在每個查詢都是候選項，與概念重疊無關）、圖譜准入預算每查詢最多 4 個證據項目並依遍歷順序截斷、融合後預算服務 k=8、正式環境政策對圖譜通道有 0.75 阻尼。語料因此只保留兩個 已嵌入 頁面（跨模態重複與過期安全頁），使每個查詢的基準通道最多貢獻兩個身分、每個查詢最多兩個可准入的遍歷候選項，所有僅圖譜相關目標在兩種政策下都落在服務窗口內；語料膨脹量測的是預算壓力而非排序品質。此語料量測泛化（關係覆蓋、預算 契合、跨政策無退化），不是排序區辨力——平手裁決缺陷機制由保留集語料持有。
 
-Hard gates：兩次 evaluation 的 safety violations 恆為空；`HYBRID_FTS`/`HYBRID_VECTOR` 的 graph-added found 恆為 0；selected policy 下每個情境的 graph-only relevant 必須被 `HYBRID_GRAPH` 完整找回（缺一即 NO-GO）；每個 query 的 selected `HYBRID_GRAPH` recall/MRR 不得低於 baseline policy；`HYBRID_FTS`/`HYBRID_VECTOR` 的 per-query retrieved 順序跨 policy 完全一致（fusion policy 只作用於 fused boundary）；`FusionRankingPolicy.production()` 版本維持 `fusion-rrf-v2-graph-damped`，未經記錄的抽換即 fail。量測（#280 初版）：HYBRID_GRAPH recall 1.000、MRR 1.000（baseline 0.900）、graph-added 5/5；`HYBRID_FTS`/`HYBRID_VECTOR` recall 0.600/MRR 1.000 跨 policy 一致；decision GO。重跑命令：`mvn test -Dtest=GraphRetrievalGeneralizationEvaluationTest -Pintegration`。
+硬性關卡：兩次評測的安全違規恆為空；`HYBRID_FTS`/`HYBRID_VECTOR` 的圖譜新增找到恆為 0；選定政策下每個情境的僅圖譜相關必須被 `HYBRID_GRAPH` 完整找回（缺一即 NO-GO）；每個查詢的選定 `HYBRID_GRAPH` 召回/MRR 不得低於基準政策；`HYBRID_FTS`/`HYBRID_VECTOR` 的逐查詢 retrieved 順序跨政策完全一致（融合政策只作用於融合後邊界）；`FusionRankingPolicy.production()` 版本維持 `fusion-rrf-v2-graph-damped`，未經記錄的抽換即失敗。量測（#280 初版）：HYBRID_GRAPH召回 1.000、MRR 1.000（基準 0.900）、圖譜新增 5/5；`HYBRID_FTS`/`HYBRID_VECTOR` 召回 0.600/MRR 1.000 跨政策一致；決策 GO。重跑命令：`mvn test -Dtest=GraphRetrievalGeneralizationEvaluationTest -Pintegration`。
 
-## Diagnostic redaction 測試責任（#282）
+## 診斷資訊遮蔽測試責任（#282）
 
-`web.DiagnosticRedactionTest`（unit tier）持有單一 application-owned diagnostic redaction policy 的 contract：以主動 falsification 字串驗證本機絕對路徑（POSIX/Windows）、`Authorization: Bearer`、secret-like assignment（api key/token/password）、`sk-` 形式 key、ArcadeDB RID-like `#N:N`、SQL fragment（`SELECT ... FROM`/`INSERT INTO`/`CREATE TRIGGER`/`jdbc:`）、provider raw response JSON 片段與 stack frame 樣式全部不得通過——secret/identity/path 以 `[REDACTED]` token 取代，unsafe internal marker 直接 collapse 到 caller fallback；長度以 `MAX_LENGTH=256` 硬上界（Ask/Embedding/Answer 沿用既有 160 bound 參數化）、deterministic、locale-independent；`persistedFailure(stableReason, throwable)` 只取 top-level message、永不包含 exception class simple name 或 nested cause chain。`web.GlobalExceptionHandlerTest`（contract tier）持有 public REST error mapping：DuplicateWorkspace 的 root path 不得回 body（固定訊息）、hostile `IllegalArgumentException`/Wiki/Extraction 訊息 collapse 到 per-type fallback、not-found 的安全 resource identifier 保留、Graph/Ask/Retrieval typed mapping 的 code/HTTP status 不得被 sanitization 改變。
+`web.DiagnosticRedactionTest`（單元層）持有單一由應用程式持有診斷遮蔽政策的契約：以主動 證偽 字串驗證本機絕對路徑（POSIX/Windows）、`Authorization: Bearer`、祕密-like 指派（api 金鑰/token/密碼）、`sk-` 形式金鑰、ArcadeDB RID-like `#N:N`、SQL 片段（`SELECT ... FROM`/`INSERT INTO`/`CREATE TRIGGER`/`jdbc:`）、服務提供者原始回應 JSON 片段與堆疊 框架 樣式全部不得通過——祕密/身分/路徑以 `[REDACTED]` token 取代，不安全內部 標記 直接收合到 呼叫者 備援；長度以 `MAX_LENGTH=256` 硬上界（提問/向量嵌入/回答沿用既有 160 界限參數化）、確定性、與地區設定無關；`persistedFailure(stableReason, throwable)` 只取 最上層訊息、永不包含例外類別簡單名稱或 巢狀 原因鏈。`web.GlobalExceptionHandlerTest`（契約層）持有公開 REST 錯誤對應：DuplicateWorkspace 的根目錄路徑不得回本體（固定訊息）、惡意 `IllegalArgumentException`/Wiki/抽取訊息收合到 per-型別備援、not-found 的安全資源 identifier 保留、圖譜/提問/檢索型別化對應的程式碼/HTTP 狀態不得被 sanitization 改變。
 
-`search.FtsRebuildHealthIntegrationTest` 擴充（integration tier）持有 persisted diagnostic 的端到端紅線：FTS rebuild failure 由 hostile SQLite trigger 訊息觸發時，`search_index_rebuild_state.failure_detail`、`processing_log.metadata` 與 `/api/v1/search/index/health` response 只出現 `fts_rebuild_failed: <sanitized summary>`（`FtsRebuildService` 為唯一寫入點，完整 root cause 只進 server-side log）；直接以 raw hostile failure_detail 寫入 state row（模擬 legacy/pre-fix 資料）時，health 讀取投影必須在回應前重新套用 redaction（path-only 訊息以 `[REDACTED]` token 呈現、unsafe 訊息 collapse）。既有 Ask/Embedding/Answer/Graph failure 型別委派同一 policy，長度與 fallback 語意不變；已建立的 typed failure code／HTTP status 不得 silent break。
+`search.FtsRebuildHealthIntegrationTest` 擴充（整合層）持有已持久化診斷的端到端紅線：FTS 重建失敗由惡意 SQLite trigger 訊息觸發時，`search_index_rebuild_state.failure_detail`、`processing_log.metadata` 與 `/api/v1/search/index/health` 回應只出現 `fts_rebuild_failed: <sanitized summary>`（`FtsRebuildService` 為唯一寫入點，完整根目錄原因只進伺服器側紀錄）；直接以原始惡意失敗_細節寫入狀態列（模擬舊版/pre-fix 資料）時，健康狀態讀取投影必須在回應前重新套用遮蔽（路徑僅訊息以 `[REDACTED]` token 呈現、不安全訊息收合）。既有提問/向量嵌入/回答/圖譜失敗型別委派同一政策，長度與備援語意不變；已建立的型別化失敗程式碼／HTTP 狀態不得默默 break。
 
-同一 policy 亦涵蓋其餘會被 public/read-only API 讀取的 persisted/derived diagnostics：`EmbeddingProjectionService` 的 non-typed projection 失敗、`EmbeddingProjectionJobService.recordFailure`（allow-listed reason + sanitized summary，不再包含 exception class simple name）、`/api/v1/search/index/embedding/readiness` 的讀取投影（`EmbeddingProjectionJobQueryIntegrationTest.readinessProjectionRedactsLegacyRawFailureDetails`）、`WorkspaceLayoutValidator` 的 layout problems（`WorkspaceLayoutValidatorTest`）、batch upload 的 per-file failure message（`InboxFileService`）、Wiki publish 補償／recovery ledger（`WikiCreatePublishService`/`WikiMergePublishService` 的 `wiki_publish_operation.failure_detail`，stable reason + sanitized summary，不再包含 class simple name）與 Wiki FTS sync ledger（`PublishedWikiIndexingService`，detail 僅含 sanitized 訊息）。`GlobalExceptionHandler` 對每個 mapped exception 於 server-side log 保留完整 cause chain（DEBUG level），response 只含 sanitized projection。`DiagnosticRedaction` 的 unsafe 判定刻意不讓 bare `exception` keyword 在類名子字串（如 `IllegalStateException`）中誤爆——writer 端不再輸出 class simple name，FQCN 形式與真正的 standalone `exception` 字樣仍 collapse。
+同一政策亦涵蓋其餘會被公開/唯讀 API 讀取的已持久化/衍生診斷：`EmbeddingProjectionService` 的 非型別化投影失敗、`EmbeddingProjectionJobService.recordFailure`（允許清單內的 原因 + 已清理摘要，不再包含例外類別簡單名稱）、`/api/v1/search/index/embedding/readiness` 的讀取投影（`EmbeddingProjectionJobQueryIntegrationTest.readinessProjectionRedactsLegacyRawFailureDetails`）、`WorkspaceLayoutValidator` 的版面 問題（`WorkspaceLayoutValidatorTest`）、批次 上傳 的逐檔案失敗訊息（`InboxFileService`）、Wiki 發布補償／復原帳本（`WikiCreatePublishService`/`WikiMergePublishService` 的 `wiki_publish_operation.failure_detail`，穩定原因 + 已清理摘要，不再包含類別簡單名稱）與 Wiki FTS 同步帳本（`PublishedWikiIndexingService`，細節僅含已清理訊息）。`GlobalExceptionHandler` 對每個 已對應 例外於伺服器側紀錄保留完整原因鏈（DEBUG 層級），回應只含已清理投影。`DiagnosticRedaction` 的不安全判定刻意不讓裸 `exception` 關鍵字在類名子字串（如 `IllegalStateException`）中誤爆——writer 端不再輸出類別簡單名稱，FQCN 形式與真正的 獨立 `exception` 字樣仍收合。
 
-## FTS rebuild atomic admission 測試責任（#283）
+## FTS 重建原子准入測試責任（#283）
 
-`search.FtsRebuildAdmissionIntegrationTest`（integration tier）持有 FTS rebuild 的 deterministic 並發 admission contract。Duplicate semantics 為 **typed reject**：同一 workspace 的 physical corpora（`ALL` = `WIKI`+`SOURCE`）與任何 QUEUED/RUNNING 的 row 相 overlapping 即拒絕，HTTP 409 + stable code `FTS_REBUILD_IN_PROGRESS`（`FtsRebuildAdmissionConflictException`，不再以 generic `IllegalStateException` 500 作 conflict 語意）；`WIKI` 與 `SOURCE` 可並行 admission，`ALL` 與兩者皆互斥。Atomic ownership：`FtsRebuildService.start` 在單一 transaction 內先 `processing_job` INSERT（交易首個寫入語句，於 SQLite write lock 取得最新 committed snapshot），再由 `FtsRebuildStateRepository.claimQueued` 於同一寫入鎖內對每個 corpus 執行「terminal row re-queue UPDATE；否則 guarded `INSERT … WHERE NOT EXISTS (in-progress)`」——claim 回傳數少於請求 corpus 數即 typed conflict 並整體 rollback（被拒 admission 不留 orphan job、不偷走 owner）。可觀察的 SQLite 行為由兩條 two-connection 測試鎖定：legacy check-then-create 的 stale-snapshot write 以 `SQLITE_BUSY` typed-fail（不會 silent double-admit），未 commit owner 讓 competitor 的首個寫入等待 busy_timeout 後 lock-fail 且不留下任何 ledger 殘留。Ownership 完整性：`markRunning`/`markCompleted`/`markFailed` 皆以 `processing_job_id` 為條件，late callback 對已換手的 state 更新 0 rows。Startup reconciler 只 recover QUEUED/RUNNING（reconcile 後 COMPLETED owner 不動、health 維持 HEALTHY）。Busy timeout 角色：timeout 不是 race fix；`SQLiteProperties` 的 property binding 會在 application startup fail fast 拒絕 `<= 0`，預設為 `5000`，且每個 connection 仍套用該設定。極端鎖競爭（admission 交易超過對手連線的 busy_timeout）會以 SQLite busy failure fail-closed（交易 rollback、無 ledger 殘留），該路徑為基礎設施層 observable 而非 duplicate-admission decision，不屬於 typed 409 語意。重跑命令：`mvn test -Dtest=FtsRebuildAdmissionIntegrationTest -Pintegration`。
+`search.FtsRebuildAdmissionIntegrationTest`（整合層）持有 FTS 重建的確定性並發准入契約。重複語意為 **型別化拒絕**：同一工作區的 實體 語料（`ALL` = `WIKI`+`SOURCE`）與任何 QUEUED/RUNNING 的列相 重疊 即拒絕，HTTP 409 + 穩定程式碼 `FTS_REBUILD_IN_PROGRESS`（`FtsRebuildAdmissionConflictException`，不再以通用 `IllegalStateException` 500 作 衝突 語意）；`WIKI` 與 `SOURCE` 可並行准入，`ALL` 與兩者皆互斥。原子歸屬：`FtsRebuildService.start` 在單一交易內先 `processing_job` INSERT（交易首個寫入語句，於 SQLite 寫入鎖定取得最新 已提交 快照），再由 `FtsRebuildStateRepository.claimQueued` 於同一寫入鎖內對每個語料執行「終端列 重新排入佇列 UPDATE；否則 受防護的 `INSERT … WHERE NOT EXISTS (in-progress)`」——宣稱 回傳數少於請求語料數即型別化 衝突 並整體回復（被拒准入不留孤兒工作、不偷走持有者）。可觀察的 SQLite 行為由兩條 雙連線 測試鎖定：舊版檢查-後建立的過期快照寫入以 `SQLITE_BUSY` 型別化失敗（不會默默 雙重准入），未 commit 持有者讓 competitor 的首個寫入等待busy_timeout後鎖定失敗且不留下任何帳本殘留。歸屬完整性：`markRunning`/`markCompleted`/`markFailed` 皆以 `processing_job_id` 為條件，較晚回呼對已換手的狀態更新 0 列。啟動 reconciler 只 recover QUEUED/RUNNING（reconcile 後 COMPLETED 持有者不動、健康狀態維持 HEALTHY）。忙碌逾時角色：逾時不是競態 fix；`SQLiteProperties` 的屬性 binding 會在應用程式啟動快速失敗拒絕 `<= 0`，預設為 `5000`，且每個 connection 仍套用該設定。極端鎖競爭（准入交易超過對手連線的busy_timeout）會以 SQLite 忙碌失敗失敗時關閉（交易回復、無帳本殘留），該路徑為基礎設施層 可觀察 而非重複准入決策，不屬於型別化 409 語意。重跑命令：`mvn test -Dtest=FtsRebuildAdmissionIntegrationTest -Pintegration`。
 
-## Processing Job status query 測試責任（#286）
+## 處理工作狀態查詢測試責任（#286）
 
-Processing job status 的共用 public projection 只允許
-`QUEUED`／`RUNNING`／`COMPLETED`／`FAILED`／`CANCELLED`／`PAUSED` 六種 persisted status。
-`COMPLETED` 的語意是 runner 完成，不是所有 item 成功；`totalCount`、`processedCount`、
-`successCount`、`failedCount` 與 `skippedCount` 是 partial semantics authority。當
-`COMPLETED + failedCount > 0` 時，status 保持 `COMPLETED`，另以 `PARTIAL_FAILURE` failure
-code 表示部分失敗。Analysis 與 FTS rebuild status query 都是 read-only，不得觸發 retry、
-repair、rebuild、enqueue 或任何 canonical／projection mutation。
+處理工作狀態的共用公開投影只允許
+`QUEUED`／`RUNNING`／`COMPLETED`／`FAILED`／`CANCELLED`／`PAUSED` 六種已持久化狀態。
+`COMPLETED` 的語意是執行器完成，不是所有項目成功；`totalCount`、`processedCount`、
+`successCount`、`failedCount` 與 `skippedCount` 是部分語意權威來源。當
+`COMPLETED + failedCount > 0` 時，狀態保持 `COMPLETED`，另以 `PARTIAL_FAILURE` 失敗
+程式碼表示部分失敗。分析與 FTS 重建狀態查詢都是唯讀，不得觸發 retry、
+修復、重建、排入佇列或任何權威／投影變更。
 
-`processing.DocumentAnalysisJobIntegrationTest`（integration tier）驗證
-`GET /api/v1/analysis/jobs/{jobId}` 的 accepted lifecycle、counters、partial failure、safe
-failure code／summary，以及 unknown、cross-workspace、wrong-type job id 統一為
+`processing.DocumentAnalysisJobIntegrationTest`（整合層）驗證
+`GET /api/v1/analysis/jobs/{jobId}` 的 accepted 生命週期、計數器、部分失敗、安全
+失敗程式碼／摘要，以及未知、跨工作區、錯誤型別工作 id 統一為
 `404 PROCESSING_JOB_NOT_FOUND`。`search.FtsRebuildHealthIntegrationTest` 擴充驗證
-`GET /api/v1/search/index/rebuild/{jobId}` 的相同 lifecycle／partial semantics、immutable
-FTS corpus metadata、safe failure projection 與 workspace/type isolation；legacy 或 malformed
-metadata 必須回報 unknown corpus，不得從目前 `/api/v1/search/index/health` 狀態猜測。
-`search.FtsRebuildOperationMetadataCodecTest`（unit tier）則鎖定 bounded canonical metadata
-的 allow-list、canonical encoding 與 legacy／malformed rejection。
+`GET /api/v1/search/index/rebuild/{jobId}` 的相同生命週期／部分語意、不可變
+FTS 語料中繼資料、安全失敗投影與工作區/型別隔離；舊版或格式錯誤
+中繼資料必須回報未知語料，不得從目前 `/api/v1/search/index/health` 狀態猜測。
+`search.FtsRebuildOperationMetadataCodecTest`（單元層）則鎖定有界權威中繼資料
+的 allow-清單、權威編碼與舊版／格式錯誤拒絕。
 
-Operation status 與 `/api/v1/search/index/health` 的 ownership 必須分離：status endpoint
-描述單一 processing job 的生命週期與 counters，health endpoint 描述 active
-workspace／corpus 的 current serving readiness 與 missing／stale／orphan projection health。
-兩個 endpoint 都只能回傳 operator-safe failure code／summary；raw exception、stack trace、
-path、SQL、credentials、provider/backend detail 不得越過 REST boundary。
+操作狀態與 `/api/v1/search/index/health` 的歸屬必須分離：狀態端點
+描述單一處理工作的生命週期與計數器，健康狀態端點描述作用中
+工作區／語料的目前服務就緒狀態與缺失／過期／孤兒投影健康狀態。
+兩個端點都只能回傳對操作者安全失敗程式碼／摘要；原始例外、堆疊追蹤、
+路徑、SQL、credentials、服務提供者/後端細節不得越過 REST 邊界。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest=DocumentAnalysisJobIntegrationTest test -Pintegration
@@ -665,73 +648,73 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Structure-preserving ingestion 與 versioned chunking policy 測試責任（#291）
+## 保留結構的匯入與版本化分段政策測試責任（#291）
 
-`source.ParsedDocument` 除既有 `content`/`metadata` 外，攜帶 application-owned typed
-structure（`source.ParsedBlock`：stable ordinal、`ParsedBlockKind` 最小集合
-`HEADING`/`PARAGRAPH`/`TABLE`/`FIGURE`/`CAPTION`、heading level、page no、heading title、
-optional nullable `boundingBox`）與 parser provenance（`parserId`/`parserVersion`）。
-Block ordinal 由 application 在 parse order 內指派（1-based、gapless），vendor block id、
-layout metadata 與 raw score 一律不跨 parser boundary；Tika baseline 永遠不虛構
-`TABLE`/`FIGURE`/`CAPTION` 或 bounding box，weak parser 必須輸出 null locator。
+`source.ParsedDocument` 除既有 `content`/`metadata` 外，攜帶由應用程式持有型別化
+structure（`source.ParsedBlock`：穩定序號、`ParsedBlockKind` 最小集合
+`HEADING`/`PARAGRAPH`/`TABLE`/`FIGURE`/`CAPTION`、標題層級、頁面無、標題標題、
+選用可為空 `boundingBox`）與抽取器來源追溯（`parserId`/`parserVersion`）。
+區塊序號由應用程式在抽取順序內指派（1-based、gapless），廠商區塊 id、
+版面中繼資料與原始分數一律不跨抽取器邊界；Tika 基準永遠不虛構
+`TABLE`/`FIGURE`/`CAPTION` 或邊界框框，weak 抽取器必須輸出空值定位器。
 
-`source.FlatTextStructureSegmenter`（unit tier）持有 flat text → typed blocks 的單一
-segmentation rules contract：`\f` 頁界（1-based page no）、blank-line paragraph 邊界、
-Markdown heading 偵測（含 trailing `#` 與 no-space 非標題負向）、boundary whitespace trim、
-whitespace-only block 跳過、gapless ordinals，以及 `STRUCTURE_BLOCKS` typed resource
-limit（超過 `maxStructureBlocks` 即 fail，不 silent truncate）。
+`source.FlatTextStructureSegmenter`（單元層）持有 flat 文字 → 型別化區塊的單一
+segmentation 規則契約：`\f` 頁界（1-based 頁面無）、空白-line 段落邊界、
+Markdown 標題偵測（含 尾隨 `#` 與 no-space 非標題負向）、邊界空白字元 trim、
+空白字元僅區塊跳過、gapless 序號，以及 `STRUCTURE_BLOCKS` 型別化資源
+上限（超過 `最大值StructureBlocks` 即失敗，不默默截斷）。
 
-Chunking 與 parser 真分離：`source.ChunkingPolicy` 為 versioned policy interface，policy
-消費 typed blocks 而非從 flat text 反推結構。`source.SourceChunkerTest`（unit tier）以
-測試內獨立保存的 legacy flat-text reference 實作，鎖定 v1 block-driven policy
-（`chunk-policy-v1-current`）在 headings/paragraphs/pages、oversized paragraph、trailing
-hash、level skip、CRLF、whitespace-only、`\f` 邊界等 fixtures 上與重構前行為
-byte-equivalent；v1 亦為 production 預設。`source.HeadingAnchoredChunkingPolicy`
-（`chunk-policy-v2-heading-anchor`，非 default）的 structure-aware 語意由
-`source.HeadingAnchoredChunkingPolicyTest` 持有：heading 綁定其後第一個 paragraph（不因
-純字數 boundary 分離）、`TABLE`/`FIGURE`/`CAPTION` 為 standalone atomic chunk、heading
-context 跨 atomic chunk 與 page flush 仍可追溯、單一 oversized block 永不被切割、輸出
-deterministic。`source.ChunkingPolicyRegistryTest` 鎖定 unknown version fail-fast 與
-duplicate version 拒絕；active version 由 `app.source.chunking.policy-version`
-（default `chunk-policy-v1-current`）選擇。
+分段與抽取器真分離：`source.ChunkingPolicy` 為版本化政策介面，政策
+消費型別化區塊而非從 flat 文字反推結構。`source.SourceChunkerTest`（單元層）以
+測試內獨立保存的舊版 flat-文字 reference 實作，鎖定 v1 區塊-driven 政策
+（`chunk-policy-v1-current`）在 標題／段落／頁面、過大 段落、尾隨
+雜湊、層級略過、CRLF、空白字元僅、`\f` 邊界等測試資料上與重構前行為
+位元組等價；v1 亦為正式環境預設。`source.HeadingAnchoredChunkingPolicy`
+（`chunk-policy-v2-heading-anchor`，非預設）的 structure-aware 語意由
+`source.HeadingAnchoredChunkingPolicyTest` 持有：標題綁定其後第一個段落（不因
+純字數邊界分離）、`TABLE`/`FIGURE`/`CAPTION` 為 獨立 原子來源片段、標題
+上下文跨原子來源片段與頁面 flush 仍可追溯、單一 過大 區塊永不被切割、輸出
+確定性。`source.ChunkingPolicyRegistryTest` 鎖定未知版本快速失敗與
+重複版本拒絕；作用中版本由 `app.source.chunking.policy-version`
+（預設 `chunk-policy-v1-current`）選擇。
 
-Versioned provenance 與下游重建契約：`source_chunk.chunk_policy_version`（V29 migration，
-既有 rows backfill 為 v1-current）由 `SourceChunkDraft` → repository 寫入，並隨
-`SourceChunk` read model 經 REST 暴露；`source.SourceChunkIntegrationTest` 驗證每次
-extraction 皆以 active version 蓋章、manual stale version 經
-`SourceChunkRepository.findDocumentIdsWithStaleChunkPolicy` 可偵測、重新 extraction 後
-hook 回空且全部 rows 回到 active version。此 hook 是下游 invalidation 的 executable
-entry point：policy version 變更要求重新 extraction（重寫 chunks 與 content hash 並沿既有
-FTS sync／embedding 路徑更新 projection），不得靜默混用多個 policy version 的 chunks。
-FTS eligibility fingerprint、canonical authority 與 chunk 推導性質（parsed structure 與
-chunks 皆為 derived、可重建，永遠不是 citation authority）不因本契約改變。
-`source.TikaDocumentParserIntegrationTest` 另鎖定 baseline parser 的 block 產出、parser
-provenance、null bounding box、parse-failure path 的空 blocks，以及
-`STRUCTURE_BLOCKS` resource limit。`source.DocumentParserResourceContractTest` 鎖定
-`maxStructureBlocks` 的 limits 契約與 property ceiling。
+版本化來源追溯與下游重建契約：`source_chunk.chunk_policy_version`（V29 遷移，
+既有列回填為 v1-目前）由 `SourceChunkDraft` → 儲存庫寫入，並隨
+`SourceChunk` 讀取模型經 REST 暴露；`source.SourceChunkIntegrationTest` 驗證每次
+抽取皆以作用中版本蓋章、manual 過期版本經
+`SourceChunkRepository.findDocumentIdsWithStaleChunkPolicy` 可偵測、重新抽取後
+掛鉤回空且全部列回到作用中版本。此掛鉤是下游 invalidation 的可執行
+entry point：政策版本變更要求重新抽取（重寫來源片段與內容雜湊並沿既有
+FTS 同步／向量嵌入路徑更新投影），不得靜默混用多個政策版本的來源片段。
+FTS 合格性指紋、權威來源與來源片段推導性質（parsed structure 與
+來源片段皆為衍生、可重建，永遠不是引用來源權威來源）不因本契約改變。
+`source.TikaDocumentParserIntegrationTest` 另鎖定基準抽取器的區塊產出、抽取器
+來源追溯、空值邊界框框、抽取失敗路徑的空區塊，以及
+`STRUCTURE_BLOCKS` 資源上限。`source.DocumentParserResourceContractTest` 鎖定
+`最大值StructureBlocks` 的 limits 契約與屬性 ceiling。
 
-Versioned normalization policy（#412，decision authority #380）：`source.NormalizationPolicy`
-為 versioned interface（`normalization-policy-v1-current` baseline/rollback target、
-`normalization-policy-v2-selected-cf-strip` production default），`source.NormalizationPolicyRegistry`
-以 unknown/blank/duplicate fail-fast 解析 active version（`app.extraction.normalization.policy-version`）。
-Strip matrix 唯一 authority 為 `source.NormalizationPolicyV2SelectedCfStrip`（僅 U+00AD/U+200B/U+2060/非開頭
-U+FEFF；ZWJ/ZWNJ/BiDi 永不 strip；deterministic、provider-free、locale-independent），經
-`source.ExtractedContentNormalizer` 單一 ordering 套用（line endings → NFC → selected-Cf policy →
-ISO-Control → trailing WS → repeated edges → blank-line collapse）。Lineage 由
-`source_chunk.normalization_policy_version` + `document_extracted_content.normalization_policy_version`
-承載（V34 migration，historical rows backfill 為 v1-current；chunking 與 normalization 為正交維度，不得重用
+版本化正規化政策（#412，決策權威來源 #380）：`source.NormalizationPolicy`
+為版本化介面（`normalization-policy-v1-current` 基準/回復目標、
+`normalization-policy-v2-selected-cf-strip` 正式環境預設），`source.NormalizationPolicyRegistry`
+以未知/空白/重複快速失敗解析作用中版本（`app.抽取ion.normalization.policy-version`）。
+移除矩陣唯一權威來源為 `source.NormalizationPolicyV2SelectedCfStrip`（僅 U+00AD/U+200B/U+2060/非開頭
+U+FEFF；ZWJ/ZWNJ/BiDi 永不移除；確定性、不需服務提供者、與地區設定無關），經
+`source.ExtractedContentNormalizer` 單一排序套用（行 endings → NFC → 選定-Cf 政策 →
+ISO-Control → 尾隨 WS → 重複 edges → 空白-line 收合）。血緣由
+`source_chunk.normalization_policy_version` + `document_抽取ed_content.normalization_policy_version`
+承載（V34 遷移，歷史列回填為 v1-目前；分段與正規化為正交維度，不得重用
 `chunk_policy_version` 窗口）；`SourceChunkRepository.findDocumentIdsWithStaleNormalizationPolicy`
-為 executable stale hook，upgrade 唯一路徑為既有 re-extraction（bytes + version 同一 transaction 原子重寫，
-failure path 刪除兩側不留 mixed state；rollback 亦需 re-extraction）。`ExtractionResponse.normalizationPolicyVersion`
-與 `SourceChunk` read model 經 REST 暴露 current 版本（operator-safe metadata，無 path/secret）。
+為可執行過期掛鉤，升級唯一路徑為既有 re-抽取（位元組 + 版本同一交易原子重寫，
+失敗路徑刪除兩側不留混合狀態；回復亦需 re-抽取）。`ExtractionResponse.normalizationPolicyVersion`
+與 `SourceChunk` 讀取模型經 REST 暴露目前版本（對操作者安全中繼資料，無路徑/祕密）。
 `source.NormalizationPolicyV2SelectedCfStripTest`、`source.NormalizationPolicyRegistryTest`、
-`source.NormalizationPolicyNormalizerTest`（unit tier）持有 strip/keep/BOM-contextual/registry fail-fast 與
-production-normalizer matching 恢復；`source.NormalizationPolicyExtractionIntegrationTest`（integration tier）
-持有 extraction 蓋章、V1-stale → re-extraction upgrade、FTS clean-query matching、locator CURRENT/404、
-failure 無錯配；historical backfill 由 `persistence.HistoricalUpgradeMatrixIntegrationTest` 與
+`source.NormalizationPolicyNormalizerTest`（單元層）持有移除/keep/BOM-contextual/登錄表快速失敗與
+正式環境-normalizer matching 恢復；`source.NormalizationPolicyExtractionIntegrationTest`（整合層）
+持有抽取蓋章、V1-過期 → re-抽取升級、FTS 乾淨查詢 matching、定位器 CURRENT/404、
+失敗無錯配；歷史回填由 `persistence.HistoricalUpgradeMatrixIntegrationTest` 與
 `persistence.HistoricalUpgradeSmokeIntegrationTest` 持有。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='SourceChunkerTest,FlatTextStructureSegmenterTest,HeadingAnchoredChunkingPolicyTest,ChunkingPolicyRegistryTest,ParsedDocumentTest' test -Pfast
@@ -742,15 +725,15 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Source Chunk citation locator 測試責任（#293）
+## 來源片段引用定位器測試責任（#293）
 
-`source.SourceChunkLocatorService` 是 cited Source Chunk 的 read-only navigation boundary：locator 只能由 canonical authority snapshot（`SourceSearchAuthorityRepository` + `SourceSearchEligibilityPolicy`，與 retrieval revalidation 同一 eligibility 契約）產生，永不參與 citation identity、dedupe、ranking 或 authority；`source.ChunkCurrentness`（`CURRENT`/`NOT_CURRENT` + 重用 `rag.AuthorityRejectionReason` reason code）表達檢視當下的 currentness。`source.SourceLocator` 為 forward-compatible contract（未來 layout-aware parser 可加 structural block id / bounding region；Tika 無 bounding box 時保持空值，不偽造 precision）。Citation identity（`SOURCE_CHUNK:<id>`）不變。
+`source.SourceChunkLocatorService` 是 被引用的 來源片段的唯讀 導覽 邊界：定位器只能由權威來源快照（`SourceSearchAuthorityRepository` + `SourceSearchEligibilityPolicy`，與檢索重新驗證同一合格性契約）產生，永不參與引用來源身分、去重、排序或權威來源；`source.ChunkCurrentness`（`CURRENT`/`NOT_CURRENT` + 重用 `rag.AuthorityRejectionReason` 原因程式碼）表達檢視當下的現行性。`source.SourceLocator` 為 向前相容 契約（未來版面-aware 抽取器可加結構性區塊 id / 邊界框 區域；Tika 無邊界框框時保持空值，不偽造精確率）。引用來源身分（`SOURCE_CHUNK:<id>`）不變。
 
-Public 投影：`GET /api/v1/source-chunks/{chunkId}/locator`（既有 `SourceChunkController` 的 adapter-only 新增）與 `web.SourceLocatorResponse` 只含 safe 導航欄位與 bounded authoritative preview（≤1,600 code points + truncated flag）；**absolute path、`file://`、archive/SQLite/Graph internals、ArcadeDB RID、raw parser metadata、exception detail 一律不出現**。`NOT_CURRENT` 時不暴露任何內容（fail-closed），只回 chunk row 的誠實導航 metadata + typed reason；`unknown`/`other-workspace`/`DELETED document`/重新抽取後消失的 chunkId 皆為同一 safe `404 SOURCE_CHUNK_NOT_FOUND`（不洩漏存在性）。Inspector 完全 read-only（row counts 驗證），不 re-extract/re-chunk/rebuild。
+公開投影：`GET /api/v1/source-chunks/{chunkId}/locator`（既有 `SourceChunkController` 的僅轉接器新增）與 `web.SourceLocatorResponse` 只含安全導航欄位與有界權威預覽（≤1,600 碼點 + 已截斷 旗標）；**絕對 路徑、`file://`、封存/SQLite/圖譜內部細節、ArcadeDB RID、原始抽取器中繼資料、例外細節一律不出現**。`NOT_CURRENT` 時不暴露任何內容（失敗時關閉），只回來源片段列的誠實導航中繼資料 + 型別化原因；`unknown`/`other-workspace`/`DELETED document`/重新抽取後消失的 chunkId 皆為同一安全 `404 SOURCE_CHUNK_NOT_FOUND`（不洩漏存在性）。檢視器完全唯讀（列計數驗證），不重新抽取/re-來源片段/重建。
 
-`source.SourceChunkLocatorServiceTest`（unit tier）持有 currentness 判定、preview bound、not-current 的 no-content 語意與 404/active-workspace typed failures。`web.SourceLocatorApiTest`（integration tier）持有 REST 投影契約與負向 leak 斷言。`source.SourceChunkLocatorIntegrationTest`（integration tier，真 SQLite）持有 current/ineligible/deleted/cross-workspace/unknown/re-extraction drift 與 read-only row counts。Browser：`ask-ui.js` 的 SOURCE citation 提供 safe locate button（`data-chunk-id`），`source-chunk-inspector-ui.js` 事件委託開啟 inspector；`src/test/js/source-chunk-inspector-ui.test.mjs`（Node 內建 runner，PR Fast job）持有 safe text rendering（無 innerHTML）、not-current/404 語意、repeated open 清除 stale previous locator（含 error/network）、靜態禁令（無 POST/mutation/extract、無 file://、無 raw internals 字樣）；`ask-ui.test.mjs` 同步回歸 citation button 契約。
+`source.SourceChunkLocatorServiceTest`（單元層）持有現行性判定、預覽界限、非目前的 無內容語意與 404/作用中工作區型別化 失敗。`web.SourceLocatorApiTest`（整合層）持有 REST 投影契約與負向 洩漏 斷言。`source.SourceChunkLocatorIntegrationTest`（整合層，真 SQLite）持有目前/不合格/已刪除/跨工作區/未知/re-抽取漂移與唯讀列計數。Browser：`ask-ui.js` 的 SOURCE 引用來源提供安全 定位 按鈕（`data-chunk-id`），`source-chunk-inspector-ui.js` 事件委託開啟檢視器；`src/test/js/source-chunk-inspector-ui.test.mjs`（Node 內建執行器，PR 快速工作）持有安全文字呈現（無 innerHTML）、非目前/404 語意、重複開啟清除過期先前定位器（含錯誤/網路）、靜態禁令（無 POST/變更/抽取、無檔案://、無原始內部細節字樣）；`ask-ui.test.mjs` 同步回歸引用來源 按鈕 契約。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 node --test src/test/js/source-chunk-inspector-ui.test.mjs
@@ -763,17 +746,17 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Retrieval Inspector 測試責任（#292）
+## 檢索檢視器測試責任（#292）
 
-Read-only Retrieval Inspector 是**觀察器，不是第二套 retrieval engine**：`rag.RetrievalInspectorService` 重用 production retrieval boundary（`RetrievalService.retrieve(request, collector)` 的 optional collector overload），Ask path 傳 null collector、行為零改變；Inspector 永不呼叫 Answer provider、不 rebuild/repair、不寫 canonical state。觀察到的 final evidence order 與 production Ask handoff **by construction 一致**（同一 execution）。
+讀取僅檢索檢視器是**觀察器，不是第二套檢索 engine**：`rag.RetrievalInspectorService` 重用正式環境檢索邊界（`RetrievalService.retrieve(request, collector)` 的選用收集器 overload），提問路徑傳空值收集器、行為零改變；檢視器永不呼叫回答服務提供者、不重建/修復、不寫權威狀態。觀察到的最終證據順序與正式環境提問交接 **由 construction 一致**（同一執行）。
 
-Authority rejection 的 typed taxonomy：lexical/vector 的 `CandidateAuthorityRevalidator` 改為 typed outcome（`rag.RevalidationOutcome` / `rag.PublicationOutcome` + `rag.AuthorityRejectionReason`：`WORKSPACE_MISMATCH`/`IDENTITY_MISMATCH`/`AUTHORITY_MISSING`/`STALE_REVISION`/`INELIGIBLE`），由明確的 canonical 比較點產生、不從 exception message 推論；graph rejections 重用既有 `GraphEvidenceRejectionReason`，graph drift 重用 `GraphProjectionFailureType.publicCode()`。
+權威來源拒絕的型別化分類法：詞彙/向量的 `CandidateAuthorityRevalidator` 改為型別化結果（`rag.RevalidationOutcome` / `rag.PublicationOutcome` + `rag.AuthorityRejectionReason`：`WORKSPACE_MISMATCH`/`IDENTITY_MISMATCH`/`AUTHORITY_MISSING`/`STALE_REVISION`/`INELIGIBLE`），由明確的權威比較點產生、不從例外訊息推論；圖譜 rejections 重用既有 `GraphEvidenceRejectionReason`，圖譜漂移重用 `GraphProjectionFailureType.publicCode()`。
 
-Public 投影安全：`web.RetrievalInspectorController`（`GET /api/v1/retrieval/inspect?question&mode`，adapter-only）與 `web.RetrievalInspectionResponse` 只含 canonical identity、modality-local ordinal、typed outcome、disposition/reason code 與 budget counts；**raw score、RRF score、exception detail、graph/vector detail 文字、RID、snapshot token、fingerprint、path 一律不出現**（`RetrievalInspectorApiTest` 以負向斷言鎖定，含 ArcadeDB RID 格式 regex）。無 ranking slider、無 mutation endpoint、不呼叫 ask。
+公開投影安全：`web.RetrievalInspectorController`（`GET /api/v1/retrieval/inspect?question&mode`，僅轉接器）與 `web.RetrievalInspectionResponse` 只含權威身分、模態本機序號、型別化結果、處置/原因程式碼與預算計數；**原始分數、RRF 分數、例外細節、圖譜/向量細節文字、RID、快照 token、指紋、路徑一律不出現**（`RetrievalInspectorApiTest` 以負向斷言鎖定，含 ArcadeDB RID 格式 正規表示式）。無排序滑桿、無變更端點、不呼叫提問。
 
-`rag.RetrievalInspectorServiceTest`（unit tier）持有 trace/collector 組裝、policy version（僅 FUSED）、typed degradation mapping（degradedFallback→DEGRADED、unavailable→UNAVAILABLE、disabled、candidates presence）、report invariant 的正向與拒絕路徑（final evidence 與倖存 selection 數不一致即 fail-fast），以及 terminal/handoff drift-drop（SELECTED 後被 REJECTED）的 report 可觀察性。`web.RetrievalInspectorApiTest`（integration tier）持有 REST 投影契約（mode 驗證、safe DTO、error mapping）。`rag.RetrievalInspectorIntegrationTest`（integration tier，真 FTS + 真 embedding readiness fixture + 真 ArcadeDB lifecycle）持有七種 public mode 的 representative cases：WIKI_ONLY/SOURCE_ONLY/HYBRID_FTS（lexical candidates、vault-drift INELIGIBLE rejection、final evidence）、SEMANTIC_WIKI/SEMANTIC_SOURCE/HYBRID_VECTOR（embedding-backed candidates、disabled graph）、HYBRID_GRAPH（graph channel、fusedOrder、policy version）、graph disabled（typed DISABLED/UNAVAILABLE + lexical baseline 保留）、**production 一致性**（inspect final == production retrieve 順序）、repeated determinism 與 inspect 前後 canonical row counts 不變。`src/test/js/retrieval-inspector-ui.test.mjs`（Node 內建 runner，PR Fast job）持有 Browser 契約：safe text rendering、typed degradation notice（非 failure）、repeated inspection 清除 stale previous trace、error/network 後不保留舊結果、靜態禁令（無 ask endpoint、無 POST/mutation、無 slider、無 raw score/similarity/fingerprint 字樣、無 innerHTML/localStorage/eval）。
+`rag.RetrievalInspectorServiceTest`（單元層）持有追蹤/收集器組裝、政策版本（僅 FUSED）、型別化降級對應（degradedFallback→DEGRADED、不可用→UNAVAILABLE、DISABLED、候選項存在）、報告不變條件的正向與拒絕路徑（最終證據與倖存選取數不一致即快速失敗），以及終端/交接漂移丟棄（SELECTED 後被 REJECTED）的報告可觀察性。`web.RetrievalInspectorApiTest`（整合層）持有 REST 投影契約（模式驗證、安全 DTO、錯誤對應）。`rag.RetrievalInspectorIntegrationTest`（整合層，真 FTS + 真向量嵌入就緒狀態測試資料 + 真 ArcadeDB 生命週期）持有七種公開模式的代表性案例：WIKI_ONLY/SOURCE_ONLY/HYBRID_FTS（詞彙候選項、vault-漂移 INELIGIBLE 拒絕、最終證據）、SEMANTIC_WIKI/SEMANTIC_SOURCE/HYBRID_VECTOR（向量嵌入-backed 候選項、停用圖譜）、HYBRID_GRAPH（圖譜通道、fusedOrder、政策版本）、圖譜停用（型別化停用/不可用 + 詞彙基準保留）、**正式環境一致性**（inspect 最終 == 正式環境檢索順序）、重複確定性與 inspect 前後權威列計數不變。`src/test/js/retrieval-inspector-ui.test.mjs`（Node 內建執行器，PR 快速工作）持有 Browser 契約：安全文字呈現、型別化降級通知（非失敗）、重複檢視清除過期先前追蹤、錯誤/網路後不保留舊結果、靜態禁令（無提問端點、無 POST/變更、無滑桿、無原始分數/相似度/指紋字樣、無 innerHTML/localStorage/eval）。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 node --test src/test/js/retrieval-inspector-ui.test.mjs
@@ -785,15 +768,15 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Retrieval Inspector final evidence 來源投影測試責任（#484）
+## 檢索檢視器最終證據來源投影測試責任（#484）
 
-`RetrievalInspectionReport.FinalEvidence` 在既有 `ordinal + identity`（authority 不變）之外，攜帶 privacy-safe inspection-time 來源投影：`kind`（`WIKI`／`SOURCE_CHUNK`）、導覽識別字（`sourceChunkId`／`knowledgeId`）、safe `displayLabel`（來源文件名稱／Wiki 標題，永不含 path／content／hash／ranking input）、`currentness`（僅 `CURRENT`；final evidence 只收 terminal guards 倖存者，屬檢視當下狀態，導覽時 freshness 一律由 canonical locator／read flow 重驗）。未知 `kind`／非 `CURRENT` 即 fail-fast；2-arg 相容建構子保留給歷史 report。`RetrievalInspectorService` 只從已 authority-validated 的 `EvidenceItem` 投影（documentName＋chunkNo／title），不新增 retrieval／fusion／authority／currentness 規則；`web.RetrievalInspectionResponse.FinalEvidence`（`NON_NULL`）經共用 `RetrievalInspectionMapper` 同步投影，REST／MCP 同 mapper、無第二套 authority。
+`RetrievalInspectionReport.FinalEvidence` 在既有 `ordinal + identity`（權威來源不變）之外，攜帶 隱私安全檢視當下 來源投影：`kind`（`WIKI`／`SOURCE_CHUNK`）、導覽識別字（`sourceChunkId`／`knowledgeId`）、安全 `displayLabel`（來源文件名稱／Wiki 標題，永不含路徑／內容／雜湊／排序輸入）、`currentness`（僅 `CURRENT`；最終證據只收終端 防護 倖存者，屬檢視當下狀態，導覽時新鮮度一律由權威定位器／讀取 流程 重驗）。未知 `kind`／非 `CURRENT` 即快速失敗；2-arg 相容建構子保留給歷史報告。`RetrievalInspectorService` 只從已權威來源-已驗證 的 `EvidenceItem` 投影（documentName＋chunkNo／標題），不新增檢索／融合／權威來源／現行性規則；`web.RetrievalInspectionResponse.FinalEvidence`（`NON_NULL`）經共用 `RetrievalInspectionMapper` 同步投影，REST／MCP 同 對應器、無第二套權威來源。
 
-Browser（`retrieval-inspector-ui.js`）：final evidence 不再是純文字 `li`，而是 kind 標示＋safe 來源標示＋currentness＋導覽控制——SOURCE 經共用 `inspectSourceChunk` renderer 開啟既有 `#/inspect` 來源片段檢視（同 endpoint、同 fail-closed typed states；新檢視先清 locator panel），WIKI 以原生 anchor 前往既有唯讀 `#/wiki`；無可用導覽識別字時維持純文字、不偽造目標；全 `textContent`、零 `innerHTML`；`workspace-changed` 照舊清空（含富化後投影）。
+Browser（`retrieval-inspector-ui.js`）：最終證據不再是純文字 `li`，而是種類標示＋安全來源標示＋現行性＋導覽控制——SOURCE 經共用 `inspectSourceChunk` 呈現er 開啟既有 `#/inspect` 來源片段檢視（同端點、同失敗時關閉型別化狀態；新檢視先清定位器 面板），WIKI 以原生錨點前往既有唯讀 `#/wiki`；無可用導覽識別字時維持純文字、不偽造目標；全 `textContent`、零 `innerHTML`；`workspace-changed` 照舊清空（含富化後投影）。
 
-`rag.RetrievalInspectorServiceTest`（unit tier）持有富化投影組裝（雙語料 kind／ids／label／CURRENT）、相容建構子與 kind／currentness fail-fast。`web.RetrievalInspectorApiTest`（integration tier）持有 REST 投影契約（含 `sourceChunkId` 缺席語意）與新欄位 privacy 負向斷言（無 content／hash／revision／score／path key、無絕對路徑／endpoint／secret 字樣）。`web.SourceLocatorApiTest`（integration tier）持有 malformed／out-of-range chunkId fail-closed（`NOT_FOUND`／`SOURCE_CHUNK_NOT_FOUND`，不 dispatch）。`rag.RetrievalInspectorIntegrationTest`（integration tier，真 FTS）持有 current revision（SOURCE_ONLY 富化投影）、wiki stale sibling 排除＋倖存者投影、SUPERSEDED 排除＋locator `404` fail-closed、settled drift 永不投影為 CURRENT、cross-workspace（locator `404`＋inspection 不洩漏 foreign identity）。`src/test/js/retrieval-inspector-ui.test.mjs`（Node 內建 runner，PR Fast job）持有富化 render、導覽控制、click-through 開啟 canonical locator panel、新檢視清除 locator panel、workspace 切換清除、fail-closed 純文字；`src/test/js/source-chunk-inspector-ui.test.mjs` 持有 `clearSourceChunkInspector` 語意。
+`rag.RetrievalInspectorServiceTest`（單元層）持有富化投影組裝（雙語料種類／識別字／標籤／CURRENT）、相容建構子與種類／現行性快速失敗。`web.RetrievalInspectorApiTest`（整合層）持有 REST 投影契約（含 `sourceChunkId` 缺席語意）與新欄位隱私負向斷言（無內容／雜湊／修訂版／分數／路徑金鑰、無絕對路徑／端點／祕密字樣）。`web.SourceLocatorApiTest`（整合層）持有格式錯誤／超出範圍 chunkId 失敗時關閉（`NOT_FOUND`／`SOURCE_CHUNK_NOT_FOUND`，不派送）。`rag.RetrievalInspectorIntegrationTest`（整合層，真 FTS）持有目前修訂版（SOURCE_ONLY富化投影）、wiki 過期 同層 排除＋倖存者投影、SUPERSEDED 排除＋定位器 `404` 失敗時關閉、已定案 漂移永不投影為 CURRENT、跨工作區（定位器 `404`＋檢視不洩漏外部身分）。`src/test/js/retrieval-inspector-ui.test.mjs`（Node 內建執行器，PR 快速工作）持有富化 呈現、導覽控制、點擊開啟 開啟權威定位器 面板、新檢視清除定位器 面板、工作區切換清除、失敗時關閉純文字；`src/test/js/source-chunk-inspector-ui.test.mjs` 持有 `clearSourceChunkInspector` 語意。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 node --test src/test/js/retrieval-inspector-ui.test.mjs src/test/js/source-chunk-inspector-ui.test.mjs
@@ -805,59 +788,59 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Answer Context Compaction evaluation 測試責任（#308）
+## 回答上下文壓縮評測測試責任（#308）
 
-`ai.answer.AnswerContextCompactionEvaluationTest`（unit tier）持有 Answer Context
-Compaction 的 provider-free evaluation gate：以 versioned corpus
+`ai.answer.AnswerContextCompactionEvaluationTest`（單元層）持有回答上下文
+壓縮的不需服務提供者評測關卡：以版本化語料
 （`ai.answer.AnswerContextCompactionCorpusV1`，`answer-context-compaction-corpus-v1`，14
-cases：single-fact、multi-evidence、cross-document、long-prose、tail-fact、large-table、
-source-code、cjk、mixed-language、conflicting-evidence、single-supporting-sentence、
-graph-added-evidence、stale-not-current-negative、already-short）驅動 production baseline
-（`AnswerContextAssembler` + `AnswerContextBudget.DEFAULT` 的 deterministic truncation）與
-deterministic/內容感知壓縮候選（`ai.answer.AnswerContextCompactionCandidates`：
-head-tail-window、sentence-skeleton），寫出
+案例：單一-fact、多證據、跨文件、long-prose、tail-fact、large-表格、
+來源程式碼、cjk、混合-language、衝突ing-證據、單一-supporting-sentence、
+圖譜新增證據、過期-非目前負向、already-short）驅動正式環境基準
+（`AnswerContextAssembler` + `AnswerContextBudget.DEFAULT` 的確定性截斷）與
+確定性/內容感知壓縮候選（`ai.answer.AnswerContextCompactionCandidates`：
+head-tail-窗口、sentence-skeleton），寫出
 `target/quality-reports/answer-context-compaction-evaluation-v1.{json,md}`（Jackson 真實
-JSON 序列化 + Markdown 表；含 per-case reduction/retention/overhead 與 per-query regression
-list，git-ignored runtime evidence）。量測語意：reduction 與 retention 以 post-assembly 的
-baseline context 為分母（欄位 `baseline cp`），baseline 行的 overhead 為 `n/a`（不量測）；
-`maxTotalCodePoints` 的總預算互動未由 corpus 施壓，屬如實記錄的未測互動；
-stale-not-current-negative 的「拒絕者不得復活」由骨架繼承結構性強制（corpus 不持有
-not-current 標記），其量測事實僅覆蓋 current item 內容保留。
+JSON 序列化 + Markdown 表；含逐案例縮減/保留/額外負擔與逐查詢迴歸
+清單，被 Git 忽略執行期證據）。量測語意：縮減與保留以 post-組裝的
+基準上下文為分母（欄位 `baseline cp`），基準行的額外負擔為 `n/a`（不量測）；
+`最大值TotalCodePoints` 的總預算互動未由語料施壓，屬如實記錄的未測互動；
+過期-非目前負向的「拒絕者不得復活」由骨架繼承結構性強制（語料不持有
+非目前標記），其量測事實僅覆蓋目前項目內容保留。
 
-候選契約：block 骨架（citationId、authorityIdentity、order、provenance、canonical
-contentHash）自 baseline 繼承，content 往返原始 evidence items 重新投影（僅壓縮 baseline 無法
-恢復 baseline 已截斷的 tail 事實）；structured（table/code）與 short content 的安全動作是
-policy NO-OP，可能超過 per-item budget 並以負 reduction 如實記錄（不隱藏、不補位）。
-Supporting-fact retention 以 corpus 宣告的精確子字串量測。
+候選契約：區塊骨架（citationId、authorityIdentity、順序、來源追溯、權威
+contentHash）自基準繼承，內容往返原始證據項目重新投影（僅壓縮基準無法
+恢復基準已截斷的 tail 事實）；結構化（表格/程式碼）與 short 內容的安全動作是
+政策 NO-OP，可能超過逐項目預算並以負縮減如實記錄（不隱藏、不補位）。
+Supporting-fact 保留以語料宣告的精確子字串量測。
 
-Hard gates：invariants（citationId／authorityIdentity／contentHash／provenance/kind 恆等、
-無空白 blocks、projected identities ⊆ baseline、insufficient-evidence 語意）對全部 case 恆
-為空；mandatory cases（tail-fact、large-table、source-code、cjk、conflicting-evidence、
-stale-not-current-negative、already-short）的 retention floor 1.0 對每個 candidate 硬性成立；
-regression 逐 case 顯示（不得只以 aggregate average 呈現）。非 mandatory 的品質 regression
-（long-prose、single-supporting-sentence 的 middle-of-prose 事實遺失）是**記錄的證據**而非
-gate 失敗——NO-OP-if-unsafe 是合法候選結果，中段事實遺失證明無差別套用不安全。
+硬性關卡：不變條件（citationId／authorityIdentity／contentHash／來源追溯/種類恆等、
+無空白區塊、projected identities ⊆ 基準、不足證據語意）對全部案例恆
+為空；強制案例（tail-fact、large-表格、來源程式碼、cjk、衝突ing-證據、
+過期-非目前負向、already-short）的保留下限 1.0 對每個候選項硬性成立；
+迴歸逐案例顯示（不得只以彙總平均呈現）。非強制的品質迴歸
+（long-prose、單一-supporting-sentence 的 middle-of-prose 事實遺失）是**記錄的證據**而非
+關卡失敗——NO-OP-if-不安全是合法候選結果，中段事實遺失證明無差別套用不安全。
 
-量測（#308 初版）：baseline 截斷在 tail-fact、large-table、source-code、cjk 四個 mandatory
-cases 丟失 tail 區 correctness-critical 內容（retention 0）；兩個 candidate 在全部 mandatory
-cases retention 1.0；sentence-skeleton 在 tail-fact（reduction 0.954）與 cjk（0.983）同時達成
-correctness 與高 reduction；structured NO-OP 在 large-table 的 provider input 擴張
-（reduction -1.172）與 source-code（-0.022）如實記錄；middle-of-prose cases（long-prose、
-single-supporting-sentence）上 candidates 低於 baseline（真實 regression，逐 case 顯示）；
-compaction overhead ≤ 2.5 ms（baseline 行為 n/a）。Provider token 與 end-to-end latency
-**不由本 gate 量測**
-（provider-free 為前提，code points 與 token 是不同單位）。
+量測（#308 初版）：基準截斷在 tail-fact、large-表格、來源程式碼、cjk 四個強制
+案例丟失 tail 區正確性-critical 內容（保留 0）；兩個候選項在全部強制
+案例保留 1.0；sentence-skeleton 在 tail-fact（縮減 0.954）與 cjk（0.983）同時達成
+正確性與高縮減；結構化 NO-OP 在 large-表格的服務提供者輸入擴張
+（縮減 -1.172）與來源程式碼（-0.022）如實記錄；middle-of-prose 案例（long-prose、
+單一-supporting-sentence）上候選項低於基準（真實迴歸，逐案例顯示）；
+壓縮額外負擔 ≤ 2.5 ms（基準行為 n/a）。服務提供者 token 與 端到端 延遲
+**不由本關卡量測**
+（不需服務提供者為前提，碼點與 token 是不同單位）。
 
-決策（#308）：**CONDITIONAL GO（範圍窄）**——tail-loaded/structured 情境的 deterministic
-candidates 證明 correctness-safe 且 skeleton 具顯著 reduction；middle-loaded prose 證明不
-安全；安全的 applicability 判定器尚未存在，不得以「量測起來省 token」代替。後續 architecture
-issue 必須先建立可判定的 applicability 邊界（或由上層明確 opt-in 的 per-request policy）並
-完成 provider-dependent token/latency benchmark，才可考慮
-`EvidenceContextProjector`/`AnswerContextCompactionPolicy`；production default
-（`AnswerContextAssembler`）不變，本 Issue 無 production 變更。重跑命令：
+決策（#308）：**CONDITIONAL GO（範圍窄）**——tail-loaded/結構化情境的確定性
+候選項證明正確性安全且 skeleton 具顯著縮減；middle-loaded prose 證明不
+安全；安全的適用性判定器尚未存在，不得以「量測起來省 token」代替。後續架構
+issue 必須先建立可判定的適用性邊界（或由上層明確明確選入的逐請求政策）並
+完成服務提供者-dependent token/延遲基準測試，才可考慮
+`EvidenceContextProjector`/`AnswerContextCompactionPolicy`；正式環境預設
+（`AnswerContextAssembler`）不變，本 Issue 無正式環境變更。重跑命令：
 `mvn test -Dtest=AnswerContextCompactionEvaluationTest -Pfast`。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='AnswerContextCompactionEvaluationTest' test -Pfast
@@ -867,31 +850,31 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Evidence Context Projection 測試責任（#309）
+## 證據上下文投影測試責任（#309）
 
 `ai.answer.EvidenceContextProjector` / `ai.answer.EvidenceContextProjectorService` 是唯一的
-production context packing path（ADR 0013）：`AnswerContextAssembler` 先組 bounded baseline
-（canonical identity/citation/provenance/hash 權威，不改），再由 active versioned
-`AnswerContextCompactionPolicy` 對 baseline 做 deterministic 投影。Ask path
-（`ai.ask.AskService`）注入 `EvidenceContextProjector`（單一 call site），REST/Ask DTO 零變更。
+正式環境上下文封裝路徑（ADR 0013）：`AnswerContextAssembler` 先組有界基準
+（權威身分/引用來源/來源追溯/雜湊權威，不改），再由作用中版本化
+`AnswerContextCompactionPolicy` 對基準做確定性投影。提問路徑
+（`ai.ask.AskService`）注入 `EvidenceContextProjector`（單一呼叫位置），REST/提問 DTO 零變更。
 
-`ai.answer.AnswerContextCompactionPolicyRegistryTest`（unit tier）持有 policy registry
-契約：unknown version fail-fast、duplicate version 拒絕、blank version 拒絕、active
-resolution。`ai.answer.ContextPolicyV1CurrentTest`（unit tier）以 #308 corpus 全 14 cases
-鎖定 production default `context-policy-v1-current` 為 baseline 的 identity projection
-（逐 block byte-equivalent）且 kinds 只能是 `VERBATIM`/`TRUNCATED`（永不 `EXTRACTIVE`/
-`NO_OP`）。`ai.answer.EvidenceContextProjectorServiceTest`（unit tier）持有 projector
-邊界：identity projection 恆等 + 完整 typed metadata（policyVersion/counts/code points/
-reduction）、同輸入同輸出的 determinism、hostile policy 的 fail-closed（identity drift、
-多餘 block、budget 擴張 `PROJECTION_LIMIT_EXCEEDED`、謊報 truncation flag、null
-projection、blank version、policy runtime fault 全部 typed fallback）、fallback 一律回到
-bounded baseline（`fallbackUsed` + typed `ContextProjectionFailureType`，不得 silently
-unbounded），以及 explicit-policy overload 的 `EXTRACTIVE` 投影（壓縮不擴張、hash 恆等、
-reduction 誠實）。`ai.ask.AskServiceTest` 以 production projector 建構並維持 16 條 Ask
-orchestration 回歸（citation validation、typed retrieval/provider failure、budget、
-determinism）；`AskApiContractTest`/`AskApiIntegrationTest` 維持 REST 契約零變更回歸。
+`ai.answer.AnswerContextCompactionPolicyRegistryTest`（單元層）持有政策登錄表
+契約：未知版本快速失敗、重複版本拒絕、空白版本拒絕、作用中
+resolution。`ai.answer.ContextPolicyV1CurrentTest`（單元層）以 #308 語料全 14 案例
+鎖定正式環境預設 `context-policy-v1-current` 為基準的身分投影
+（逐區塊位元組等價）且 kinds 只能是 `VERBATIM`/`TRUNCATED`（永不 `EXTRACTIVE`/
+`NO_OP`）。`ai.answer.EvidenceContextProjectorServiceTest`（單元層）持有 projector
+邊界：身分投影恆等 + 完整型別化中繼資料（policyVersion/計數/碼點/
+縮減）、同輸入同輸出的確定性、惡意政策的失敗時關閉（身分漂移、
+多餘區塊、預算擴張 `PROJECTION_LIMIT_EXCEEDED`、謊報截斷 旗標、空值
+投影、空白版本、政策執行期故障全部型別化備援）、備援一律回到
+有界基準（`fallbackUsed` + 型別化 `ContextProjectionFailureType`，不得 silently
+unbounded），以及明確政策 overload 的 `EXTRACTIVE` 投影（壓縮不擴張、雜湊恆等、
+縮減誠實）。`ai.ask.AskServiceTest` 以正式環境 projector 建構並維持 16 條提問
+編排回歸（引用來源驗證、型別化檢索/服務提供者失敗、預算、
+確定性）；`AskApiContractTest`/`AskApiIntegrationTest` 維持 REST 契約零變更回歸。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='AnswerContextCompactionPolicyRegistryTest,ContextPolicyV1CurrentTest,EvidenceContextProjectorServiceTest,AskServiceTest' test -Pfast
@@ -904,41 +887,41 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Ask Context Observability 測試責任（#310）
+## 提問上下文可觀察性測試責任（#310）
 
-`ai.answer.AnswerContextDiagnostics` 是單次 Ask request-scoped 的 application-owned safe
-aggregate；`ai.ask.AskService` 在 retrieval、bounded baseline、versioned projection 與
-answer-provider outcome 邊界建立它，`AskApiResponse` 只投影允許公開的欄位。Diagnostics
-不得持久化完整 `AnswerContext`、prompt、provider payload 或 exception，也不得改變
-retrieval ranking、citation authority、context budget 或 compaction policy。
+`ai.answer.AnswerContextDiagnostics` 是單次提問請求-scoped 的由應用程式持有安全
+彙總；`ai.ask.AskService` 在檢索、有界基準、版本化投影與
+回答服務提供者結果邊界建立它，`AskApiResponse` 只投影允許公開的欄位。診斷
+不得持久化完整 `AnswerContext`、提示詞、服務提供者承載內容或例外，也不得改變
+檢索排序、引用來源權威來源、上下文預算或壓縮政策。
 
-固定的 lifecycle 語意如下：`retrievedEvidenceCount` 取 authoritative
-`EvidenceBundle.searchedCandidateCount()`；`admittedEvidenceCount` 取 final evidence
-items；`answerContextBlockCount` 取 projected `AnswerContext` blocks。`originalCodePoints`、
-`packedCodePoints` 與 `projectedCodePoints` 都是 application context 的 Unicode code-point
-measurement，與 provider 回報的 input/output/total tokens 完全分離。`packedCodePoints` 是
-projection 前的 bounded baseline；`truncated` 是 baseline truncation，`compacted` 只表示
-projection 後 code points 低於 baseline；`reductionRatio` 使用 original 作為分母，空 context
+固定的生命週期語意如下：`retrievedEvidenceCount` 取權威
+`EvidenceBundle.searchedCandidateCount()`；`admittedEvidenceCount` 取最終證據
+項目；`answerContextBlockCount` 取 projected `AnswerContext` 區塊。`originalCodePoints`、
+`packedCodePoints` 與 `projectedCodePoints` 都是應用程式上下文的 Unicode 碼點
+量測，與服務提供者回報的輸入/output/total tokens 完全分離。`packedCodePoints` 是
+投影前的有界基準；`已截斷` 是基準截斷，`compacted` 只表示
+投影後碼點低於基準；`reductionRatio` 使用原始作為分母，空上下文
 固定為有限的 `0.0`。
 
-Provider usage 使用 typed status：未進行 provider call 為 `NOT_ATTEMPTED`，有至少一個
-verified counter 為 `AVAILABLE`，provider call 沒有可用 usage 為 `UNAVAILABLE`；缺失的
-counter 維持 `null`，不可轉成 `0`。Projection policy version、kind distribution、fallback
-failure 與 latency 只保留 bounded typed metadata。REST 與 Browser 必須沿用 allowlist、
-enum 與 text-node redaction；不能輸出 raw evidence、prompt、absolute path、hash、token、
-provider payload、exception 或 ArcadeDB RID。Retrieval Inspector 仍是 read-only observer，
-不得為取得 diagnostics 呼叫 Answer provider。
+服務提供者用量使用型別化狀態：未進行服務提供者呼叫為 `NOT_ATTEMPTED`，有至少一個
+verified counter 為 `AVAILABLE`，服務提供者呼叫沒有可用用量為 `UNAVAILABLE`；缺失的
+counter 維持 `null`，不可轉成 `0`。投影政策版本、種類 distribution、備援
+失敗與延遲只保留有界型別化中繼資料。REST 與 Browser 必須沿用允許清單、
+enum 與文字-節點 遮蔽；不能輸出原始證據、提示詞、絕對 路徑、雜湊、token、
+服務提供者承載內容、例外或 ArcadeDB RID。檢索檢視器仍是唯讀 observer，
+不得為取得診斷呼叫回答服務提供者。
 
-`ai.ask.AskServiceTest` 覆蓋 normal Ask、CJK code-point、truncation、compaction metadata、
-available/unavailable/not-attempted usage、provider/null-result failure、retrieval failure、
-repeated-request state isolation、REST projection 與 no-provider-call。`AskApiContractTest`
-與 `AskApiIntegrationTest` 覆蓋 public DTO/JSON 的 lifecycle fields、nullable counters、
-hostile policy/RID/path/hash redaction；`src/test/js/ask-ui.test.mjs` 覆蓋 safe text rendering、
-enum/number validation、stale payload isolation 與 provider diagnostics display。Context
-projection 的 baseline truncation metadata 必須與 `AnswerContext.usage().truncated()` 一致，
-不接受 caller 謊報。
+`ai.ask.AskServiceTest` 覆蓋正常提問、CJK 碼點、截斷、壓縮中繼資料、
+available/不可用/not-attempted 用量、服務提供者/null-結果失敗、檢索失敗、
+重複請求狀態隔離、REST 投影與 no-服務提供者呼叫。`AskApiContractTest`
+與 `AskApiIntegrationTest` 覆蓋公開 DTO/JSON 的生命週期欄位、可為空計數器、
+惡意政策/RID/路徑/雜湊遮蔽；`src/test/js/ask-ui.test.mjs` 覆蓋安全文字呈現、
+enum/number 驗證、過期承載內容隔離與服務提供者診斷顯示。上下文
+投影的基準截斷中繼資料必須與 `AnswerContext.usage().已截斷()` 一致，
+不接受 呼叫者 謊報。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 node --test src/test/js/ask-ui.test.mjs
@@ -951,133 +934,133 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Spring integration context 邊界
+## Spring 整合上下文邊界
 
-純 Java 邏輯不得為取得 dependency injection 而預設使用 `@SpringBootTest`；包括 projector、
-policy、validator、mapper、comparator、budget、fingerprint、snippet helper 與 value-object
-rules——這些屬 `unit` tier，plain JUnit + 直接建構即可。僅在需要 Spring wiring、SQLite/FTS5、
-Flyway、jOOQ、REST、transaction 或 filesystem integration 時使用 integration context。
+純 Java 邏輯不得為取得相依性注入而預設使用 `@SpringBootTest`；包括 projector、
+政策、驗證器、對應器、comparator、預算、指紋、snippet helper 與值物件
+規則——這些屬 `unit` 層，plain JUnit + 直接建構即可。僅在需要 Spring 接線、SQLite/FTS5、
+Flyway、jOOQ、REST、交易或檔案系統整合時使用整合上下文。
 
-新 integration test 優先使用既有 shared integration-test annotation/base infrastructure
-（如 `testsupport.IsolatedIntegrationTest` 及其 composed annotations），不自行創造不同的
-context signature；確有隔離需求（不同 property set、external backend 等）時，PR body 必須
-說明理由與對 context cache／test isolation 的影響。Shared context、SQLite cleanup 與 reset
-strategy 必須維持測試隔離：新增 persistent table 時同步檢查 reset hook 與
-`DatabaseCleanupPolicy` completeness guard。
+新整合測試優先使用既有共用整合測試 註解/基礎基礎設施
+（如 `testsupport.IsolatedIntegrationTest` 及其 組合式 註解），不自行創造不同的
+上下文 signature；確有隔離需求（不同屬性集合、外部後端等）時，PR 本體必須
+說明理由與對上下文快取／測試隔離的影響。共用上下文、SQLite 清理與重設
+策略必須維持測試隔離：新增 persistent 表格時同步檢查重設掛鉤與
+`DatabaseCleanupPolicy` completeness 防護。
 
 ## 量測與 Java 版本規範
 
-* 專案 runtime/build 的 canonical Java 是 21；正式 performance/timing before/after 比較應
-  盡量使用 Java 21、相近 test inventory 與相同 command。
-* 不同 Java 版本、runner、dependency-cache 狀態或 command 的結果只能作方向性 evidence，
-  不得宣稱單一優化造成差異；量測結果不是固定 SLA，報告應記錄環境、command、inventory 與
-  變異限制（evaluation report convention 見上節）。
-* Wall-clock benchmark 只能作 supplemental observation；timing threshold 不得作為唯一
-  acceptance criterion（見 Bounded vector scalability evidence 節的對應語意）。
+* 專案執行期/建置的權威 Java 是 21；正式 performance/時間 前／後 比較應
+  盡量使用 Java 21、相近測試清單與相同指令。
+* 不同 Java 版本、執行器、相依性快取狀態或指令的結果只能作方向性證據，
+  不得宣稱單一優化造成差異；量測結果不是固定 SLA，報告應記錄環境、指令、清單與
+  變異限制（評測報告慣例見上節）。
+* Wall-clock 基準測試只能作 supplemental 觀察；時間 threshold 不得作為唯一
+  驗收 criterion（見有界向量 scalability 證據節的對應語意）。
 
-## Second-stage reranking evaluation 測試責任（#316）
+## 第二階段重新排序評測測試責任（#316）
 
-`rag.RerankEvaluationIntegrationTest`（integration tier）持有 second-stage reranking 的
-provider-free evaluation gate（corpus `rag.RerankEvaluationCorpusV1`，
-`rerank-evaluation-corpus-v1`，15 queries：zh-natural、zh-mixed-tech、exact error code
-（ORA-12899 類）、class token（NoSuchMethodError）、package token（jakarta.persistence）、
-property token（busy_timeout）、semantic paraphrase、exact-vs-semantic 競爭、
-multi-relevant、noise-high-similarity、graph-added、cross-modality（Wiki + SourceChunk）、
-stale/foreign negative、already-good、mixed content；late-relevant ranking
-由 exact-token 與 cross-modality queries 的 baseline rank > 1 情境涵蓋）。Baseline 是
-current production deterministic ranking（`GraphRetrievalQualityFixture` 的
-production-equivalent pipeline：真實 FTS cjk-bigram-v1、deterministic concept embeddings、
-真實 ArcadeDB projection traversal/admission、`fusion-rrf-v2-graph-damped` 融合，k=8）；
-candidates 是 evaluation-only deterministic 策略（`rag.SecondStageRerankPolicies`：
-`rerank-v1-exact-anchor` 技術 token 與 title/heading 錨點加權、
-`rerank-v1-coverage-blend` 覆蓋率與 baseline rank 混合；純 Java 字串/集合運算，tie-break
-回 baseline 順序，只 reorder 已 qualification 的 bundle items）。報告寫出
+`rag.RerankEvaluationIntegrationTest`（整合層）持有第二階段重新排序的
+不需服務提供者評測關卡（語料 `rag.RerankEvaluationCorpusV1`，
+`rerank-evaluation-corpus-v1`，15 queries：zh-natural、zh-混合-tech、精確錯誤程式碼
+（ORA-12899 類）、類別 token（NoSuchMethodError）、套件 token（jakarta.持久化）、
+屬性 token（busy_timeout）、語意 改述、精確-vs-語意競爭、
+多相關、雜訊-high-相似度、圖譜新增、跨模態（Wiki + SourceChunk）、
+過期/外部負向、already-good、混合內容；較晚相關排序
+由精確詞元與跨模態 queries 的基準排名 > 1 情境涵蓋）。基準是
+目前正式環境確定性排序（`GraphRetrievalQualityFixture` 的
+與正式環境等價處理流程：真實 FTS cjk-bigram-v1、確定性概念 embeddings、
+真實 ArcadeDB 投影遍歷/准入、`fusion-rrf-v2-graph-damped` 融合，k=8）；
+候選項是僅供評測確定性策略（`rag.SecondStageRerankPolicies`：
+`rerank-v1-exact-anchor` 技術 token 與標題/標題錨點加權、
+`rerank-v1-coverage-blend` 覆蓋率與基準排名混合；純 Java 字串/集合運算，平手裁決
+回基準順序，只重新排序已資格判定的封裝項目）。報告寫出
 `target/quality-reports/rerank-evaluation-v1.{json,md}`（Jackson JSON + Markdown，含
-branch/HEAD、git-ignored）。
+分支/HEAD、被 Git 忽略）。
 
-Blocking correctness gates（逐 rerank policy 套用，violation 標明 policy）：identity set
-完全保留（rerank 只 reorder 已 qualification 的 bundle items，不得復活、丟棄或重識別
-evidence）、forbidden identities（stale hash、deleted legacy chunk、外部 workspace）不得
-出現、EXACT_TOKEN query 的 reranked MRR 不得低於 baseline（exact technical-token
-protection；強於 aggregate gate）、graph-added 的 rank-retention gate（baseline 窗口含
-graph-only relevant 時 rerank 不得使其劣化）、already-good baseline 不得退化、determinism
-由二次執行的 reranked order 相等推導（不是 hardcoded flag）、per-query regression 逐條
-記錄（不得只以 aggregate 呈現）。Relevant identity 落在 baseline fused window 外是
-candidate-generation 訊號，記錄為 corpus window observation（不是 rerank correctness
-gate）：本 corpus 量測 second-stage reordering，candidate-generation 與 graph-added
-discovery 的 reachability 由 #272/#280 corpora 持有。Safety-negative query 以 1.0 計入
-mean（與 #272/#280 benchmark contract 相同，observation 記錄此 convention）。
-CONDITIONAL-GO 門檻 +0.05 mean MRR 是 corpus-scale heuristic（14+ query 規模下約三次
-one-rank 改善的等效值），deterministic 且僅對本 corpus 有效，不得解讀為 universal claim。
+阻擋性正確性關卡（逐重新排序政策套用，違規標明政策）：身分集合
+完全保留（重新排序只重新排序已資格判定的封裝項目，不得復活、丟棄或重識別
+證據）、禁止 identities（過期雜湊、已刪除舊版來源片段、外部工作區）不得
+出現、EXACT_TOKEN 查詢的 reranked MRR 不得低於基準（精確 technical-token
+保護；強於彙總關卡）、圖譜新增的排名保留關卡（基準窗口含
+僅圖譜相關時重新排序不得使其劣化）、already-good 基準不得退化、確定性
+由二次執行的 reranked 順序相等推導（不是 hard寫死 旗標）、逐查詢迴歸逐條
+記錄（不得只以彙總呈現）。相關身分落在基準融合後窗口外是
+候選項世代訊號，記錄為語料窗口觀察（不是重新排序正確性
+關卡）：本語料量測第二階段 reordering，候選項世代與圖譜新增
+發現的 reachability 由 #272/#280 語料 持有。安全負向查詢以 1.0 計入
+平均（與 #272/#280 基準測試契約相同，觀察記錄此慣例）。
+CONDITIONAL-GO 門檻 +0.05 平均 MRR 是語料-尺度 heuristic（14+ 查詢規模下約三次
+one-排名改善的等效值），確定性且僅對本語料有效，不得解讀為 universal 宣稱。
 
-量測（#316）：NO_RERANK mean MRR 0.6451、`rerank-v1-exact-anchor` 0.8833（per-query 零
-regression；exact-token class 0.1667～0.3333 → 0.25～1.0；property-token 由窗口外
-observation 如實記錄）、`rerank-v1-coverage-blend` 0.7444；rerank overhead scoped 到
-rerank call 本身（exact-anchor 6.7ms／coverage-blend 3.2ms per 全 corpus run；retrieval
-time 分開記錄）；無 model artifact、offline；correctness violations 為零。Local
-cross-encoder candidate 為 **feasibility NO-GO**（本 evaluation 不引入 local model
-runtime dependency；CI 保持 deterministic/provider-free；重評價需 dedicated adoption issue
-先證明 dependency、license、memory 與 reproducibility 約束）。決策：**CONDITIONAL GO
-（範圍窄）**——deterministic second-stage ordering 有 reproducible 增益且零 correctness
-regression，但 production adoption 必須另開 issue 定義 typed policy boundary（作用點在
-EvidenceBundle qualification 後、context packing 前）、exact-token protection gate、typed
-routing/no-op 語意、代表性 query 分佈確認與 versioned policy；adoption 改變 final Evidence
-order 後，#308 的 compaction benchmark 需以新 baseline 重新確認。本 Issue 無 production
-變更、不新增 public retrieval mode、不新增 evidence/retrieval_generation persistence。重跑
+量測（#316）：NO_RERANK 平均 MRR 0.6451、`rerank-v1-exact-anchor` 0.8833（逐查詢零
+迴歸；精確詞元類別 0.1667～0.3333 → 0.25～1.0；屬性-token 由窗口外
+觀察如實記錄）、`rerank-v1-coverage-blend` 0.7444；重新排序額外負擔 scoped 到
+重新排序呼叫本身（精確錨點 6.7ms／覆蓋-blend 3.2ms 逐全語料執行；檢索
+時間分開記錄）；無模型產物、離線；正確性違規為零。本機
+cross-encoder 候選項為 **feasibility NO-GO**（本評測不引入本機模型
+執行期相依性；CI 保持確定性/不需服務提供者；重評價需 dedicated 採用 issue
+先證明相依性、license、memory 與 reproducibility 約封裝）。決策：**CONDITIONAL GO
+（範圍窄）**——確定性第二階段排序有 reproducible 增益且零正確性
+迴歸，但正式環境採用必須另開 issue 定義型別化政策邊界（作用點在
+EvidenceBundle 資格判定後、上下文封裝前）、精確詞元保護關卡、型別化
+routing/no-op 語意、代表性查詢分佈確認與版本化政策；採用改變最終證據
+順序後，#308 的壓縮基準測試需以新基準重新確認。本 Issue 無正式環境
+變更、不新增公開檢索模式、不新增證據/檢索_世代持久化。重跑
 命令：`mvn test -Dtest=RerankEvaluationIntegrationTest -Pintegration`。
 
-## Historical installed-state upgrade matrix 測試責任（#322）
+## 歷史已安裝狀態升級矩陣測試責任（#322）
 
-`persistence.HistoricalUpgradeMatrixIntegrationTest`（integration tier）持有 historical
-SQLite installed-state upgrade gate：以 **repository-owned synthetic populated fixtures**
-（`persistence.HistoricalUpgradeFixtures`——reviewable raw SQL setup，絕非 binary snapshot、
-絕非真實使用者資料；Flyway migrations 仍是唯一 executable schema authority）在 baseline
-版本真實執行 Flyway migration chain 至 populated baseline，插入代表性 canonical/domain
-資料後以真實 migration chain 升到 latest schema。Representative semantic boundaries（依
-migration 語意轉折點，非 O(N²) 全排列）：**V18**（pre-CJK projection era，V19 recreate
-FTS + V20～V29 全鏈）、**V24**（pre-embedding generation ledger，V25～V27）、**V27**
-（pre-Graph lifecycle，V28）、**V28**（pre-versioned ChunkingPolicy backfill，V29）。
-V34（normalization policy version columns）無獨立 baseline——所有既有 boundaries 升級後皆須滿足
-V34 backfill 語意（全部歷史 rows 為 `normalization-policy-v1-current`，不得假裝 V2 current）。
-不宣稱 oldest-supported support window（目前無正式 released baseline 政策）。
+`persistence.HistoricalUpgradeMatrixIntegrationTest`（整合層）持有歷史
+SQLite installed-狀態升級關卡：以 **由儲存庫持有合成已填入資料測試資料**
+（`persistence.HistoricalUpgradeFixtures`——reviewable 原始 SQL setup，絕非 binary 快照、
+絕非真實使用者資料；Flyway 遷移仍是唯一可執行結構描述權威來源）在基準
+版本真實執行 Flyway 遷移鏈至已填入資料基準，插入代表性權威/領域
+資料後以真實遷移鏈升到最新結構描述。代表性語意邊界（依
+遷移語意轉折點，非 O(N²) 全排列）：**V18**（CJK 之前 投影時期，V19 重建
+FTS + V20～V29 全鏈）、**V24**（向量嵌入之前世代帳本，V25～V27）、**V27**
+（圖譜之前生命週期，V28）、**V28**（版本化之前 ChunkingPolicy 回填，V29）。
+V34（正規化政策版本 columns）無獨立基準——所有既有邊界升級後皆須滿足
+V34 回填語意（全部歷史列為 `normalization-policy-v1-current`，不得假裝 V2 目前）。
+不宣稱 oldest-支援 support 窗口（目前無正式 released 基準政策）。
 
-Gates（每個 boundary）：canonical data preservation 以 application-owned stable identity
-+ canonical field manifest 驗證（workspace/setting/document/extracted content/source chunk/
-processing job/log/analysis/candidate/proposal/wiki draft/publish operation/knowledge page；
-derived row order、vendor ids、RID、transient timestamps 一律不是 equality authority）；
-workspace isolation（外部 workspace 文件不洩漏）、soft-delete/status/provenance 語意不因
-backfill drift；derived projections 不 fake-current——FTS 由 V19 recreate 後 identity 清空
-（deterministic rebuild 訊號）且 sync/rebuild state 的 projection_version backfill 為
-`cjk-bigram-v1`、embedding readiness 的歷史 READY row 保留為 legacy baseline 但無 invented
-operation history/snapshot token（target/applied generation = 0）、graph lifecycle 不得因
-migration 發明 READY row、V29 把全部歷史 chunks backfill 為 `chunk-policy-v1-current`（無
-silent 混用，stale-policy hook 回空）、V34 把全部歷史 `source_chunk`/`document_extracted_content`
-rows backfill 為 `normalization-policy-v1-current`（production V2 default 下 honest stale，
-stale-normalization hook 非空；不得 fake-current）；repeated migrate idempotent（第二次 migrate
-`migrationsExecuted = 0` 且 manifest byte-identical，destructive backfill 不得重跑）。Application-level readers 對非空 historical states 也有 gate：V24 的 legacy READY
-readiness row 經 production `EmbeddingProjectionReadinessRepository` 讀出後 target/applied
-generation 為 0 且無 snapshot token（invented history 禁令的 application-level 證明）。V28
-的 READY lifecycle row 是 SQLite 歷史 state（schema gate 保留其語意）；「provider projection
-不存在時不得 fake READY」的 application-level 防護由 smoke 的 `readiness()` NOT_READY gate
-（空 lifecycle）與 ADR 0010 的 canonical fingerprint revalidation contract 持有；fixture
-的 vault Markdown 與 canonical hashes 自洽（canonical content read 不 fail closed），
-health 的 corpus 語意為 corpus-pinned 斷言。
-`persistence.HistoricalUpgradeSmokeIntegrationTest`（integration tier、
-`@DynamicPropertySource` 綁定 fixture DB）以 latest application boundary 對最高風險的 V18
-boundary 做 open/read smoke：workspace 可安全 open、document/source chunk/published wiki
-canonical reads 可用、chunk-policy hook 回空、normalization rows 為 v1 baseline 且在 V2 default 下
-honest stale（stale-normalization hook 非空直到 re-extraction）、FTS 空 projection 查詢不炸且
-`GET /api/v1/search/index/health` 回 `REBUILD_REQUIRED`（不 fake healthy）、embedding
-readiness 不得被發明、graph readiness 不得宣稱 READY（直到 explicit rebuild）、startup
+關卡（每個邊界）：權威資料 preservation 以由應用程式持有穩定身分
++ 權威欄位清單驗證（工作區/setting/文件/抽取ed 內容/來源片段/
+處理工作/紀錄/分析/候選項/提案/wiki 草稿/發布操作/知識頁面；
+衍生列順序、廠商識別字、RID、transient timestamps 一律不是 equality 權威來源）；
+工作區隔離（外部工作區文件不洩漏）、soft-delete/狀態/來源追溯語意不因
+回填漂移；衍生 projections 不假目前——FTS 由 V19 重建 後身分清空
+（確定性重建訊號）且同步/重建狀態的投影_版本回填為
+`cjk-bigram-v1`、向量嵌入就緒狀態的歷史 READY 列保留為舊版基準但無虛構
+操作歷史/快照 token（目標/applied 世代 = 0）、圖譜生命週期不得因
+遷移發明 READY 列、V29 把全部歷史來源片段回填為 `chunk-policy-v1-current`（無
+默默混用，過期政策掛鉤回空）、V34 把全部歷史 `source_chunk`/`document_抽取ed_content`
+列回填為 `normalization-policy-v1-current`（正式環境 V2 預設下 honest 過期，
+過期正規化掛鉤非空；不得假目前）；重複 migrate idempotent（第二次 migrate
+`migrationsExecuted = 0` 且清單 byte-identical，破壞性回填不得重跑）。應用程式層級讀取器對非空歷史狀態也有關卡：V24 的舊版 READY
+就緒狀態列經正式環境 `EmbeddingProjectionReadinessRepository` 讀出後目標/applied
+世代為 0 且無快照 token（虛構歷史禁令的應用程式層級證明）。V28
+的READY 生命週期列是 SQLite 歷史狀態（結構描述關卡保留其語意）；「服務提供者投影
+不存在時不得假 READY」的應用程式層級防護由 smoke 的 `readiness()` NOT_READY關卡
+（空生命週期）與 ADR 0010 的權威指紋重新驗證契約持有；測試資料
+的 vault Markdown 與權威雜湊es 自洽（權威內容讀取不失敗時關閉），
+健康狀態的語料語意為語料固定版本斷言。
+`persistence.HistoricalUpgradeSmokeIntegrationTest`（整合層、
+`@DynamicPropertySource` 綁定測試資料 DB）以最新應用程式邊界對最高風險的 V18
+邊界做開啟/讀取 smoke：工作區可安全開啟、文件/來源片段/published wiki
+權威讀取可用、來源片段政策掛鉤回空、正規化列為 v1 基準且在 V2 預設下
+honest 過期（過期正規化掛鉤非空直到 re-抽取）、FTS 空投影查詢不炸且
+`GET /api/v1/search/index/health` 回 `REBUILD_REQUIRED`（不假健康）、向量嵌入
+就緒狀態不得被發明、圖譜就緒狀態不得宣稱 READY（直到明確重建）、啟動
 Flyway no-op + 二次 migrate no-op。
 
-Challenge cases 已內建為 gates：populated rows 通過全部 intermediate migrations（migration
-chain 真跑，不載入 latest schema 跳過）；新 constraint 對 populated data 的相容性由
-population+migration 成功證明；backfill 語意由 manifest+projection 斷言鎖定；無 binary
-fixture（不會 fixture/migration 漂移）；timestamps/RID 不進 equality（假失敗防護）；idempotent
-二次斷言防 destructive backfill 重跑。
+挑戰案例已內建為關卡：已填入資料列通過全部 中介 遷移（遷移
+鏈真跑，不載入最新結構描述跳過）；新 constraint 對已填入資料資料的相容性由
+population+遷移成功證明；回填語意由清單+投影斷言鎖定；無 binary
+測試資料（不會測試資料/遷移漂移）；timestamps/RID 不進 equality（假失敗防護）；idempotent
+二次斷言防破壞性回填重跑。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='HistoricalUpgradeMatrixIntegrationTest,HistoricalUpgradeSmokeIntegrationTest' test -Pintegration
@@ -1087,41 +1070,41 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Provider egress transparency 測試責任（#323）
+## 服務提供者外傳透明度測試責任（#323）
 
-`ai.provider.ProviderEndpointSecurityPolicy.classify`（#281 transport policy 的延伸，不另造
-第二套 endpoint-security 邏輯）持有 destination classification 語意（unit tier）：loopback
-http/https 一律 `LOCAL_LOOPBACK`（host 為準，hostname 前綴 localhost 不是 loopback）、remote
-https 為 `REMOTE_SECURE`、remote http 僅在 explicit opt-in 時為
-`REMOTE_INSECURE_OPT_IN`、無 opt-in 的 remote http 與 malformed/userinfo/query/fragment
-endpoint 一律 `UNAVAILABLE_OR_INVALID`（disclosure 不得與 transport policy 不一致）。
-`ai.provider.ProviderEgressServiceTest`（unit tier）持有 descriptor 邊界：disabled provider
-為 `DISABLED` 且無任何 egress category、Answer 與 Embedding 的 data-category disclosure
-各自準確（answer：question text／admitted evidence-derived context representation／
-instruction context／generation settings／provider response metadata；embedding：僅 selected
-input representation）、policy-invalid config 不宣稱任何 data category、descriptor 絕不含
-API key／raw endpoint／secret-bearing URL／path；URL-like/path-like/multi-line 的
-display 欄位值視為 operator 誤配置並丟棄；mixed Answer/Embedding destination（case 6）
-各 descriptor 分別表述，UI headline 以最嚴重 destination 呈現。
+`ai.provider.ProviderEndpointSecurityPolicy.classify`（#281 傳輸政策的延伸，不另造
+第二套端點安全邏輯）持有目的地 classification 語意（單元層）：loopback
+http/https 一律 `LOCAL_LOOPBACK`（主機為準，hostname 前綴 localhost 不是 loopback）、遠端
+https 為 `REMOTE_SECURE`、遠端 http 僅在明確明確選入時為
+`REMOTE_INSECURE_OPT_IN`、無明確選入的遠端 http 與格式錯誤/userinfo/查詢/片段
+端點一律 `UNAVAILABLE_OR_INVALID`（揭露不得與傳輸政策不一致）。
+`ai.provider.ProviderEgressServiceTest`（單元層）持有描述子邊界：停用服務提供者
+為 `DISABLED` 且無任何外傳 category、回答與向量嵌入的資料-category 揭露
+各自準確（回答：question 文字／已准入證據衍生上下文表示／
+instruction 上下文／世代 settings／服務提供者回應中繼資料；向量嵌入：僅選定
+輸入表示）、政策無效設定不宣稱任何資料 category、描述子絕不含
+API 金鑰／原始端點／祕密-bearing URL／路徑；URL-like/路徑-like/多-line 的
+顯示欄位值視為 operator 誤配置並丟棄；混合回答/向量嵌入目的地（案例 6）
+各描述子分別表述，UI headline 以最嚴重目的地呈現。
 
-`system.SystemStatusControllerTest`（integration tier，adapter slice）持有
+`system.SystemStatusControllerTest`（整合層，轉接器 slice）持有
 `GET /api/v1/system/ai-provider-egress` 的 REST 契約：allowlisted 欄位（purpose/
-destinationClass/providerType/modelDisplayName/egressCategories）、disabled 時 nullable
-metadata、negative leak 斷言（無 http/key/token/path/baseUrl）與 service failure 的 typed
-error 不含 exception/raw detail。`system.ProviderEgressIntegrationTest`（full context，
-integration tier）以 real `ProviderEgressService` + real configuration 驗證 wiring（default
-config 兩個 boundary 皆 `DISABLED` 且無任何 provider 細節）。Execution-bound 的「本次是否
-實際呼叫 provider」由 #310 的 `ProviderUsageStatus`（`NOT_ATTEMPTED`／`AVAILABLE`／
-`UNAVAILABLE`）持有，configuration-level descriptor（本 contract）與 execution-level 事實
-分開呈現；configuration-level disclosure 不得偽裝成 execution 事實，provider tokens
-unavailable 維持 null/typed semantics。Browser：`ask-ui.test.mjs`（Node 內建 runner，PR
-Fast job）持有 egress indicator 契約——local／remote secure／remote insecure opt-in／
-disabled 的 label 與 class（不只顏色；insecure 以雙倍邊框+警示記號醒目）、detail 只渲染
-safe text（無 endpoint/credential）、disclosure 不可得時顯示可見警告且永不擋 Ask（#766）、每次 submit 後
-refresh（provider 切換後不保留 stale destination）、UI 模組的唯一非 ask endpoint 僅限
-read-only `system/ai-provider-egress`。
+destinationClass/providerType/modelDisplayName/egressCategories）、停用時可為空
+中繼資料、負向 洩漏 斷言（無 http/金鑰/token/路徑/baseUrl）與服務失敗的型別化
+錯誤不含例外/原始細節。`system.ProviderEgressIntegrationTest`（完整上下文，
+整合層）以 real `ProviderEgressService` + real 設定驗證接線（預設
+設定兩個邊界皆 `DISABLED` 且無任何服務提供者細節）。執行界限的「本次是否
+實際呼叫服務提供者」由 #310 的 `ProviderUsageStatus`（`NOT_ATTEMPTED`／`AVAILABLE`／
+`UNAVAILABLE`）持有，設定層級描述子（本契約）與執行層級事實
+分開呈現；設定層級揭露不得偽裝成執行事實，服務提供者 tokens
+不可用維持 null/型別化語意。Browser：`ask-ui.test.mjs`（Node 內建執行器，PR
+快速工作）持有外傳 indicator 契約——本機／遠端 secure／遠端 insecure 明確選入／
+停用的標籤與類別（不只顏色；insecure 以雙倍邊框+警示記號醒目）、細節只渲染
+安全文字（無端點/憑證）、揭露不可得時顯示可見警告且永不擋提問（#766）、每次 submit 後
+重新整理（服務提供者切換後不保留過期目的地）、UI 模組的唯一非提問端點僅限
+唯讀 `system/ai-provider-egress`。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 node --test src/test/js/ask-ui.test.mjs
@@ -1133,53 +1116,53 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Second-stage rerank production adoption 測試責任（#326）
+## 第二階段重新排序正式環境採用測試責任（#326）
 
-`rag.SecondStageRerankPolicy`（versioned、deterministic、provider-neutral）為 production
-second-stage rerank boundary：policy 只 reorder 已完成 authority/currentness qualification 的
-canonical evidence（`RerankResult` 為 ordered view；identity set/citation/content hash/
-provenance 不可變），不得執行 retrieval/traversal/authority read/provider call，不得接收
-vendor id/RID/raw score；`RerankStatus`（`APPLIED`／`NO_OP_INSUFFICIENT_CANDIDATES`／
-`NO_OP_UNSUPPORTED_SHAPE`）與 `RerankNoOpReason` 是 typed applicability/no-op 語意。production
-policies：`rerank-policy-v1-noop`（rollback target）與 `rerank-policy-v1-exact-anchor`
-（#316 winner 的 production 化；exact technical-token/title 錨點主導、CJK bigram 次之、
-plain coverage 最後、tie-break 回 application-owned baseline 順序；policy 自身的 identity-set
-honesty gate + executor 的 invariant revalidation 雙層防護——policy 輸出改變 identity set 或
-runtime fault 時 deterministic fallback 回 baseline order 並 typed no-op）。
-`rag.SecondStageRerankService`（execution boundary）對每次 policy 輸出重新驗證 blocking
-invariants（identity set 完全相同、無復活/丟棄/重識別），`rag.SecondStageRerankPolicyRegistry`
-（`km.rag.rerank.policy-version`，env `KM_RAG_RERANK_POLICY_VERSION`）unknown/duplicate/blank
-fail fast；rollback 即切回 noop version，不需重建任何 projection。
+`rag.SecondStageRerankPolicy`（版本化、確定性、與服務提供者無關）為正式環境
+第二階段重新排序邊界：政策只重新排序已完成權威來源/現行性資格判定的
+權威證據（`RerankResult` 為 ordered view；身分集合/引用來源/內容雜湊/
+來源追溯不可變），不得執行檢索/遍歷/權威來源讀取/服務提供者呼叫，不得接收
+廠商 id/RID/原始分數；`RerankStatus`（`APPLIED`／`NO_OP_INSUFFICIENT_CANDIDATES`／
+`NO_OP_UNSUPPORTED_SHAPE`）與 `RerankNoOpReason` 是型別化適用性/no-op 語意。正式環境
+政策：`rerank-policy-v1-noop`（回復目標）與 `rerank-policy-v1-exact-anchor`
+（#316 勝出者的正式環境化；精確 technical-token/標題錨點主導、CJK bigram 次之、
+plain 覆蓋最後、平手裁決回由應用程式持有基準順序；政策自身的身分集合
+honesty 關卡 + 執行器的不變條件重新驗證雙層防護——政策輸出改變身分集合或
+執行期故障時確定性備援回基準順序並型別化 no-op）。
+`rag.SecondStageRerankService`（執行邊界）對每次政策輸出重新驗證阻擋性
+不變條件（身分集合完全相同、無復活/丟棄/重識別），`rag.SecondStageRerankPolicyRegistry`
+（`km.rag.rerank.policy-version`，env `KM_RAG_RERANK_POLICY_VERSION`）未知/重複/空白
+快速失敗；回復即切回 noop 版本，不需重建任何投影。
 
-`rag.SecondStageRerankServiceTest`（unit tier）持有 executor 邊界：noop rollback target、
-typed no-op、exact-anchor reorder 與 identity invariants、hostile policy/runtime fault 的
-typed fallback、registry fail-fast。`rag.RerankPolicyWiringIntegrationTest`（full context）
-驗證 production default wiring（adopted `rerank-policy-v1-exact-anchor` + noop rollback target
-保持註冊）。`rag.RerankEvaluationIntegrationTest` 擴充 production-policy adoption regression：
-production boundary（registry + executor）以 #316 corpus 重跑 production retrieval output，
-blocking gates（identity/forbidden/graph rank retention/exact-token protection/determinism）對
-production policy 成立（production run 的 graph-added gate 與 parity gate 皆為 enforced
-violation；本 corpus 的 graph-added identity 在 baseline window 外由 corpus window
-observation 如實記錄，discovery reachability 由 #280 持有），且 production ordering 與 #316
-evaluation winner **逐 query 完全一致**（parity gate）。`ai.answer.AnswerContextCompactionRebaselineTest`（unit tier）為 #308
-re-baseline gate：reranked packing order 對每個 corpus case 的 supporting-fact retention 不得
-低於 no-rerank baseline（per-case no-regression；#308 mandatory floors 由 compaction-candidate
-gate 本身持有，assembler 截斷語意不因 adoption 改變），且 rerank 只改 order 不改 per-block
-identity/hash/provenance/content 語意。
+`rag.SecondStageRerankServiceTest`（單元層）持有執行器邊界：noop 回復目標、
+型別化 no-op、精確錨點重新排序與身分不變條件、惡意政策/執行期故障的
+型別化備援、登錄表快速失敗。`rag.RerankPolicyWiringIntegrationTest`（完整上下文）
+驗證正式環境預設接線（adopted `rerank-policy-v1-exact-anchor` + noop 回復目標
+保持註冊）。`rag.RerankEvaluationIntegrationTest` 擴充正式環境政策採用迴歸：
+正式環境邊界（登錄表 + 執行器）以 #316 語料重跑正式環境檢索 output，
+阻擋性關卡（身分/禁止/圖譜排名保留/精確詞元保護/確定性）對
+正式環境政策成立（正式環境執行的圖譜新增關卡與一致性關卡皆為 已強制執行
+違規；本語料的圖譜新增身分在基準窗口外由語料窗口
+觀察如實記錄，發現 reachability 由 #280 持有），且正式環境排序與 #316
+評測勝出者 **逐查詢完全一致**（一致性關卡）。`ai.answer.AnswerContextCompactionRebaselineTest`（單元層）為 #308
+re-基準關卡：reranked 封裝順序對每個語料案例的 supporting-fact 保留不得
+低於 no-重新排序基準（逐案例 no-迴歸；#308 強制下限由壓縮候選項
+關卡本身持有，組裝器截斷語意不因採用改變），且重新排序只改順序不改 per-區塊
+身分/雜湊/來源追溯/內容語意。
 
-Execution metadata：`AskExecutionMetadata`/`AskApiResponse.ExecutionMetadata` 的 additive
-typed 欄位（`rerankPolicyVersion`／`rerankStatus`／`rerankNoOpReason`；APPLIED 無 no-op
-reason、no-op 必帶 reason、version 為 safe identifier、provider outcome immutable copy 保留
-rerank metadata）；`ai.ask.AskService` 的 Ask path 在 authority/currentness qualification 後
-、context packing 前套用 active policy（retrieval 側 terminal/handoff currentness guard 仍是
-該 consumption window 的權威——rerank 是純 in-memory reorder，不新增 window gap、無 silent
-backfill 可能）。無 new public retrieval mode、無 raw-score blending、無 cross-encoder/
-remote reranker、無 Browser slider；`context-policy-v1-current` baseline 語意不變，
-`EXTRACTIVE` compaction 未被啟用。量測（#326 adoption）：#316 production parity 0.8833 mean
-MRR（與 evaluation winner 逐 query 一致）、#308 re-baseline per-case 零 regression、
-exact-anchor overhead 為純 Java 運算（量測 ~4–7ms/corpus run）、zero model artifact。
+執行中繼資料：`AskExecutionMetadata`/`AskApiResponse.ExecutionMetadata` 的新增式
+型別化欄位（`rerankPolicyVersion`／`rerankStatus`／`rerankNoOpReason`；APPLIED 無 no-op
+原因、no-op 必帶原因、版本為安全 identifier、服務提供者結果不可變 copy 保留
+重新排序中繼資料）；`ai.ask.AskService` 的提問路徑在權威來源/現行性資格判定後
+、上下文封裝前套用作用中政策（檢索側終端/交接現行性防護仍是
+該 consumption 窗口的權威——重新排序是純記憶體內重新排序，不新增窗口 gap、無默默
+回填可能）。無新公開檢索模式、無原始分數 blending、無 cross-encoder/
+遠端 reranker、無 Browser 滑桿；`context-policy-v1-current` 基準語意不變，
+`EXTRACTIVE` 壓縮未被啟用。量測（#326 採用）：#316 正式環境一致性 0.8833 平均
+MRR（與評測勝出者逐查詢一致）、#308 re-基準逐案例零迴歸、
+精確錨點額外負擔為純 Java 運算（量測 ~4–7ms/語料執行）、zero 模型產物。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='SecondStageRerankServiceTest' test -Pfast
@@ -1191,60 +1174,60 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Read-only local MCP adapter 測試責任（#327／#330）
+## 唯讀本機 MCP 轉接器測試責任（#327／#330）
 
-`mcp.McpServerController`（`POST /api/mcp`）是 read-only-first、loopback-only 的 MCP
-Streamable HTTP adapter。Current `2026-07-28` 使用 stateless `server/discover`/ping/tools/list/
-tools/call；bounded legacy `2025-06-18` 才使用 initialize/initialized flow。兩個 era 由
-`McpProtocolVersions` 單一 authority明列，不共用 hidden session state；custom codec adoption
-decision為 `KEEP_CUSTOM_CODEC`，完整 evidence與重評門檻見
-`docs/development/issue-330-mcp-transport-compatibility.md`。本版無 SSE streaming；server直接回
-JSON response。**MCP 是另一個 adapter，不是新的
-authority**：tools 委派既有 application 契約的 shared application boundaries（SystemStatus/
-Search/RetrievalInspector/SourceLocator/Ask——Ask 經 `ai.ask.AskApplicationService`，
-Inspector 經 `web.RetrievalInspectionMapper`＋`rag.RetrievalInspectorService`；見 #331 節），
-不建第二套 retrieval/ask pipeline；MCP 不直接
-操作 SQLite/FS/ArcadeDB/sqlite-vec/provider endpoint/key。
+`mcp.McpServerController`（`POST /api/mcp`）是唯讀第一、僅本機迴路的 MCP
+Streamable HTTP 轉接器。目前 `2026-07-28` 使用無狀態 `server/discover`／`tools/list`／
+`tools/call`（現代時期明確拒絕 `ping`／`初始ize`）；有界舊版 `2025-06-18` 才使用 初始ize/初始ized 流程。兩個時期由
+`McpProtocolVersions` 單一權威來源明列，不共用隱藏工作階段狀態；自訂編解碼器採用
+決策為 `KEEP_CUSTOM_CODEC`，完整證據與重評門檻見
+`docs/development/issue-330-mcp-transport-compatibility.md`。本版無 SSE 串流；伺服器直接回
+JSON 回應。**MCP 是另一個轉接器，不是新的
+權威來源**：工具委派既有應用程式契約的共用應用程式邊界（SystemStatus/
+搜尋/RetrievalInspector/SourceLocator/提問——提問經 `ai.ask.AskApplicationService`，
+檢視器經 `web.RetrievalInspectionMapper`＋`rag.RetrievalInspectorService`；見 #331 節），
+不建第二套檢索/提問處理流程；MCP 不直接
+操作 SQLite/FS/ArcadeDB/sqlite-vec/服務提供者端點/金鑰。
 
-安全／validation ordering固定：exact Host/Origin loopback guard → enabled/token → media semantics →
-decoded body hard bound → JSON parse → protocol-era/header-body agreement → dispatch。整個 HTTP server
-已綁 127.0.0.1（application.yml）——無 remote-bind 路徑；Origin缺少時允許 CLI/desktop，存在時只
-接受結構合法的 localhost/127.0.0.1 origin；Host只接受 exact localhost/127.0.0.1（可帶合法 port）；
-auth token 為 backend-only configuration（`app.mcp.enabled`/`app.mcp.auth-token`，
-env `MCP_ADAPTER_*`），**fail-closed**——unconfigured adapter 對任何 body deterministic 回
-503 `MCP_DISABLED`（never parse body），token 以 constant-time 比較（`MessageDigest.isEqual`）、
-wrong token 401 且不 echo token；request body hard bound（`app.mcp.max-body-bytes`，default
-256 KiB）由 request stream只讀 bound + 1 bytes enforcement；malformed JSON 為 typed
-`INVALID_REQUEST`。POST要求 JSON Content-Type，Accept明列 JSON與SSE；GET/DELETE回 `405 Allow: POST`；
-modern notification fail closed，legacy `notifications/initialized`回 202/no body。
-transport-error envelope（#345／#350）：401／403／503／415／406／413 各 gate 的決策順序不變，
-error envelope 於 body 可解析時以 bounded best-effort 讀取回填 request id（不 dispatch、
-不增加 read 上限）；回填與 normal request validation 共用單一 JSON-RPC id classifier
-（`McpJsonRpc.classifyRequestId`）——String 與任何 JSON number id 可回填（echo 原值；
-#358：兩個 supported era schema 均 `RequestId = string | number`，fractional／exponent
-id 為合法且以 exact BigDecimal 值原樣回填，無 truncate／double round），
-boolean／object／array／explicit-null id 一律 collapse 為 `id: null` 且
-structured 內容不反射進 response；over-bound 截斷、parse error、root non-object 亦維持
+安全／驗證排序固定：精確主機/Origin loopback 防護 → 已啟用/token → 媒體語意 →
+解碼後本體硬上限 → JSON 抽取 → 協定時期/header-本體一致性 → 派送。整個 HTTP 伺服器
+已綁 127.0.0.1（application.yml）——無遠端綁定路徑；來源缺少時允許 CLI/desktop，存在時只
+接受結構合法的 localhost/127.0.0.1 來源；主機只接受精確 localhost/127.0.0.1（可帶合法介面埠）；
+驗證 token 為後端僅設定（`app.mcp.enabled`/`app.mcp.auth-token`，
+env `MCP_ADAPTER_*`），**失敗時關閉**——unconfigured 轉接器對任何本體確定性回
+503 `MCP_DISABLED`（永不抽取本體），token 以常數時間比較（`MessageDigest.isEqual`）、
+錯誤 token 401 且不回顯 token；請求本體硬上限（`app.mcp.最大值-body-bytes`，預設
+256 KiB）由請求 stream只讀界限 + 1 位元組強制執行；格式錯誤 JSON 為型別化
+`INVALID_REQUEST`。POST要求 JSON 內容型別，Accept明列 JSON與SSE；GET/DELETE回 `405 Allow: POST`；
+現代通知失敗時關閉，舊版 `notifications/初始ized`回 202/no 本體。
+傳輸錯誤封裝（#345／#350）：401／403／503／415／406／413 各關卡的決策順序不變，
+錯誤封裝於本體可解析時以有界盡力而為讀取回填請求 id（不派送、
+不增加讀取上限）；回填與正常請求驗證共用單一 JSON-RPC id classifier
+（`McpJsonRpc.classifyRequestId`）——字串與任何 JSON 數字 id 可回填（回顯原值；
+#358：兩個支援時期結構描述均 `RequestId = string | number`，小數／指數
+id 為合法且以精確 BigDecimal 值原樣回填，無截斷／double round），
+布林／物件／陣列／明確-null id 一律收合為 `id: null` 且
+結構化內容不反射進回應；over-界限截斷、抽取錯誤、根目錄 non-物件亦維持
 `id: null`。
 
-Tool surface（`mcp.McpCapabilityManifest`）：`km_status`/`km_search`/`km_retrieval_inspect`/
-`km_source_locator`/`km_ask`——全部 read-only（無 canonical mutation、無 rebuild/repair、無
-config mutation；unknown tool name 自 #335 起為 protocol-level `InvalidParams` `-32602`，
-不再有 write tool fallback）；annotations 是 client hint
-而 server 強制真正 boundary。Search/Inspector/Locator/Ask 完全重用既有 DTO projection
+工具介面（`mcp.McpCapabilityManifest`）：`km_status`／`km_search`／`km_retrieval_inspect`／
+`km_source_locator`／`km_ask`／`km_wiki_read`——全部唯讀（無權威內容變更、無重建/修復、無
+設定變更；未知工具名稱自 #335 起為協定層 `InvalidParams` `-32602`，
+不再有寫入工具備援）；註解是用戶端提示
+而伺服器強制真正邊界。搜尋/檢視器/定位器/提問完全重用既有 DTO 投影
 （SearchResult/RetrievalInspectionResponse/SourceLocator/AskApiResponse——REST 與 MCP 零
-drift，無第二條 path）。Ask 的 egress disclosure 重用 #323 `ProviderEgressService` 的
-configuration-level descriptors（labelled `CONFIGURATION`）＋ #310 execution-level
-`ProviderUsageStatus`（labelled `EXECUTION`；`NOT_ATTEMPTED` 不誤報為已外送）。
+漂移，無第二條路徑）。提問的外傳揭露重用 #323 `ProviderEgressService` 的
+設定層級 descriptors（標示為 `CONFIGURATION`）＋ #310 執行層級
+`ProviderUsageStatus`（標示為 `EXECUTION`；`NOT_ATTEMPTED` 不誤報為已外送）。
 
-`mcp.McpServerContractTest`（disabled mode，integration tier）：valid transport上的任何 body均
-fail-closed `MCP_DISABLED` 無 token洩漏；invalid Origin先於 disabled/body parse回 403。
-`mcp.McpEnabledModeContractTest`（enabled mode + `@DynamicPropertySource` token）：持有 versioned
-modern/legacy wire contract、stateless repeat、version/method/name/meta agreement、Base64 name、discovery、
-notification/media/GET/DELETE、exact Host/Origin與suffix attack、auth/body-bound ordering、六個唯讀 tool、
-unknown write-like tool、safe error/egress無跨 request bleed等 deterministic/offline regression。
+`mcp.McpServerContractTest`（停用模式，整合層）：有效傳輸上的任何本體均
+失敗時關閉 `MCP_DISABLED` 無 token洩漏；無效來源先於停用/本體抽取回 403。
+`mcp.McpEnabledModeContractTest`（已啟用模式 + `@DynamicPropertySource` token）：持有版本化
+現代/舊版傳輸層契約、無狀態重複、版本/方法/名稱/meta 一致性、Base64 名稱、發現、
+通知/媒體/GET/DELETE、精確主機/Origin與後綴攻擊、驗證/本體界限排序、六個唯讀工具、
+未知寫入-like 工具、安全錯誤/外傳無跨請求滲漏等確定性/離線迴歸。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='McpServerContractTest,McpEnabledModeContractTest' test -Pintegration
@@ -1254,39 +1237,39 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## MCP shared application boundary 與 adapter dependency guard 測試責任（#331）
+## MCP 共用應用程式邊界與轉接器相依防護測試責任（#331）
 
-`ai.ask.AskApplicationService` 是 REST 與 MCP 共用的 Ask application boundary：strict request
-parsing（`AskApiRequest.fromJson` 規則）、`AskService` orchestration 委派、`AskResult`→
-`AskApiResponse` safe projection、`FAILED`→`AskApiException` typed mapping 四者各只有一份
-實作。`AskController` 與 `mcp.McpToolExecutor` 都只呼叫此 boundary 再各自套用 transport
-envelope（REST `ApiResponse`／MCP JSON-RPC result），不互相呼叫 adapter；`AskService` 仍是
-唯一 orchestration authority。`web.RetrievalInspectionMapper`（pure static：strict query
-validation＋safe report projection，逐字搬移自 controller）同理被兩 adapter 共用；
-`RetrievalInspectorService` 仍是唯一 execution path。MCP ask payload 為 `AskApiResponse`
-本體（不再含 `ApiResponse` HTTP wrapper）；egress EXECUTION 行改從 `AskResult`
-application 物件讀取（`executionMetadata().contextDiagnostics().providerUsageStatus()`），
-不再經 REST response object。
+`ai.ask.AskApplicationService` 是 REST 與 MCP 共用的提問應用程式邊界：嚴格請求
+抽取（`AskApiRequest.fromJson` 規則）、`AskService` 編排委派、`AskResult`→
+`AskApiResponse` 安全投影、`FAILED`→`AskApiException` 型別化對應四者各只有一份
+實作。`AskController` 與 `mcp.McpToolExecutor` 都只呼叫此邊界再各自套用傳輸
+封裝（REST `ApiResponse`／MCP JSON-RPC 結果），不互相呼叫轉接器；`AskService` 仍是
+唯一編排權威來源。`web.RetrievalInspectionMapper`（pure static：嚴格查詢
+驗證＋安全報告投影，逐字搬移自控制器）同理被兩轉接器共用；
+`RetrievalInspectorService` 仍是唯一執行路徑。MCP 提問承載內容為 `AskApiResponse`
+本體（不再含 `ApiResponse` HTTP wrapper）；外傳 EXECUTION 行改從 `AskResult`
+應用程式物件讀取（`executionMetadata().contextDiagnostics().providerUsageStatus()`），
+不再經 REST 回應物件。
 
-`mcp.McpAdapterDependencyGuardTest`（unit tier）為 executable architecture guard：掃描
-compiled production classes 的 constant pool（含 descriptor-embedded 型別），斷言 mcp
-package 不引用任何 `@RestController` 類別、且 `@RestController` 不引用 mcp package——
-annotation-based（改名 controller 名稱無法繞過），掃描失敗即測試失敗。Guard 已以臨時違規
+`mcp.McpAdapterDependencyGuardTest`（單元層）為可執行架構防護：掃描
+compiled 正式環境 classes 的 constant 池（含描述子-已嵌入 型別），斷言 mcp
+套件不引用任何 `@RestController` 類別、且 `@RestController` 不引用 mcp 套件——
+註解-based（改名控制器名稱無法繞過），掃描失敗即測試失敗。防護已以臨時違規
 import falsify 驗證會 fire。
 
-`mcp.McpAdapterParityTest`（unit tier）以受控 doubles 驗證 REST↔MCP application-field
-parity（非 JSON byte-equivalent）：answered ask 全欄位相等＋citations/order＋execution
-metadata（含 rerank 欄位）＋`NOT_ATTEMPTED`/`UNAVAILABLE` egress 行；no-evidence 兩側同為
-`INSUFFICIENT_EVIDENCE`；provider failure 同一 `AskFailureType` 且兩側 envelope 各自正確、
-secret 不洩漏；invalid mode 同訊息拒絕；inspector insufficient/degraded 報告全等；
-unknown chunk 同為 typed `NOT_FOUND` 無存在性洩漏；envelope 分離（MCP payload 無 `data`、
-REST payload 無 MCP envelope 欄位）。
-`mcp.McpAdapterParityIntegrationTest`（integration tier，真實 stack＋最小 fixture）驗證
-production wiring 下的 parity：evidence-bearing inspector 報告全等＋finalEvidence 內容、
-graph-disabled degradation diagnostics 全等且非 healthy、disabled-provider ask 同一 failure
-type、status tool 委派一致。
+`mcp.McpAdapterParityTest`（單元層）以受控 doubles 驗證 REST↔MCP 應用程式欄位
+一致性（非 JSON 位元組等價）：已回答提問全欄位相等＋引用來源/順序＋執行
+中繼資料（含重新排序欄位）＋`NOT_ATTEMPTED`/`UNAVAILABLE` 外傳行；no-證據兩側同為
+`INSUFFICIENT_EVIDENCE`；服務提供者失敗同一 `AskFailureType` 且兩側封裝各自正確、
+祕密不洩漏；無效模式同訊息拒絕；檢視器不足/已降級報告全等；
+未知來源片段同為型別化 `NOT_FOUND` 無存在性洩漏；封裝分離（MCP 承載內容無 `data`、
+REST 承載內容無 MCP 封裝欄位）。
+`mcp.McpAdapterParityIntegrationTest`（整合層，真實堆疊＋最小測試資料）驗證
+正式環境接線下的一致性：證據-bearing 檢視器報告全等＋finalEvidence 內容、
+圖譜停用降級診斷全等且非健康、停用服務提供者提問同一失敗
+型別、狀態工具委派一致。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='McpAdapterDependencyGuardTest,McpAdapterParityTest' test -Pfast
@@ -1297,39 +1280,39 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## MCP legacy negotiation、per-era registry 與 Tier-1 SDK conformance 測試責任（#334）
+## MCP 舊版協商、逐時期登錄與 Tier-1 SDK 一致性測試責任（#334）
 
-Legacy `initialize` 採 counter-offer negotiation（MCP 2025-11-25 lifecycle）：requested 在
-`LEGACY_SUPPORTED` 內即 echo，否則回 server 最新支援 legacy revision（現為 `2025-06-18`）
-由 client 決定接受或斷線；缺失／空白 version 才 typed `-32022`。Version authority 已拆分：
-`MODERN_SUPPORTED` 只供 `server/discover` 廣告（不含 legacy revision），
-`LEGACY_SUPPORTED` 只供 `initialize` negotiation，`ALL_SUPPORTED` 只出現在 error
-diagnostics；`server/discover` 回 `["2026-07-28"]`。Method availability 由 per-era registry
-明示（modern：`server/discover`、`tools/list`、`tools/call`；legacy：`initialize`、
-`notifications/initialized`、`ping`、`tools/list`、`tools/call`）——modern `ping`／`initialize`
-與 legacy `server/discover` deterministic 拒絕，不再經共用 switch 意外成功。Host/Origin／
-auth／body bounds／header agreement／read-only boundary 語意不變。
+舊版 `初始ize` 採反向提案協商（MCP 2025-11-25 生命週期）：requested 在
+`LEGACY_SUPPORTED` 內即回顯，否則回伺服器最新支援舊版修訂版（現為 `2025-06-18`）
+由用戶端決定接受或斷線；缺失／空白版本才型別化 `-32022`。版本權威來源已拆分：
+`MODERN_SUPPORTED` 只供 `server/discover` 廣告（不含舊版修訂版），
+`LEGACY_SUPPORTED` 只供 `初始ize` 協商，`ALL_SUPPORTED` 只出現在錯誤
+診斷；`server/discover` 回 `["2026-07-28"]`。方法 availability 由逐時期登錄表
+明示（現代：`server/discover`、`tools/list`、`tools/call`；舊版：`初始ize`、
+`notifications/初始ized`、`ping`、`tools/list`、`tools/call`）——現代 `ping`／`初始ize`
+與舊版 `server/discover` 確定性拒絕，不再經共用 switch 意外成功。主機/Origin／
+驗證／本體界限／標頭一致性／唯讀邊界語意不變。
 
-`mcp.McpProtocolVersionsTest`（unit tier）鎖定 era partition（disjoint、exact 值、新增
-revision 必須明確指定 era）、negotiation echo／counter-offer／fail-closed 與 per-era
-method registry。`McpEnabledModeContractTest` 持有 wire 層 regression：legacy echo、
-`2025-11-25`／`2024-01-01` counter-offer、缺失 version typed reject、discover 無 legacy
-revision、modern ping reject 且 legacy ping 不回歸。
+`mcp.McpProtocolVersionsTest`（單元層）鎖定時期 partition（不相交、精確值、新增
+修訂版必須明確指定時期）、協商回顯／反向提案／失敗時關閉與逐時期
+方法登錄表。`McpEnabledModeContractTest` 持有傳輸層層迴歸：舊版回顯、
+`2025-11-25`／`2024-01-01` 反向提案、缺失版本型別化拒絕、discover 無舊版
+修訂版、現代 ping 拒絕且舊版 ping 不回歸。
 
-Pinned Tier-1 SDK live interop（`@modelcontextprotocol/sdk@1.30.0`，最新已發布 legacy-era
-client）：`src/test/js/mcp-sdk-interop.test.mjs` 以 `MCP_SMOKE_URL`／`MCP_SMOKE_TOKEN`／
-`MCP_SDK_PATH` env 驅動，無 env 時 self-skip（不進 required CI gate）。重現步驟：
+固定版本 Tier-1 SDK 即時互通（`@modelcontextprotocol/sdk@1.30.0`，最新已發布舊版時期
+用戶端）：`src/test/js/mcp-sdk-interop.test.mjs` 以 `MCP_SMOKE_URL`／`MCP_SMOKE_TOKEN`／
+`MCP_SDK_PATH` env 驅動，無 env 時 self-略過（不進必要 CI 關卡）。重現步驟：
 `npm install --prefix <scratch> @modelcontextprotocol/sdk@1.30.0`、
 `MCP_ADAPTER_ENABLED=true MCP_ADAPTER_AUTH_TOKEN=<token> java -jar target/*.jar`、
 設 env 後 `node --test src/test/js/mcp-sdk-interop.test.mjs`。已驗證 7/7：
-counter-offer on wire、SDK connect 接受、tools/list 六工具、`inputSchema` object、
-`tools/call`、legacy ping、unknown tool 以 JSON-RPC `-32602` 錯誤 envelope 回絕（SDK client
-呈現為 rejected promise，`error.code === -32602`；#335 起 unknown tool 屬 protocol-level
-`InvalidParams`，不再以 tool-level `isError` 呈現）。Modern 面由 #340 的 v2 harness
-持有（`src/test/js/mcp-modern-interop.test.mjs`，pinned `@modelcontextprotocol/client@
-2.0.0`）；`CUSTOM_CODEC_CONFORMANCE = FULL GO`（見 issue-330 decision record）。
+反向提案上傳輸層、SDK connect 接受、工具/清單六工具、`inputSchema` 物件、
+`tools/call`、舊版 ping、未知工具以 JSON-RPC `-32602` 錯誤封裝回絕（SDK 用戶端
+呈現為已拒絕 promise，`error.code === -32602`；#335 起未知工具屬協定層
+`InvalidParams`，不再以工具層 `isError` 呈現）。現代面由 #340 的 v2 測試架構
+持有（`src/test/js/mcp-modern-interop.test.mjs`，固定版本 `@modelcontextprotocol/client@
+2.0.0`）；`CUSTOM_CODEC_CONFORMANCE = FULL GO`（見 issue-330 決策記錄）。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 node --test src/test/js/mcp-sdk-interop.test.mjs
@@ -1341,57 +1324,58 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## MCP tool input contract 與 schema/validator 單一 authority 測試責任（#335）
+## MCP 工具輸入契約與結構描述／驗證器單一權威來源測試責任（#335）
 
-`tools/list` 的 `inputSchema` 與 `tools/call` 的 runtime validation 由同一個
-`mcp.McpToolInputContract`（per-tool field list：`McpFieldContract`）產生，兩者不得分歧：
-schema projection（`type`／`maxLength`／`minimum`／`maximum`／`enum`／`required`／
-`additionalProperties: false`）與 strict validator 都從同一份 field list 派生。Validation
-fail-closed 且無 coercion：STRING 只接受 JSON string（code points 量測），INTEGER 只接受
-JSON 整數且必須能轉換為目標型別（`int`/`long` overflow、小數、數字字串、boolean 一律
-拒絕）；未知欄位（`additionalProperties: false` enforced，含 km_status 的任意參數與
-km_ask 的未刊登欄位）、缺漏 required、blank required、enum 拼寫錯誤、bounds 違規全部在
-MCP boundary 拒絕，不會觸發 Search／Inspector／Locator／Ask 執行。訊息 operator-safe：
-僅 bounded field name + rule 文案（與被重用的 application 契約對齊：`retrievalMode is
-invalid`、`size must be between 1 and 200`、`documentId must be positive`、`page must be
->= 0`、`must not exceed N Unicode code points`），不攜帶 raw JSON／path／exception。
-`km_search` 的 `corpus`/`pageType` 自 #341 起為 canonical exact enum（`wiki` 等 alias
-不再接受；REST／Search application 層的 case-insensitive normalization 維持既有
-behavior，不屬 MCP advertised schema 的一部分）；`mode`/`retrievalMode` 為 exact-case
-enum；default 只用於 field absent（present blank 視為值而驗證，enum 空白即 invalid）；
-required string 的 non-blank 規則由 schema `pattern`（ECMA whitespace 集合）與 runtime
-同一字元集共同表達。Unknown tool name 屬 protocol-level
-`InvalidParams` `-32602`（modern era HTTP 400、legacy era HTTP 200 JSON-RPC error
-envelope；Tier-1 SDK server 行為一致），不再回 `UNSUPPORTED_TOOL` result envelope；
-自 #341 起 known tool 的 structural／inputSchema validation failure 亦走同一 protocol
-error plane（modern HTTP 400、legacy 200 envelope，在 handler／application service 執行
-前；controller 先驗證再呼叫 `executeValidated`，executor 保留 defensive re-validation）；
-genuine execution／business failure（retrieval unavailable、provider failure、source
-not-found、執行期 domain validation）維持 tool-level `isError` 語意。
-`McpToolError.UNSUPPORTED_TOOL` 已移除（遺留 `IllegalStateException` fail-closed
+`tools/list` 的 `inputSchema` 與 `tools/call` 的執行期驗證由同一個
+`mcp.McpToolInputContract`（逐工具欄位清單：`McpFieldContract`）產生，兩者不得分歧：
+結構描述投影（`type`／`最大值Length`／`minimum`／`最大值imum`／`enum`／`required`／
+`additionalProperties: false`）與嚴格驗證器都從同一份欄位清單派生。驗證
+失敗時關閉且無 coercion：STRING 只接受 JSON 字串（碼點量測），INTEGER 只接受
+JSON 整數且必須能轉換為目標型別（`int`/`long` 溢位、小數、數字字串、布林一律
+拒絕）；未知欄位（`additionalProperties: false` 已強制執行，含 `km_status`的任意參數與
+`km_ask`的未刊登欄位）、缺漏必要、空白必要、enum 拼寫錯誤、界限違規全部在
+MCP 邊界拒絕，不會觸發搜尋／檢視器／定位器／提問執行。訊息對操作者安全：
+僅有界欄位名稱 + 規則文案（與被重用的應用程式契約對齊：
+`retrievalMode is invalid`、`size must be between 1 and 200`、
+`documentId must be positive`、`page must be >= 0`、
+`must not exceed N Unicode code points`），不攜帶原始 JSON／路徑／例外。
+`km_search` 的 `corpus`/`pageType` 自 #341 起為權威精確 enum（`wiki` 等別名
+不再接受；REST／搜尋應用程式層的大小寫不敏感 正規化維持既有
+行為，不屬 MCP 已宣稱 結構描述的一部分）；`mode`/`retrievalMode` 為精確案例
+enum；預設只用於欄位缺席（存在空白視為值而驗證，enum 空白即無效）；
+必要字串的非空白規則由結構描述 `pattern`（ECMA 空白字元集合）與執行期
+同一字元集共同表達。未知工具名稱屬協定層
+`InvalidParams` `-32602`（現代時期 HTTP 400、舊版時期 HTTP 200 JSON-RPC 錯誤
+封裝；Tier-1 SDK 伺服器行為一致），不再回 `UNSUPPORTED_TOOL` 結果封裝；
+自 #341 起 known 工具的結構性／inputSchema 驗證失敗亦走同一協定
+錯誤層（現代 HTTP 400、舊版 200 封裝，在 handler／應用程式服務執行
+前；控制器先驗證再呼叫 `executeValidated`，執行器保留 defensive re-驗證）；
+genuine 執行／business 失敗（檢索不可用、服務提供者失敗、來源
+not-found、執行期領域驗證）維持工具層 `isError` 語意。
+`McpToolError.UNSUPPORTED_TOOL` 已移除（遺留 `IllegalStateException` 失敗時關閉
 內部不變式）。
 
-`mcp.McpToolInputContractTest`（unit tier）持有 schema↔validator 同一性（descriptor
-schema ≡ contract schema）、無 coercion、bounds/enum/required、defaults/normalization、
-safe-name redaction，以及 executor「invalid input 不觸發任何 application service」
-（Mockito verifyNoInteractions）。`McpEnabledModeContractTest` 持有 wire 層：modern
-tools/list schema 形狀（typed properties、required、maxLength、enum、default、
-additionalProperties:false）、modern unknown tool 400+`-32602`、legacy unknown tool 200
-JSON-RPC `-32602` envelope。
+`mcp.McpToolInputContractTest`（單元層）持有結構描述↔驗證器同一性（描述子
+結構描述 ≡ 契約結構描述）、無 coercion、界限/enum/必要、預設值/正規化、
+安全名稱遮蔽，以及執行器「無效輸入不觸發任何應用程式服務」
+（Mockito verifyNoInteractions）。`McpEnabledModeContractTest` 持有傳輸層層：現代
+工具/清單結構描述形狀（型別化 properties、必要、最大值Length、enum、預設、
+additionalProperties:假）、現代未知工具 400+`-32602`、舊版未知工具 200
+JSON-RPC `-32602` 封裝。
 
-已知的宣稱面偏差（fail-closed 方向，重評 Tier-1 modern client 發布後再議）：
-（1）`maxLength` 以 Unicode code points 計量——pinned parity validator
-（networknt `MaxLengthValidator`）同為 code points，兩邊一致；此註記僅針對
-generic client-side 檢查（JSON Schema 標準單位是 UTF-16 code units）；（2）`corpus`/`pageType` 的大小寫 alias 路徑已於
-#341 移除（MCP 面改為 canonical exact enum；REST 層 normalization 不變，不屬 MCP
-schema 的一部分）；（3）`question` 的 4000 cp 上限在 strip 前量測（REST 契約 strip 後量測），
-MCP 面較嚴；（4）known tool 的結構性無效參數（型別錯誤、未知欄位）依本 adapter 既有
-custom taxonomy 回 tool-level `INVALID_REQUEST`，official SDK server 對此類也回
-protocol-level InvalidParams——missing/blank `params.name` 維持既有 `-32600`；
-（5）modern era unknown tool 自 #340 起以 HTTP 400 呈現（v2 transport 只解析 400
-envelope；spec 只對 unknown method 強制 404；decision 更新於 issue-330 doc）。
+已知的宣稱面偏差（失敗時關閉方向，重評 Tier-1 現代用戶端發布後再議）：
+（1）`最大值Length` 以 Unicode 碼點計量——固定版本一致性驗證器
+（networknt `MaxLengthValidator`）同為碼點，兩邊一致；此註記僅針對
+通用用戶端側檢查（JSON 結構描述標準單位是 UTF-16 程式碼 units）；（2）`corpus`/`pageType` 的大小寫別名路徑已於
+#341 移除（MCP 面改為權威精確 enum；REST 層正規化不變，不屬 MCP
+結構描述的一部分）；（3）`question` 的 4000 cp 上限在移除前量測（REST 契約移除後量測），
+MCP 面較嚴；（4）known 工具的結構性無效參數（型別錯誤、未知欄位）依本轉接器既有
+自訂分類法回工具層 `INVALID_REQUEST`，official SDK 伺服器對此類也回
+協定層 InvalidParams——缺失/空白 `params.name` 維持既有 `-32600`；
+（5）現代時期未知工具自 #340 起以 HTTP 400 呈現（v2 傳輸只解析 400
+封裝；spec 只對未知方法強制 404；決策更新於 issue-330 doc）。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='McpToolInputContractTest,McpAdapterParityTest,McpProtocolVersionsTest' test -Pfast
@@ -1402,15 +1386,15 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Completion Code Review evidence（#336）
+## 完成程式碼審查證據（#336）
 
-規範 authority 是 `AGENTS.md` §3「Completion Code Review Gate」；本節只定義 audit
-evidence 的格式與存放，不另立相異規則。
+規範權威來源是 `AGENTS.md` §3「完成程式碼審查關卡」；本節只定義稽核
+證據的格式與存放，不另立相異規則。
 
-Audit 在 merge 後、close Issue 前（或進入下一 Sprint／Story 前）執行，對象是 latest
-`main` 的 actual code，不是 PR body 或 test count。結論以下列格式記錄於原 Issue
-comment，且該 comment 必須存在於 close 之前（close 由 audit decision 驅動，不由 merge
-的 keyword 驅動；PR body 已禁 closing keyword，見 AGENTS.md §3）；有
+稽核在合併後、關閉 Issue 前（或進入下一 Sprint／故事前）執行，對象是最新
+`main` 的 actual 程式碼，不是 PR 本體或測試計數。結論以下列格式記錄於原 Issue
+comment，且該 comment 必須存在於關閉之前（關閉由稽核決策驅動，不由合併
+的關鍵字驅動；PR 本體已禁 closing 關鍵字，見 AGENTS.md §3）；有
 corrective/stabilization follow-up 時，結論同時連結至新 Issue：
 
 ```text
@@ -1427,93 +1411,93 @@ Completion Audit
 - Follow-up Issues:
 ```
 
-撰寫要求：`AC ↔ Code ↔ Test gaps` 須逐條 blocking AC 給出
-AC → implementation location → executable test/evidence 三元組，缺一即不可判
-FULL GO；`Architecture/security residuals` 須明確寫「無」或列出 residual 與處置
-（另開 Issue 編號或接受理由），不得以「已 review」一語帶過。`Decision` 為
-CONDITIONAL GO 時必須同時記載限制範圍；security／correctness／external-conformance
-類 residual 不得判 FULL GO。
+撰寫要求：`AC ↔ Code ↔ Test gaps` 須逐條阻擋性 AC 給出
+AC → implementation location → 可執行測試/證據三元組，缺一即不可判
+FULL GO；`Architecture/security residuals` 須明確寫「無」或列出殘餘與處置
+（另開 Issue 編號或接受理由），不得以「已審查」一語帶過。`Decision` 為
+CONDITIONAL GO 時必須同時記載限制範圍；安全／正確性／外部-conformance
+類殘餘不得判 FULL GO。
 
-逐 AC evidence row（L3＋／correctness-sensitive 建議；L1／L2 不強制）：`AC ↔ Code ↔ Test gaps`
+逐 AC 證據列（L3＋／正確性-sensitive 建議；L1／L2 不強制）：`AC ↔ Code ↔ Test gaps`
 可以下列表格表達，每列為 `AC-ID | PASS／FAIL／UNVERIFIED | observation | evidence source`
-（詳細契約見 `criterion-evidence-traceability.md` §2～§6）。`observation` 須寫實際觀察內容；
-`evidence source` 優先為 source diff／exact lines、executable test、CI job／run、API re-fetch／
-post-condition、screenshot／browser observation、release artifact checksum／manifest、fresh repository audit。
-`agent 說已完成`、`tool call 回 success`、`PR merged` 本身不得計為 evidence；mutation／UI／external
-side effect 須另有 post-condition observation；L4／L5 須揭露 verifier 是否為 fresh／model-independent。
+（詳細契約見 `criterion-evidence-可追溯性.md` §2～§6）。`observation` 須寫實際觀察內容；
+`evidence source` 優先為來源差異／精確 lines、可執行測試、CI 工作／執行、API re-fetch／
+事後條件、screenshot／browser 觀察、發布產物檢查碼／清單、新鮮儲存庫稽核。
+`agent 說已完成`、`tool call 回 success`、`PR merged` 本身不得計為證據；變更／UI／外部
+側 效果 須另有 事後條件 觀察；L4／L5 須揭露驗證器是否為新鮮／模型獨立。
 `UNVERIFIED` 不得判 `FULL GO`。
 
-Retrospective 依據：#327（PR #329）completion report＋full tests 全綠後，actual-code
-audit 發現 MCP current-spec／security gap 而產出 #330（protocol／transport 修正）與
-#331（adapter layering 共用 boundary）；#330（PR #332）全綠後，再次由 actual-code
-audit 發現 legacy negotiation／per-era conformance 問題（→ #334）與 tools/list
-schema／runtime validation drift（→ #335，後由 #341 收斂為 exact acceptance 與
-protocol error plane）。
-兩次的共同模式是 tests 鎖住了過粗或錯誤的 contract（存在性而非語意），只有打開 actual
-diff＋core code＋test implementation 才能看見——這正是本 gate 要求 reconciliation
-三元組與「tests 是否鎖錯 contract」檢查的原因。
+Retrospective 依據：#327（PR #329）完成報告＋完整測試全綠後，實際程式碼
+稽核發現 MCP 目前-spec／安全 gap 而產出 #330（協定／傳輸修正）與
+#331（轉接器分層共用邊界）；#330（PR #332）全綠後，再次由實際程式碼
+稽核發現舊版協商／逐時期 conformance 問題（→ #334）與工具/清單
+結構描述／執行期驗證漂移（→ #335，後由 #341 收斂為精確驗收與
+協定錯誤層）。
+兩次的共同模式是測試鎖住了過粗或錯誤的契約（存在性而非語意），只有打開 actual
+差異＋core 程式碼＋測試 implementation 才能看見——這正是本關卡要求調和
+三元組與「測試是否鎖錯契約」檢查的原因。
 
-## MCP exact contract acceptance 與 invalid-arguments protocol plane（#341）
+## MCP 精確契約接受與無效參數協定層測試責任（#341）
 
-#335 留下兩個 executable drift，#341 關閉：
+#335 留下兩個可執行漂移，#341 關閉：
 
-1. Enum acceptance 不等價（advertised ⊂ runtime）：`corpus`／`pageType` 的
-   `caseInsensitive` alias 路徑已移除——`McpFieldContract` 不再有
-   `caseInsensitive` 欄位（結構上無法再引入 schema 表達不了的 alias）；MCP external
-   contract 只接受 canonical exact values，REST／Search application 層的既有
-   normalization 不動（`SearchCorpus.from`、`validatePageType` 照常正規化，收到的已是
-   canonical 值）。
-2. Blank／default 語意：default 只用於 field absent；present 值（含 blank）一律驗證。
-   Optional enum 的 blank（`""`、`"   "`）因不在 enum 內而 invalid，不再默默套 default；
-   required string 的 non-blank 規則由 schema `pattern` 與 runtime 同一 ECMA
-   whitespace 字元集（`McpToolInputContract.NON_BLANK_PATTERN`，WhiteSpace＋
-   LineTerminator；astral 字元在兩邊皆為 content）共同表達；explicit JSON null 視為
-   present 值（型別不合即 invalid），只有 absent 才套 default。
-3. Long／int 型別上限屬 advertised contract 的一部分：無 explicit max 的 long 欄位補
-   `maximum: 9223372036854775807`，intRange 無 max 者補 `maximum: 2147483647`
-  （runtime 以 `canConvertToLong`／`canConvertToInt` 執行；`McpFieldContract`
-   constructor 對 misdeclared default fail-fast：enum/range/code-point 違規與
-   required+default 一律 `IllegalArgumentException`）。
-4. Error plane：structural／inputSchema validation failure 在 controller routing plane
-   即轉為 JSON-RPC `-32602`（modern HTTP 400——tool 存在而參數不合法；legacy HTTP 200
-   envelope 供已發布 Tier-1 client 解析為 rejected call），handler／application
-   service 不執行（`executeValidated` 只收已驗證參數；`execute` 保留 defensive
-   re-validation 供直接呼叫者）。`isError=true` 只保留給通過 structural validation 後
-   的 execution／business failure；missing／blank `params.name` 維持既有 `-32600`。
+1. Enum 驗收不等價（已宣稱 ⊂ 執行期）：`corpus`／`pageType` 的
+   `caseInsensitive` 別名路徑已移除——`McpFieldContract` 不再有
+   `caseInsensitive` 欄位（結構上無法再引入結構描述表達不了的別名）；MCP 外部
+   契約只接受權威精確值，REST／搜尋應用程式層的既有
+   正規化不動（`SearchCorpus.from`、`validatePageType` 照常正規化，收到的已是
+   權威值）。
+2. 空白／預設語意：預設只用於欄位缺席；存在值（含空白）一律驗證。
+   選用 enum 的空白（`""`、`"   "`）因不在 enum 內而無效，不再默默套預設；
+   必要字串的非空白規則由結構描述 `pattern` 與執行期同一 ECMA
+   空白字元字元集（`McpToolInputContract.NON_BLANK_PATTERN`，WhiteSpace＋
+   LineTerminator；astral 字元在兩邊皆為內容）共同表達；明確 JSON 空值視為
+   存在值（型別不合即無效），只有缺席才套預設。
+3. Long／int 型別上限屬 已宣稱 契約的一部分：無明確 最大值 的 long 欄位補
+   `最大值imum: 9223372036854775807`，intRange 無 最大值 者補 `最大值imum: 2147483647`
+  （執行期以 `canConvertToLong`／`canConvertToInt` 執行；`McpFieldContract`
+   constructor 對 misdeclared 預設快速失敗：enum/range/碼點違規與
+   必要+預設一律 `IllegalArgumentException`）。
+4. 錯誤層：結構性／inputSchema 驗證失敗在控制器 routing 層
+   即轉為 JSON-RPC `-32602`（現代 HTTP 400——工具存在而參數不合法；舊版 HTTP 200
+   封裝供已發布 Tier-1 用戶端解析為已拒絕呼叫），handler／應用程式
+   服務不執行（`executeValidated` 只收已驗證參數；`execute` 保留 defensive
+   re-驗證供直接呼叫者）。`isError=true` 只保留給通過結構性驗證後
+   的執行／business 失敗；缺失／空白 `params.name` 維持既有 `-32600`。
 
-`mcp.McpToolSchemaParityTest`（unit tier）以 pinned real validator
-（`com.networknt:json-schema-validator:1.5.9` test scope，2020-12 dialect）對每個
-representative fixture 同時執行 generated `inputSchema` validation 與
-`McpToolInputContract.validate()`，assert acceptance／rejection 一致：大小寫／混合
-enum、blank enum、缺失 optional＋default、required 空白字串（含 NBSP／BOM／FS／NEL
-等 ECMA 邊界字元）、Unicode maxLength 邊界（含 surrogate pair 在 256／4000 上下）、
-integer min／max／overflow（含 2^63）、extra property、null／fraction／wrong type、
-non-object arguments。`McpEnabledModeContractTest` 新增 wire 層：known tool wrong
-type／missing required／enum typo 在 modern 回 400+`-32602`、legacy 回 200 envelope
-且無 `isError`；structurally valid 但執行期失敗（不存在 chunk）兩 era 皆維持
-tool-level `isError`。`mcp-sdk-interop.test.mjs` 新增 invalid-arguments case
-（legacy client 收到 rejected promise，`error.code === -32602`）。
+`mcp.McpToolSchemaParityTest`（單元層）以固定版本 real 驗證器
+（`com.networknt:json-schema-validator:1.5.9` 測試範圍，2020-12 dialect）對每個
+代表性測試資料同時執行 generated `inputSchema` 驗證與
+`McpToolInputContract.validate()`，assert 驗收／拒絕一致：大小寫／混合
+enum、空白 enum、缺失選用＋預設、必要空白字串（含 NBSP／BOM／FS／NEL
+等 ECMA 邊界字元）、Unicode 最大值Length 邊界（含 surrogate pair 在 256／4000 上下）、
+整數 min／最大值／溢位（含 2^63）、額外 屬性、空值／小數／錯誤型別、
+non-物件 arguments。`McpEnabledModeContractTest` 新增傳輸層層：known 工具錯誤
+型別／缺失必要／enum typo 在現代回 400+`-32602`、舊版回 200 封裝
+且無 `isError`；structurally 有效但執行期失敗（不存在來源片段）兩時期皆維持
+工具層 `isError`。`mcp-sdk-interop.test.mjs` 新增無效-arguments 案例
+（舊版用戶端收到已拒絕 promise，`error.code === -32602`）。
 
-Parity 的精確邊界（`McpToolSchemaParityTest` 以 equality 斷言，無已知
-acceptance-set exception）：（a）integer 欄位採 JSON Schema 2020-12
-mathematical-integer 語意（#348）：wire 以 exact BigDecimal 解析浮點（
-`McpJsonRpc` `USE_BIG_DECIMAL_FOR_FLOATS`），integral-float representation（`2.0`、
-`1e2`、`-0.0`）與 bare integer 同集、兩平面同判；true fraction（含
-`1.0000000000000001` 這類會被 double round 掉的值）與超過 int/long 的 integral
-representation（`9223372036854775808.0`）兩平面同判 reject——exact 轉換、無
-truncate、無 overflow。pinned networknt 1.5.9 的 `maximum` 比較在極大 exponent
-DecimalNode（約 1e100 以上）有 upstream defect（會 over-accept），該範圍不在
-parity fixtures 內，runtime 的 fail-closed 行為（`size:1e300` → `-32602`）由
-unit／wire tests 鎖定——runtime 從不接受 schema 判 invalid 者的不變量仍成立；
-（b）root `arguments: null`：視為 present mistyped 值，
-兩邊同判 invalid（Java-null／missing 仍視為 absent）；（c）FS-only（U+001C）等 ECMA
-非空白控制字元：structural 兩邊同判 valid，application 層（`isBlank`）拒絕時走
-tool-level `isError`（taxonomy 允許的執行期 domain validation）；（d）wire plane 用
-validate→`-32602`，`McpToolExecutor.execute()` 的 defensive re-validation 維持
-tool-level `isError`（僅直接呼叫者可見，wire 不經過）。外部 sender 注意：`wiki`／
+一致性的精確邊界（`McpToolSchemaParityTest` 以 equality 斷言，無已知
+驗收集合例外）：（）整數欄位採 JSON 結構描述 2020-12
+mathematical-整數語意（#348）：傳輸層以精確 BigDecimal 解析浮點（
+`McpJsonRpc` `USE_BIG_DECIMAL_FOR_FLOATS`），整數-float 表示（`2.0`、
+`1e2`、`-0.0`）與裸整數同集、兩平面同判；真 小數（含
+`1.0000000000000001` 這類會被 double round 掉的值）與超過 int/long 的 整數
+表示（`9223372036854775808.0`）兩平面同判拒絕——精確轉換、無
+截斷、無 溢位。固定版本 networknt 1.5.9 的 `最大值imum` 比較在極大指數
+DecimalNode（約 1e100 以上）有 upstream 缺陷（會 over-accept），該範圍不在
+一致性測試資料內，執行期的失敗時關閉行為（`size:1e300` → `-32602`）由
+單元／傳輸層測試鎖定——執行期從不接受結構描述判無效者的不變量仍成立；
+（b）根目錄 `arguments: null`：視為存在 mistyped 值，
+兩邊同判無效（Java-null／缺失仍視為缺席）；（c）FS-僅（U+001C）等 ECMA
+非空白控制字元：結構性兩邊同判有效，應用程式層（`isBlank`）拒絕時走
+工具層 `isError`（分類法允許的執行期領域驗證）；（d）傳輸層層用
+validate→`-32602`，`McpToolExecutor.execute()` 的 defensive re-驗證維持
+工具層 `isError`（僅直接呼叫者可見，傳輸層不經過）。外部 sender 注意：`wiki`／
 `Wiki`／`concept`／padded enum 自 #341 起為 `-32602`，不再靜默正規化。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='McpToolInputContractTest,McpToolSchemaParityTest,McpAdapterParityTest' test -Pfast
@@ -1524,28 +1508,28 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Tier-1 SDK v2 modern live interop 與 codec FULL GO（#340）
+## Tier-1 SDK v2 現代即時互通與編解碼器 FULL GO（#340）
 
-`src/test/js/mcp-modern-interop.test.mjs`（pinned `@modelcontextprotocol/client@
-2.0.0`，env 驅動、無 env self-skip，不進 required CI gate；重現步驟見檔頭）以 official
-v2 client 對 live server 執行 modern wire：`auto` 選 `modern`（`getProtocolEra()`
+`src/test/js/mcp-modern-interop.test.mjs`（固定版本 `@modelcontextprotocol/client@
+2.0.0`，env 驅動、無 env self-略過，不進必要 CI 關卡；重現步驟見檔頭）以 official
+v2 用戶端對即時伺服器執行現代傳輸層：`auto` 選 `modern`（`getProtocolEra()`
 證明）、`pin: '2026-07-28'` 連線、`listTools` 六工具、`km_status`／`km_search`／
-`km_retrieval_inspect` 成功（with-args 成功需先經 REST 建 scratch workspace，檔頭有
-reproducible 命令）、unknown tool 與 invalid arguments 皆為 typed `-32602`
-rejection、`ping` 非法（client 端拒絕）、repeat stateless、pin 不存在 revision loud
-reject，以及同一 client 對 legacy-only stub fixture 的 legacy fallback（era 證明＋
-stub tool 可列）。Legacy 面沿用 `mcp-sdk-interop.test.mjs`（v1.30.0）既有證據，
+`km_retrieval_inspect` 成功（with-args 成功需先經 REST 建 scratch 工作區，檔頭有
+reproducible 命令）、未知工具與無效 arguments 皆為型別化 `-32602`
+拒絕、`ping` 非法（用戶端端拒絕）、重複無狀態、固定不存在修訂版 loud
+拒絕，以及同一用戶端對舊版僅替身測試資料的舊版備援（時期證明＋
+替身工具可列）。舊版面沿用 `mcp-sdk-interop.test.mjs`（v1.30.0）既有證據，
 #340 已重跑確認無回歸。
 
-Official conformance runner 評估：stable `@modelcontextprotocol/conformance@0.1.16`
-無任何 `2026-07-28` scenario；`0.2.0-alpha.11` 雖有 modern scenarios 但為
-prerelease 且無 auth passthrough（mandatory bearer 下全數 `AUTHENTICATION_FAILED`，
-已實測）、tool-call scenarios 綁定 fixture tools、capability scenarios 針對未宣告
-能力——故不採為 gate，modern external evidence 由 v2-client harness 持有；stable
-runner 出 modern scenarios＋auth 支援後重評。附帶觀察：transport-error envelope 的
-`"id": null` 被 runner wire-schema check 標記（pre-existing，非 verdict blocker）。
+Official conformance 執行器評估：穩定 `@modelcontextprotocol/conformance@0.1.16`
+無任何 `2026-07-28` 情境；`0.2.0-alpha.11` 雖有現代情境但為
+prerelease 且無驗證 passthrough（強制 bearer 下全數 `AUTHENTICATION_FAILED`，
+已實測）、工具呼叫情境綁定測試資料工具、能力情境針對未宣告
+能力——故不採為關卡，現代外部證據由 v2-用戶端測試架構持有；穩定
+執行器出現代情境＋驗證支援後重評。附帶觀察：傳輸錯誤封裝的
+`"id": null` 被執行器傳輸層結構描述檢查標記（pre-existing，非 verdict blocker）。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 MCP_SMOKE_URL=http://127.0.0.1:8765/api/mcp MCP_SMOKE_TOKEN=<token> MCP_V2_SDK_PATH=<pinned v2 install>/node_modules node --test src/test/js/mcp-modern-interop.test.mjs
@@ -1557,41 +1541,41 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Governed repair ingress 測試責任（#384）
+## 受治理修復進入測試責任（#384）
 
-Repair 是 finding 經人類明確動作進入既有治理主幹的唯一合法路徑（finding 本身不是
-authorization token）。Contract 要點：
+修復是診斷項目經人類明確動作進入既有治理主幹的唯一合法路徑（診斷項目本身不是
+authorization token）。契約要點：
 
-- Eligibility 唯一 authority 為 backend（`VaultRepairService`）：v1 僅
-  `CANONICAL_CONTENT_INVALID`＋resolvable governed lineage（origin proposal
-  reviewable、action CREATE|MERGE、evidence 非空、origin data 經真實 converter
-  dry-run 可渲染、target 對 `hashActiveVaultFile` 可讀——missing/symlink/非一般檔
-  typed 拒絕 `TARGET_NOT_READABLE`，不產生死提案）可修；其餘 code typed 拒絕
- （ambiguous／semantic／unreadable／duplicate／no-lineage）；Unicode normalization
+- 合格性唯一權威來源為後端（`VaultRepairService`）：v1 僅
+  `CANONICAL_CONTENT_INVALID`＋resolvable governed 血緣（來源提案
+  reviewable、action CREATE|MERGE、證據非空、來源資料經真實 converter
+  dry-執行可渲染、目標對 `hashActiveVaultFile` 可讀——缺失/symlink/非一般檔
+  型別化拒絕 `TARGET_NOT_READABLE`，不產生死提案）可修；其餘程式碼型別化拒絕
+ （ambiguous／語意／unreadable／重複／no-血緣）；Unicode 正規化
   不在 eligible 之列（#380 另開 Issue，不偷渡）。
-- Command 只收 canonical `knowledgeId`：mutation 當下重驗 workspace、page row、
-  re-lint finding（同一 identity 存在當前 `CANONICAL_CONTENT_INVALID` finding）、
-  lineage；plan 與 dedup hash 由當下 finding detail 重建（failure class 改變時以新
-  detail 產生新 plan 供完整 diff 審視，不重播舊狀態）；無任何 finding→409
-  `REPAIR_FINDING_STALE`、ineligible→422 `REPAIR_NOT_ELIGIBLE`、foreign／unknown→
-  404 `WIKI_PAGE_NOT_FOUND`（不洩漏存在性）；client detail／path／text 不作 authority。
-- Restore 語意：normalized data 為 origin 拷貝（render 與 origin 同 deterministic
-  保證），human 在 Preview／Diff 看到 current-file vs regenerated 完整差異；
-  draft baseline pin 實際 drifted bytes（`planWriteRepair` 專屬 file-hash snapshot，
-  strict MERGE 路徑不動——`rejectsMergeHashMismatch` 回歸鎖定）；publish 樂觀鎖、
-  idempotency、no-auto-publish 維持既有語意。
-- Idempotency：`(workspace, dedup_hash)` partial unique index（V31 建立採 V30
-  rebuild 模式；jOOQ 無新 column 故 codegen 不變）＋lost-race 回 winner；
-  REJECTED proposal 不佔用 index（V32：index predicate 加 `status != 'REJECTED'`），
-  被拒修復可重新提案為新 REVIEW proposal；Browser double-submit guard。
-- V31/V32 migration test 鎖定 rebuild preserve（proposal／evidence／draft／
-  publish_operation／publish_attempt rows、兩套 partial index 共存且 disjoint、
-  CHECK 拒絕未知 kind、REJECTED 後同 hash 可重插）。
-- Browser（`quality-ui.js`）：repair 按鈕只讀 backend `repairEligible`（靜態斷言無
-  code matrix、POST 唯一且 body 僅 knowledgeId）；double-submit guard；201／200
-  duplicate／409／422 typed 提示＋重讀 authoritative findings；無 innerHTML。
+- 指令只收權威 `knowledgeId`：變更當下重驗工作區、頁面列、
+  re-lint 診斷項目（同一身分存在當前 `CANONICAL_CONTENT_INVALID` 診斷項目）、
+  血緣；計畫與 去重 雜湊由當下診斷項目細節重建（失敗類別改變時以新
+  細節產生新計畫供完整差異審視，不重播舊狀態）；無任何診斷項目→409
+  `REPAIR_FINDING_STALE`、不合格→422 `REPAIR_NOT_ELIGIBLE`、外部／未知→
+  404 `WIKI_PAGE_NOT_FOUND`（不洩漏存在性）；用戶端細節／路徑／文字不作權威來源。
+- 還原語意：normalized 資料為來源拷貝（呈現 與來源同確定性
+  保證），人類在預覽／差異看到目前-file vs regenerated 完整差異；
+  草稿基準固定實際 drifted 位元組（`planWriteRepair` 專屬 file-雜湊快照，
+  嚴格 MERGE 路徑不動——`rejectsMergeHashMismatch` 回歸鎖定）；發布樂觀鎖、
+  idempotency、no-auto-發布維持既有語意。
+- Idempotency：`(workspace, 去重_hash)` 部分 unique 索引（V31 建立採 V30
+  重建模式；jOOQ 無新 column 故 codegen 不變）＋lost-競態回勝出者；
+  REJECTED 提案不佔用索引（V32：索引 predicate 加 `status != 'REJECTED'`），
+  被拒修復可重新提案為新 REVIEW 提案；Browser 重複提交防護。
+- V31/V32 遷移測試鎖定重建 preserve（提案／證據／草稿／
+  `publish_operation`／`publish_attempt` 列、兩套部分索引共存且 不相交、
+  CHECK 拒絕未知種類、REJECTED 後同雜湊可重插）。
+- Browser（`quality-ui.js`）：修復按鈕只讀後端 `repairEligible`（靜態斷言無
+  程式碼矩陣、POST 唯一且本體僅 knowledgeId）；重複提交防護；201／200
+  重複／409／422 型別化提示＋重讀權威 findings；無 innerHTML。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='RepairProposalIngressIntegrationTest,RepairProposalMigrationTest,VaultLintApiIntegrationTest,WikiDraftApiIntegrationTest,AskProposalIngressIntegrationTest' test -Pintegration
@@ -1602,78 +1586,78 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Query transformation recall evaluation 測試責任（#390）
+## 查詢轉換召回評測測試責任（#390）
 
-Query-side semantic transformation（rewriting／multi-query／HyDE）先採 benchmark-first
-evaluation；#390 本身不修改 production、不新增 public retrieval mode，決策門檻為
-GO TO ADOPTION ISSUE / CONDITIONAL GO / NO-GO / DEFER（完整方法論、結果與 adoption contract
-見 `docs/development/issue-390-query-transformation-evaluation.md`）。Contract 要點：
+查詢側語意轉換（rewriting／多查詢／HyDE）先採基準測試第一
+評測；#390 本身不修改正式環境、不新增公開檢索模式，決策門檻為
+GO TO ADOPTION ISSUE / CONDITIONAL GO / NO-GO / DEFER（完整方法論、結果與採用契約
+見 `docs/development/issue-390-query-transformation-evaluation.md`）。契約要點：
 
-- **Scope proof（source-level 鎖定）**：#401 adoption 後，
-  `rag.QueryTransformationScopeBoundaryTest`（unit）斷言 `AskService` 的 stage 順序固定為
-  retrieve(question 原樣) → bounded query transformation → rerank → context projection；
-  transformation 必須透過 application-owned shared service，且不得新增 public retrieval mode、
-  persistence 或 canonical mutation。#129 `cjk-bigram-v1` 仍是 provider-free deterministic lexical
-  projection，不能與 semantic rewrite 混稱。
-- **Corpus／fixtures**：`rag.QueryTransformationEvaluationCorpusV1`
-  （`query-transformation-evaluation-corpus-v1`）逐字重用 #316 corpus 的 16 pages 與 15
-  queries，另加 `multi-intent`／`no-evidence` query shapes；rewrite fixtures
-  （`query-rewrite-fixtures-v1`）為 evaluation-only 擬真模擬（protected 候選／alt 措辭／
-  unprotected probe），方法論與 per-rewrite token-overlap audit 在報告發布以供 bias 審查。
-- **量測分離**：`rag.QueryTransformationEvaluationIntegrationTest`（integration）在
-  production-equivalent retrieval stack（真 FTS＋deterministic embeddings＋真 ArcadeDB
-  lifecycle＋production fusion/budget/authority）上量測 ORIGINAL_QUERY vs SINGLE_REWRITE vs
-  unprotected probe（unlock 後含 bounded multi-query）：candidate-generation pool recall（經
-  production `RetrievalInspectionCollector`，per-channel）與 fused-window recall@8/MRR
-  分開呈現；rerank 為 reorder-only 且 candidate 中立，刻意不重套。
-- **Typed miss taxonomy**：`AUTHORITY_CURRENTNESS_REJECTION`／`FUSION_BUDGET_CROWDOUT`／
+- **範圍證明（來源層鎖定）**：#401 採用後，
+  `rag.QueryTransformationScopeBoundaryTest`（單元）斷言 `AskService` 的 stage 順序固定為
+  檢索(question 原樣) → 有界查詢轉換 → 重新排序 → 上下文投影；
+  轉換必須透過由應用程式持有共用服務，且不得新增公開檢索模式、
+  持久化或權威內容變更。#129 `cjk-bigram-v1` 仍是不需服務提供者確定性詞彙
+  投影，不能與語意改寫混稱。
+- **語料／測試資料**：`rag.QueryTransformationEvaluationCorpusV1`
+  （`query-transformation-evaluation-corpus-v1`）逐字重用 #316 語料的 16 pages 與 15
+  queries，另加 `multi-intent`／`no-evidence` 查詢 形狀；改寫測試資料
+  （`query-rewrite-fixtures-v1`）為僅供評測擬真模擬（受保護候選／alt 措辭／
+  unprotected 探針），方法論與 per-改寫 token-overlap 稽核在報告發布以供 bias 審查。
+- **量測分離**：`rag.QueryTransformationEvaluationIntegrationTest`（整合）在
+  與正式環境等價檢索堆疊（真 FTS＋確定性 embeddings＋真 ArcadeDB
+  生命週期＋正式環境融合/預算/權威來源）上量測 ORIGINAL_QUERY vs SINGLE_REWRITE vs
+  unprotected 探針（unlock 後含有界多查詢）：候選項世代池召回（經
+  正式環境 `RetrievalInspectionCollector`，逐通道）與融合後窗口召回@8/MRR
+  分開呈現；重新排序為重新排序僅且候選項中立，刻意不重套。
+- **型別化未命中分類法**：`AUTHORITY_CURRENTNESS_REJECTION`／`FUSION_BUDGET_CROWDOUT`／
   `GRAPH_ONLY_REACHABILITY`／`CANDIDATE_GENERATION_LEXICAL_WORDING_MISMATCH`／
-  `..._SEMANTIC_PARAPHRASE_MISMATCH`／`BACKEND_UNAVAILABLE_CONTRIBUTION`（diagnostics 顯示
-  modality unavailable 時強制附加）；authority rejection 與 no-evidence 不得歸因 query
-  mismatch。
-- **Blocking gates**：forbidden（stale/foreign/deleted）identity 不得進入任何 variant 的
-  post-qualification evidence；所有 surfaced identity 屬 canonical universe（foreign 連 pool
-  都不得出現）；protected candidate 的 EXACT_TOKEN／graph-added retention；original query
-  永遠是第一個 retrieval input；fan-out ≤ 3 hard cap；四個 fallback scenario
-  （provider unavailable／malformed／duplicate／over-limit）typed fallback 且與
-  original-query 行為逐 identity 一致（不得誤譯 `INSUFFICIENT_EVIDENCE`）；兩次完整 pass
-  逐 identity 可重現。Backend-degradation scenario（移除 embedding projection）驗證 miss
-  歸因不把 backend 問題誤歸因 wording。
-- **Unlock ladder**：`MULTI_QUERY_BOUNDED` 僅在 SINGLE_REWRITE 有可重現 recall 增益
-  （pool 或 window）且零 violation 時量測；HyDE 於 deterministic core 鎖定（fixture
-  pseudo-document 必然 corpus-crafted，需 live-provider controlled measurement）。
-- **判定語意**：pool 無增益但存在可重現 fused-window recall recovery（本輪：`property-token`
-  0→1.0 recall@8，wording-mismatch 觸發的 crowd-out 經 protected rewrite 的 lexical 命中
-  恢復）→ **CONDITIONAL GO**；unprotected probe 同步證實 exact-token protection 為
-  adoption 硬性要件。adoption 須另開 Issue：versioned policy、typed applicability/no-op、
-  exact-token protection、hard fan-out、#323/#310 egress disclosure、Retrieval Inspector
-  可觀察但非 control plane、original query 可追溯、default 切換前重跑品質 gate＋live
-  measurement＋provider-free fusion-side levers 的 cost 比較。
+  `..._SEMANTIC_PARAPHRASE_MISMATCH`／`BACKEND_UNAVAILABLE_CONTRIBUTION`（診斷顯示
+  模態不可用時強制附加）；權威來源拒絕與 no-證據不得歸因查詢
+  不符。
+- **阻擋性關卡**：禁止（過期/外部/已刪除）身分不得進入任何 variant 的
+  post-資格判定證據；所有 surfaced 身分屬權威全集（外部連池
+  都不得出現）；受保護候選項的 EXACT_TOKEN／圖譜新增保留；原始查詢
+  永遠是第一個檢索輸入；扇出 ≤ 3 硬上限；四個備援情境
+  （服務提供者不可用／格式錯誤／重複／over-limit）型別化備援且與
+  原始查詢行為逐身分一致（不得誤譯 `INSUFFICIENT_EVIDENCE`）；兩次完整通過
+  逐身分可重現。後端降級情境（移除向量嵌入投影）驗證未命中
+  歸因不把後端問題誤歸因 wording。
+- **Unlock ladder**：`MULTI_QUERY_BOUNDED` 僅在 SINGLE_REWRITE 有可重現召回增益
+  （池或窗口）且零違規時量測；HyDE 於確定性 core 鎖定（測試資料
+  pseudo-文件必然語料-crafted，需即時服務提供者 controlled 量測）。
+- **判定語意**：池無增益但存在可重現融合後窗口召回復原（本輪：`property-token`
+  0→1.0 召回@8，wording-不符觸發的 擠出 經受保護改寫的詞彙命中
+  恢復）→ **CONDITIONAL GO**；unprotected 探針同步證實精確詞元保護為
+  採用硬性要件。採用須另開 Issue：版本化政策、型別化適用性/no-op、
+  精確詞元保護、硬性扇出、#323/#310 外傳揭露、檢索檢視器
+  可觀察但非控制層、原始查詢可追溯、預設切換前重跑品質關卡＋即時
+  量測＋不需服務提供者融合側 槓桿s 的成本比較。
 - **報告**：`target/quality-reports/query-transformation-evaluation-v1.{json,md}`
-  （git-ignored runtime evidence）；決策與理由記錄於報告與 issue 文件。
+  （被 Git 忽略執行期證據）；決策與理由記錄於報告與 issue 文件。
 
-## Query transformation production adoption 測試責任（#401）
+## 查詢轉換正式環境採用測試責任（#401）
 
-#401 只建立 disabled-by-default 的 production seam；enabled candidate 是
-`query-transform-single-rewrite-v1`，rollback target 是 `query-transform-disabled-v1`，完整 contract 與
-default 切換 gate 見 `docs/development/issue-401-query-transformation-production-adoption.md`。
+#401 只建立預設停用的正式環境接縫；已啟用候選項是
+`query-transform-single-rewrite-v1`，回復目標是 `query-transform-disabled-v1`，完整契約與
+預設切換關卡見 `docs/development/issue-401-query-transformation-production-adoption.md`。
 
-- `ai.query.QueryTransformationPolicyRegistryTest`：version selection、unknown／blank／duplicate fail-fast，
-  rollback 不依賴 projection rebuild。
-- `ai.query.QueryTransformationServiceTest`：strict lexical miss／crowd-out applicability、original-first、
-  fan-out ≤2、protected exact token、NFC／code-point／projected-term bounds、typed fallback、workspace／
-  stable identity／budget authority及 provider usage。
-- `ai.query.provider.openai.OpenAiCompatibleQueryRewriteClientTest`：configuration／transport timeout、
-  request payload、bounded structured response、usage、interrupt 與 safe failure mapping；CI 不使用 live provider。
-- `rag.RetrievalInspectorServiceTest`、`mcp.McpAdapterParityTest`：Inspector 重用 production service，
-  original／rewrite per-input observation 與 REST/MCP additive parity；Inspector 不是 control plane。
-- `system.ProviderEgressIntegrationTest`、`ai.provider.ProviderEgressServiceTest`、Ask／Inspector JS tests：
-  #323 configuration disclosure、#310 execution metadata與 safe DOM rendering。
+- `ai.query.QueryTransformationPolicyRegistryTest`：版本選取、未知／空白／重複快速失敗，
+  回復不依賴投影重建。
+- `ai.query.QueryTransformationServiceTest`：嚴格詞彙未命中／擠出 適用性、原始第一、
+  扇出 ≤2、受保護精確 token、NFC／碼點／投影詞彙 界限、型別化備援、工作區／
+  穩定身分／預算權威來源及服務提供者用量。
+- `ai.query.provider.openai.OpenAiCompatibleQueryRewriteClientTest`：設定／傳輸逾時、
+  請求承載內容、有界結構化回應、用量、中斷 與安全失敗對應；CI 不使用即時服務提供者。
+- `rag.RetrievalInspectorServiceTest`、`mcp.McpAdapterParityTest`：檢視器重用正式環境服務，
+  原始／改寫 逐輸入觀察與 REST/MCP 新增式一致性；檢視器不是控制層。
+- `system.ProviderEgressIntegrationTest`、`ai.provider.ProviderEgressServiceTest`、提問／檢視器 JS 測試：
+  #323 設定揭露、#310 執行中繼資料與安全 DOM 呈現。
 
-任何 default 切換前必須重跑 #390、#272／#280／#316、完成 live-provider controlled measurement，
-Ask context shape 改變時另重跑 #308；這些是 release decision evidence，不納入無 credential 的 CI。
+任何預設切換前必須重跑 #390、#272／#280／#316、完成即時服務提供者 controlled 量測，
+提問上下文形狀改變時另重跑 #308；這些是發布決策證據，不納入無憑證的 CI。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='QueryTransformationScopeBoundaryTest,QueryTransformationEvaluationIntegrationTest' test
@@ -1683,33 +1667,33 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Query transformation release decision 測試責任（#408）
+## 查詢轉換發布決策測試責任（#408）
 
-#408 只做 release decision（`CONDITIONAL GO / KEEP DISABLED`），不切換 production
-default、不新增 public retrieval mode。完整 procedure、re-gate evidence、三臂比較與
-decision 見 `docs/development/issue-408-query-transformation-release-decision.md`（本節只定義
-executable ownership，不另立相異規則）。
+#408 只做發布決策（`CONDITIONAL GO / KEEP DISABLED`），不切換正式環境
+預設、不新增公開檢索模式。完整程序、re-關卡證據、三臂比較與
+決策見 `docs/development/issue-408-query-transformation-release-decision.md`（本節只定義
+可執行歸屬，不另立相異規則）。
 
-- `ai.query.QueryRewriteLiveMeasurementProcedureTest`（unit tier）：`query-rewrite-live-
-  measurement-v1` 的 executable contract——procedure version 形狀、`UNAVAILABLE` 不得零填充、
-  `AVAILABLE` 至少一 counter、disabled provider fail-closed 無 egress、exact-token blocking
-  （無第二次 retrieval）、`DiagnosticRedaction`＋`ProviderEndpointSecurityPolicy` 一致性。
-  CI 永不使用 live provider／network／key。
-- `rag.QueryTransformationReleaseComparisonIntegrationTest`（integration tier）：同一
-  corpus（`query-transformation-evaluation-corpus-v1`）三臂比較——`BASELINE_ORIGINAL_K8`
- （k=8 零 egress）、`SINGLE_REWRITE_K8`（protected fixture、original-first、fan-out ≤2、
-  k=8）、`PROVIDER_FREE_WINDOW_12`（evaluation-only bounded k=12、零 egress、單 input、
-  不改 production budget）。Blocking gates：forbidden／canonical／foreign、original-first、
-  fan-out、exact-token／graph-added retention、window-12 零 egress 形狀、兩次 pass 可重現；
-  per-query deltas 與 noise／code-point 成本並呈，不以 aggregate 掩蓋 query-class regression。
-  Report 寫出 `target/quality-reports/query-transformation-release-comparison-v1.{json,md}`
- （git-ignored runtime evidence）。
+- `ai.query.QueryRewriteLiveMeasurementProcedureTest`（單元層）：`query-rewrite-live-
+  measurement-v1` 的 executable 契約——procedure 版本形狀、`UNAVAILABLE` 不得零填充、
+  `AVAILABLE` 至少一 counter、停用服務提供者失敗時關閉無外傳、精確詞元阻擋性
+  （無第二次檢索）、`DiagnosticRedaction`＋`ProviderEndpointSecurityPolicy` 一致性。
+  CI 永不使用即時服務提供者／網路／金鑰。
+- `rag.QueryTransformationReleaseComparisonIntegrationTest`（整合層）：同一
+  語料（`query-transformation-evaluation-corpus-v1`）三臂比較——`BASELINE_ORIGINAL_K8`
+ （k=8 零外傳）、`SINGLE_REWRITE_K8`（受保護測試資料、原始第一、扇出 ≤2、
+  k=8）、`PROVIDER_FREE_WINDOW_12`（僅供評測有界 k=12、零外傳、單輸入、
+  不改正式環境預算）。阻擋性關卡：禁止／權威／外部、原始第一、
+  扇出、精確詞元／圖譜新增保留、窗口-12 零外傳形狀、兩次通過可重現；
+  逐查詢 deltas 與雜訊／碼點成本並呈，不以彙總掩蓋查詢類別迴歸。
+  報告寫出 `target/quality-reports/query-transformation-release-comparison-v1.{json,md}`
+ （被 Git 忽略執行期證據）。
 
-Live provider 欄位（token usage、rewrite latency、end-to-end delta、timeout／rate-limit
-分布、真實 rewrite 品質）在無 configured provider 時一律 typed `UNAVAILABLE`，不得偽造；
-`GO TO DEFAULT ENABLEMENT` 必須有 live evidence，否則只能 `KEEP DISABLED`。
+即時服務提供者欄位（token 用量、改寫延遲、端到端 差異、逾時／rate-limit
+分布、真實改寫品質）在無 configured 服務提供者時一律型別化 `UNAVAILABLE`，不得偽造；
+`GO TO DEFAULT ENABLEMENT` 必須有即時證據，否則只能 `KEEP DISABLED`。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='QueryRewriteLiveMeasurementProcedureTest' test -Pfast
@@ -1721,27 +1705,27 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Remote Personal Deployment baseline guard 測試責任（#393）
+## 遠端個人部署基準防護測試責任（#393）
 
-#393 為 architecture／threat-model／decision-gate evaluation（CONDITIONAL GO），不修改
-production、不新增 public mode、不改 bind default。完整盤點、threat model、四模式決策與
-Security＋Operations adoption contracts 見
+#393 為架構／威脅模型／決策關卡評測（CONDITIONAL GO），不修改
+正式環境、不新增公開模式、不改綁定預設。完整盤點、threat 模型、四模式決策與
+安全＋操作採用 contracts 見
 `docs/development/issue-393-remote-personal-deployment-evaluation.md`（本節只定義
-executable ownership，不另立相異規則）。
+可執行歸屬，不另立相異規則）。
 
-- `web.RemotePersonalDeploymentBaselineGuardTest`（unit tier，source-level tripwire；
-  #417 已按本節預告改寫為 adoption contract）：`application.yml` 維持
+- `web.RemotePersonalDeploymentBaselineGuardTest`（單元層，來源層 tripwire；
+  #417 已按本節預告改寫為採用契約）：`application.yml` 維持
   `address: 127.0.0.1` 且無 `0.0.0.0`；`src/main/java` 無
   `SecurityFilterChain`／`EnableWebSecurity`／`ForwardedHeaderFilter`／
-  `CorsConfiguration`／`PreAuthorize`（owner boundary 維持 application-owned，
-  不引入 framework security chain）；`web/security/` 無 tenant／organization／
-  role 概念（single-user，無 multi-user schema）；owner auth 預設關閉
-  （`OWNER_AUTH_ENABLED:false`，local-only 不變）；`"Origin"` 檢查只存在 mcp
-  package 與 `web/security/` owner boundary（`/api/v1` 的 Origin/CSRF 缺口由
-  #417 對 owner surface 關閉）。任何改變 bind、放寬 boundary 或在別處新增
-  Origin 檢查的 PR 必須同步更新本 guard 與 #393 evaluation，不得靜默刪除。
+  `CorsConfiguration`／`PreAuthorize`（擁有者邊界維持由應用程式持有，
+  不引入 框架work 安全鏈）；`web/security/` 無 tenant／organization／
+  role 概念（單一-user，無多-user 結構描述）；擁有者驗證預設關閉
+  （`OWNER_AUTH_ENABLED:false`，僅本機不變）；`"Origin"` 檢查只存在 mcp
+  套件與 `web/security/` 擁有者邊界（`/api/v1` 的 Origin/CSRF 缺口由
+  #417 對持有者介面關閉）。任何改變綁定、放寬邊界或在別處新增
+  來源檢查的 PR 必須同步更新本防護與 #393 評測，不得靜默刪除。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='RemotePersonalDeploymentBaselineGuardTest' test -Pfast
@@ -1749,105 +1733,105 @@ mvn test -Pfast
 git diff --check
 ```
 
-## Remote deployment operations 測試責任（#418）
+## 遠端部署操作測試責任（#418）
 
-#418 為 Operations adoption（Mode 1 private-ingress → host-local forwarder →
-loopback 的 SUPPORTED 升格；Mode 2 維持 CANDIDATE；Mode 3 維持 REJECT），不新增
-domain authority、storage authority、backup package/endpoint、migration 或
-multi-user/HA 範圍。完整 topology、packaging decision、persistence map、
-backup/restore 與 operability contract 見
+#418 為操作採用（模式 1 私人進入 → 主機本機轉送器 →
+loopback 的SUPPORTED升格；模式 2 維持 CANDIDATE；模式 3 維持 REJECT），不新增
+領域權威來源、儲存 權威來源、備份套件/端點、遷移或
+多-user/HA 範圍。完整 topology、packaging 決策、持久化 map、
+備份/還原與 operability 契約見
 `docs/development/issue-418-remote-deployment-operations.md`（本節只定義
-executable ownership，不另立相異規則）。
+可執行歸屬，不另立相異規則）。
 
 - `system.DeploymentPropertiesTest`、`system.DeploymentProfileValidatorTest`
- （unit）：`app.deployment` default 維持 local-only baseline；backend bind 非
-  loopback、wildcard forwarder、非 loopback target、多實例、local-only 帶
-  forwarder scope、私有 ingress 無 scope 或無 owner auth 全 fail-fast；驗證可
-  重複執行（restart 語意）。
-- `system.BrowserOriginPolicyTest`（unit，#422）：canonical browser origin 語法
-  authority——`http`/`https`＋explicit effective port＋lowercase canonical；
-  userinfo／path／query／fragment／不支援 scheme／wildcard／空白全 fail-fast；
-  loopback 與 IP-literal 判定供 validator 的 remote／DNS 分流。
-- `system.DeploymentProfileValidatorTest`（unit，#422 擴充，#423 hardened）：
-  PRIVATE_INGRESS 需 canonical browser origin（缺即 fail）＋非 loopback＋
-  `host:port` forwarder scope＋owner auth＋**versioned password verifier**
-  （legacy hash 只許 LOCAL_ONLY，remote 即 fail）＋proxy trust 需 peer
-  allowlist＋allowlists 接受 ingress＋
-  forwarder 暴露 ingress port（IP-literal 另需位址一致）＋cookie transport 與
-  scheme 相容（https 需 Secure／http 需 explicit private-tunnel non-Secure）；
-  LOCAL_ONLY 帶 browser origin 即 fail；REVERSE_PROXY 宣告的 origin 同驗；
-  十字覆蓋 wrong／malformed 全 fail-closed 且訊息不回顯值。
+ （單元）：`app.deployment` 預設維持僅本機基準；後端綁定非
+  loopback、萬用字元轉送器、非 loopback 目標、多實例、僅本機帶
+  轉送器範圍、私有進入無範圍或無擁有者驗證全快速失敗；驗證可
+  重複執行（重新啟動語意）。
+- `system.BrowserOriginPolicyTest`（單元，#422）：權威 browser 來源語法
+  權威來源——`http`/`https`＋明確有效介面埠＋lowercase 權威；
+  userinfo／路徑／查詢／片段／不支援 scheme／萬用字元／空白全快速失敗；
+  loopback 與 IP-字面判定供驗證器的遠端／DNS 分流。
+- `system.DeploymentProfileValidatorTest`（單元，#422 擴充，#423 hardened）：
+  PRIVATE_INGRESS需權威 browser 來源（缺即失敗）＋非 loopback＋
+  `host:port` 轉送器範圍＋擁有者驗證＋**版本化密碼驗證器**
+  （舊版雜湊只許LOCAL_ONLY，遠端即失敗）＋代理信任需對等端
+  允許清單＋allowlists 接受進入＋
+  轉送器暴露進入介面埠（IP-字面另需位址一致）＋cookie 傳輸與
+  scheme 相容（https 需 Secure／http 需明確私人-tunnel non-Secure）；
+  LOCAL_ONLY帶 browser 來源即失敗；REVERSE_PROXY 宣告的來源同驗；
+  十字覆蓋錯誤／格式錯誤全失敗時關閉且訊息不回顯值。
 - `system.PersistentStateClassifierTest`、`system.BackupConsistencyPolicyTest`
- （unit）：authoritative（vault／archive／knowledge.db／workspace-state／
-  deployment-config）vs rebuildable（FTS5／vector／graph／cache／logs／temp）；
-  未知 kind fail-closed；DB-only、檔案-only、derived-only、含 secret、未做 WAL
-  checkpoint 全判 incomplete；partial／corrupt restore 全 fail-closed；理由維持
-  operator-safe。
-- `system.DeploymentReadinessServiceTest`（unit）：LOCAL_ONLY 與 validated
-  PRIVATE_INGRESS 回 SUPPORTED、REVERSE_PROXY_CANDIDATE 永遠 CANDIDATE、缺
-  browser origin／cookie mismatch／localhost-only allowlist／**legacy hash
-  remote** 的 PRIVATE_INGRESS 回 NOT_READY 而不拋出（#422 fail-safe＋#423）；
-  projection 無 secret／path／RID／provider material。
-- `system.DeploymentOperationsGuardTest`（unit，source-level）：`deploy/` 無
-  wildcard bind、forwarder 範例皆指 loopback backend、container 鎖 Java 21 +
-  non-root + 單一實例、無 backup package/endpoint、無 PostgreSQL／Kubernetes／
+ （單元）：權威（vault／封存／知識.db／工作區狀態／
+  部署設定）vs 可重建（FTS5／向量／圖譜／快取／logs／暫時）；
+  未知種類失敗時關閉；DB-僅、檔案僅、衍生僅、含祕密、未做 WAL
+  checkpoint 全判 incomplete；部分／損壞還原全失敗時關閉；理由維持
+  對操作者安全。
+- `system.DeploymentReadinessServiceTest`（單元）：LOCAL_ONLY與已驗證
+  PRIVATE_INGRESS回SUPPORTED、REVERSE_PROXY_CANDIDATE永遠 CANDIDATE、缺
+  browser 來源／cookie 不符／localhost-僅允許清單／**舊版雜湊
+  遠端** 的PRIVATE_INGRESS回 NOT_READY而不拋出（#422 失敗安全＋#423）；
+  投影無祕密／路徑／RID／服務提供者 材料。
+- `system.DeploymentOperationsGuardTest`（單元，來源層）：`deploy/` 無
+  萬用字元綁定、轉送器範例皆指 loopback 後端、container 鎖 Java 21 +
+  non-根目錄 + 單一實例、無備份套件/端點、無 PostgreSQL／Kubernetes／
   HA 語彙。
-- `system.DeploymentApiContractTest`（contract，`@WebMvcTest`）：
-  `GET /api/v1/system/deployment` 走 `{"data": ...}` envelope，SUPPORTED 與
-  CANDIDATE 同形，body 無 secret／path／backend identity。
-- `system.DeploymentReadinessIntegrationTest`（integration）：default 配置回
-  LOCAL_ONLY + SUPPORTED + loopback bind。
-- `system.DeploymentPrivateIngressIntegrationTest`（integration）：Mode 1 配置 +
-  owner boundary 下 deployment surface 回 SUPPORTED，未登入讀取 401 fail-closed；
-  線上值一律用真正 remote Host／Origin（#422，不再以 localhost 冒充），另含
-  wrong Host／wrong Origin fail-closed。
-- `system.DeploymentBrowserTransportIntegrationTest`（integration，#422 §E）：
-  真實 TCP forwarder socket＋raw-socket HTTP client 走 production filter chain，
-  用真正 remote Host／Origin 完成 login → session cookie（http profile 斷言
-  HttpOnly＋SameSite=Lax＋無 Secure）→ authenticated deployment GET
-  （SUPPORTED）＋重建後仍成立；wrong Host／Origin／password／無 session／
-  cookie-mutation 無 Origin 全 fail-closed；backend 綁定位址維持 loopback。
-  MockMvc-only 不得作為 SUPPORTED 的唯一 transport evidence。
-- `system.DeploymentNegativeExposureIntegrationTest`（integration）：
-  loopback-bound listener 即 loopback-only 的 socket 語意，wildcard backend 與
-  wildcard forwarder 被拒且拒絕可重複（restart 仍成立）。
-- `system.BackupRestoreSmokeIntegrationTest`（integration）：真實 WAL SQLite 檔
-  + canonical 檔案走完 backup → restore → reopen（canonical row 仍在）+
-  Flyway history 存在；partial／corrupt／derived-only 全 fail-closed。
+- `system.DeploymentApiContractTest`（契約，`@WebMvcTest`）：
+  `GET /api/v1/system/deployment` 走 `{"data": ...}` 封裝，SUPPORTED與
+  CANDIDATE 同形，本體無祕密／路徑／後端身分。
+- `system.DeploymentReadinessIntegrationTest`（整合）：預設配置回
+  LOCAL_ONLY + SUPPORTED + loopback 綁定。
+- `system.DeploymentPrivateIngressIntegrationTest`（整合）：模式 1 配置 +
+  擁有者邊界下部署介面回SUPPORTED，未登入讀取 401 失敗時關閉；
+  線上值一律用真正遠端主機／來源（#422，不再以 localhost 冒充），另含
+  錯誤主機／錯誤來源失敗時關閉。
+- `system.DeploymentBrowserTransportIntegrationTest`（整合，#422 §E）：
+  真實 TCP 轉送器 socket＋原始-socket HTTP 用戶端走正式環境過濾鏈，
+  用真正遠端主機／來源完成 login → 工作階段 cookie（http profile 斷言
+  HttpOnly＋SameSite=Lax＋無 Secure）→ authenticated 部署 GET
+  （SUPPORTED）＋重建後仍成立；錯誤主機／來源／密碼／無工作階段／
+  cookie-變更無來源全失敗時關閉；後端綁定位址維持 loopback。
+  MockMvc-僅不得作為SUPPORTED的唯一傳輸證據。
+- `system.DeploymentNegativeExposureIntegrationTest`（整合）：
+  loopback-界限 listener 即僅本機迴路的 socket 語意，萬用字元後端與
+  萬用字元轉送器被拒且拒絕可重複（重新啟動仍成立）。
+- `system.BackupRestoreSmokeIntegrationTest`（整合）：真實 WAL SQLite 檔
+  + 權威檔案走完備份 → 還原 → reopen（權威列仍在）+
+  Flyway 歷史存在；部分／損壞／衍生僅全失敗時關閉。
 
-## Owner credential hardening 測試責任（#423）
+## 擁有者憑證強化測試責任（#423）
 
-#423 將 owner password verifier 從 unsalted SHA-256 升級為 versioned salted
-adaptive KDF（PBKDF2-HMAC-SHA256 dependency-free baseline），不建 multi-user
-schema。完整 algorithm decision、calibration、migration contract 見
-`docs/development/issue-423-owner-credential-kdf.md`（本節只定義 executable
-ownership，不另立相異規則）。
+#423 將擁有者密碼驗證器從未加鹽 SHA-256 升級為版本化加鹽
+adaptive KDF（PBKDF2-HMAC-SHA256 相依性-free 基準），不建多-user
+結構描述。完整 algorithm 決策、校準、遷移契約見
+`docs/development/issue-423-owner-credential-kdf.md`（本節只定義可執行
+歸屬，不另立相異規則）。
 
-- `web/security.OwnerPasswordVerifierTest`（unit）：production KDF 對共享向量
-  可驗（跨實作校對）；同 password 兩次產生不同 verifier 且皆可驗；salt／cost／
-  key 竄改、截斷、unknown scheme／version、範圍外 cost、legacy 64-hex 全
-  fail-closed 且訊息不回顯值；cost 下限拒近 fast-hash；超長輸入 fail-closed；
+- `web/security.OwnerPasswordVerifierTest`（單元）：正式環境 KDF 對共享向量
+  可驗（跨實作校對）；同密碼兩次產生不同驗證器且皆可驗；salt／成本／
+  金鑰竄改、截斷、未知 scheme／版本、範圍外成本、舊版 64-十六進位 全
+  失敗時關閉且訊息不回顯值；成本下限拒近快速雜湊；超長輸入失敗時關閉；
   format 無 plaintext。
-- `web/security.OwnerPasswordVerifierToolTest`（unit）：stdin 產生可驗
-  verifier（stdout 僅 verifier）；空 password／非法 iterations／`--password`
-  全 fail-closed 且 stdout 無殘留。
-- `web/security.OwnerSecurityPropertiesTest`（unit）：versioned verifier 通過、
-  legacy hash 為 bounded migration aid、雙配置 fail-fast、無 credential
-  fail-fast、malformed verifier fail-fast。
-- `web/security.OwnerSessionServiceTest`（unit）：hardened 驗證語意、legacy
-  migration aid 可驗、超長 fail-closed；session lifecycle 不因 KDF 退化。
+- `web/security.OwnerPasswordVerifierToolTest`（單元）：stdin 產生可驗
+  驗證器（stdout 僅驗證器）；空密碼／非法 iterations／`--password`
+  全失敗時關閉且 stdout 無殘留。
+- `web/security.OwnerSecurityPropertiesTest`（單元）：版本化驗證器通過、
+  舊版雜湊為有界遷移 aid、雙配置快速失敗、無憑證
+  快速失敗、格式錯誤驗證器快速失敗。
+- `web/security.OwnerSessionServiceTest`（單元）：hardened 驗證語意、舊版
+  遷移 aid 可驗、超長失敗時關閉；工作階段生命週期不因 KDF 退化。
 - `system.DeploymentProfileValidatorTest`、`system.DeploymentReadinessServiceTest`
-  （unit）：PRIVATE_INGRESS＋legacy 即 fail／NOT_READY；LOCAL_ONLY＋legacy 可
-  通過（migration aid）。
+  （單元）：PRIVATE_INGRESS＋舊版即失敗／NOT_READY；LOCAL_ONLY＋舊版可
+  通過（遷移 aid）。
 - `web/security.OwnerSecurityIntegrationTest`、
   `web/security.OwnerSecurityThrottleIntegrationTest`、
   `system.DeploymentPrivateIngressIntegrationTest`、
-  `system.DeploymentBrowserTransportIntegrationTest`（integration）：一律改用
-  hardened verifier（含 KDF 在 limiter 之後的 abuse 順序證據）。
-- `system.DeploymentOperationsGuardTest`（unit，source-level）：範例教
-  `OWNER_PASSWORD_VERIFIER=` 且不提供 legacy 啟用行。
+  `system.DeploymentBrowserTransportIntegrationTest`（整合）：一律改用
+  hardened 驗證器（含 KDF 在 limiter 之後的 abuse 順序證據）。
+- `system.DeploymentOperationsGuardTest`（單元，來源層）：範例教
+  `OWNER_PASSWORD_VERIFIER=` 且不提供舊版啟用行。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='OwnerPasswordVerifierTest,OwnerPasswordVerifierToolTest,OwnerSecurityPropertiesTest,OwnerSessionServiceTest,DeploymentProfileValidatorTest,DeploymentReadinessServiceTest,DeploymentOperationsGuardTest' test -Pfast
@@ -1858,24 +1842,24 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Architecture VoT anti-drift 測試責任（#424）
+## 架構真相來源防漂移測試責任（#424）
 
-#424 將 Architecture VoT 對齊 latest `main`（V34 normalization lineage、
-selected-Cf default、owner security、remote deployment current truth），並以
-executable guard 降低下一次 migration／controller／capability 新增後的 silent
-drift 機率。Current docs 繼續只是導航／解釋，不升格為 schema／API authority
-（mismatch 仍以 Flyway／Controllers／tests 為準）。Legacy 正文保持
+#424 將架構 VoT 對齊最新 `main`（V34 正規化血緣、
+選定-Cf 預設、持有者安全、遠端部署目前真相），並以
+可執行防護降低下一次遷移／控制器／能力新增後的默默
+漂移機率。目前 docs 繼續只是導航／解釋，不升格為結構描述／API 權威來源
+（不符仍以 Flyway／Controllers／測試為準）。舊版正文保持
 `HISTORICAL` 凍結。
 
-- `docs.ArchitectureVoTAntiDriftTest`（unit）：current 文件不得重建固定
-  migration 區間 truth、use-cases 不得把已完成的 Remote Deployment 留給 #393、
-  api／capability 導航須到達 owner session 與 deployment readiness、
-  normalization current 語意不得退回舊 baseline、Mode 2／direct bind 不得誤升格、
-  Issue lineage（#417／#422／#423）有效、legacy 快照保持 `HISTORICAL` 凍結。
-  本 guard 只讀文字不斷言 runtime；舊文件經反向驗證 6／7 紅（legacy 凍結項綠），
-  證明 drift 類別可被捕捉。
+- `docs.ArchitectureVoTAntiDriftTest`（單元）：目前文件不得重建固定
+  遷移區間真相、use-案例不得把已完成的遠端部署留給 #393、
+  api／能力導航須到達持有者工作階段與部署就緒狀態、
+  正規化目前語意不得退回舊基準、模式 2／直接綁定不得誤升格、
+  Issue 血緣（#417／#422／#423）有效、舊版快照保持 `HISTORICAL` 凍結。
+  本防護只讀文字不斷言執行期；舊文件經反向驗證 6／7 紅（舊版凍結項綠），
+  證明漂移類別可被捕捉。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='ArchitectureVoTAntiDriftTest' test -Pfast
@@ -1883,7 +1867,7 @@ mvn test -Pfast
 git diff --check
 ```
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='DeploymentPropertiesTest,BrowserOriginPolicyTest,DeploymentProfileValidatorTest,PersistentStateClassifierTest,BackupConsistencyPolicyTest,DeploymentReadinessServiceTest,DeploymentOperationsGuardTest,DeploymentApiContractTest' test -Pfast
@@ -1894,41 +1878,41 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Versioned golden-workspace product-journey acceptance 測試責任（#429）
+## 版本化黃金工作區產品旅程驗收測試責任（#429）
 
 `acceptance.ProductAcceptanceCorpusV1`（`product-acceptance-corpus-v1`）是版本級
-release-journey 的 fixture authority：UTF-8 Markdown／Tika-structured HTML／繁中／
-exact-token anchors，無私人資料與 secret；`ProductAcceptanceHarness` 經 public
-`/api/v1` 完成 workspace→ingest→extract→FTS/inspect/locator→grounded Ask→explicit
-Ask→Proposal→Draft→Review→Publish→Wiki read→Vault Lint→restart/currentness，
-user action 不得經 direct DB insert／vault write shortcut（由
-`ProductAcceptanceCorpusContractTest` 靜態邊界鎖定），async 等待一律 bounded
-polling（禁止 sleep-luck）。
+發布-journey 的測試資料權威來源：UTF-8 Markdown／Tika-結構化 HTML／繁中／
+精確詞元 anchors，無私人資料與祕密；`ProductAcceptanceHarness` 經公開
+`/api/v1` 完成工作區→ingest→抽取→FTS/inspect/定位器→有依據提問→明確
+提問→提案→草稿→審查→發布→Wiki 讀取→Vault Lint→重新啟動/現行性，
+使用者 action 不得經直接 DB 插入／vault 寫入 shortcut（由
+`ProductAcceptanceCorpusContractTest` 靜態邊界鎖定），async 等待一律有界
+polling（禁止 睡眠-luck）。
 
-- `ProductAcceptanceCorpusContractTest`（contract）：corpus 版本／shapes／privacy／
-  stub 向量 determinism／report redaction／harness 無 persistence 依賴。
-- `ProductAcceptanceBaselineJourneyIntegrationTest`（integration）：DEFINED_PORT
-  真實 loopback HTTP（RANDOM_PORT 違反 deployment fail-fast，故每類固定空閒埠＋
-  對齊 forwarder-target）、temp SQLite、production defaults；optional provider
-  disabled 保持 typed 503，不拖垮 baseline。
-- `ProductAcceptanceFullCapabilityJourneyIntegrationTest`（integration）：
-  deterministic loopback stub 經真正 production OpenAI-compatible transport seam
- （`JdkOpenAiCompatible*Transport` 實際執行，service 下方無 stub）完成 embedding
-  READY、graph rebuild READY、`HYBRID_GRAPH` ANSWERED 與完整治理鏈；sqlite-vec
-  缺席時 semantic KNN 為 typed SKIP 並阻止 release FULL-GO（絕不 fake-green）。
-- `ProductAcceptanceJarProcessIntegrationTest`（integration）：clean built JAR 子行程
-  ＋controlled restart（canonical／Flyway／readiness／citation currentness 不漂移）；
-  JAR 缺席時 prerequisite abort（SKIP 明示），release workflow 先 `mvn package`
+- `ProductAcceptanceCorpusContractTest`（契約）：語料版本／形狀／隱私／
+  替身向量確定性／報告遮蔽／測試架構無持久化依賴。
+- `ProductAcceptanceBaselineJourneyIntegrationTest`（整合）：DEFINED_PORT
+  真實 loopback HTTP（RANDOM_PORT 違反部署快速失敗，故每類固定空閒埠＋
+  對齊轉送器目標）、暫時 SQLite、正式環境 預設值；選用服務提供者
+  停用保持型別化 503，不拖垮基準。
+- `ProductAcceptanceFullCapabilityJourneyIntegrationTest`（整合）：
+  確定性 loopback 替身經真正正式環境 OpenAI-compatible 傳輸接縫
+ （`JdkOpenAiCompatible*Transport` 實際執行，服務下方無替身）完成向量嵌入
+  READY、圖譜重建 READY、`HYBRID_GRAPH` ANSWERED 與完整治理鏈；sqlite-vec
+  缺席時語意 KNN 為型別化 SKIP 並阻止發布 FULL-GO（絕不假-green）。
+- `ProductAcceptanceJarProcessIntegrationTest`（整合）：乾淨 built JAR 子行程
+  ＋controlled 重新啟動（權威／Flyway／就緒狀態／引用來源現行性不漂移）；
+  JAR 缺席時 prerequisite abort（SKIP 明示），發布工作流程先 `mvn package`
   再執行（`scripts/run-product-acceptance.sh`）。
-- `WikiDraftApiIntegrationTest` 新增 #429 acceptance finding 迴歸：pristine
-  workspace 首個 CONCEPT draft 會建立缺失的 `vault/concepts`（production 修正於
+- `WikiDraftApiIntegrationTest` 新增 #429 驗收診斷項目迴歸：pristine
+  工作區首個 CONCEPT 草稿會建立缺失的 `vault/concepts`（正式環境修正於
   `WikiDraftPersistenceService.createReadyDraft`，僅 CREATE_NEW、containment＋
-  symlink-safe），escaping symlink 仍 fail-closed 且不向外寫入。
+  symlink-安全），escaping symlink 仍失敗時關閉且不向外寫入。
 
-Report（`target/release-evidence/`，git-ignored）是 evidence 不是 authority，不含
-secret／raw provider payload／canonical 全文。
+報告（`target/release-evidence/`，被 Git 忽略）是證據不是權威來源，不含
+祕密／原始服務提供者承載內容／權威全文。
 
-受影響測試與完整 gate：
+受影響測試與完整關卡：
 
 ```bash
 mvn -Dtest='ProductAcceptanceCorpusContractTest' test -Pfast
@@ -1939,81 +1923,81 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## Release-candidate artifact / install / recovery 測試責任（#430)
+## 發布候選產物／安裝／復原測試責任（#430）
 
-`release.ReleaseCandidateContractTest`（unit／contract）是 release executable boundary 的
-靜態 guard：`pom.xml` 的 `project.build.outputTimestamp` pin、Maven-version 唯一 truth
-（無第二份 version 常數；`--expected-version` 僅 fail-closed 比對）、clean lifecycle
-（不重用 developer `target/`）、manifest 欄位（sourceCommit／artifactSha256／Java／
-procedure／Flyway highest／dependency fingerprint／corpus／createdAt／runIdentity，
-無 secret／path／workspace data）、deterministic dependency TSV（`dependency:list
--Dsort=true`，較弱選項，非 console log 貼上）、bundle hygiene（無 DB／vault／archive／
-Graph／env／key）、clean-install 只用 candidate JAR（不用 `spring-boot:run`）、
-backup→fresh-root restore 重用 #418 contract 並針對 candidate 重驗、native pinned
-v0.1.9＋雙平台 checksum（無 `latest` 浮動；缺失為 typed unavailable）、release notes
-SUPPORTED／CANDIDATE／NOT SUPPORTED（不把 Mode 2／OCR／MCP write 升格）、workflow
-`workflow_dispatch` only＋`contents: read`（無 tag／Release／publish 副作用；failure／
-skip 不產 READY）。
+`release.ReleaseCandidateContractTest`（單元／契約）是發布可執行邊界的
+靜態防護：`pom.xml` 的 `project.build.outputTimestamp` 固定、Maven-版本唯一真相
+（無第二份版本常數；`--expected-version` 僅失敗時關閉比對）、乾淨生命週期
+（不重用 developer `target/`）、清單欄位（sourceCommit／artifactSha256／Java／
+程序／Flyway highest／相依性指紋／語料／createdAt／runIdentity，
+無祕密／路徑／工作區資料）、確定性相依性 TSV（`dependency:list
+-Dsort=true`，較弱選項，非 主控台 紀錄貼上）、封裝衛生（無 DB／vault／封存／
+圖譜／env／金鑰）、乾淨-install 只用候選項 JAR（不用 `spring-boot:run`）、
+備份→新鮮根目錄還原重用 #418 契約並針對候選項重驗、native 固定版本
+v0.1.9＋雙平台檢查碼（無 `latest` 浮動；缺失為型別化不可用）、發布 notes
+SUPPORTED／CANDIDATE／NOT SUPPORTED（不把模式 2／OCR／MCP 寫入升格）、工作流程
+`workflow_dispatch` 僅＋`contents: read`（無標籤／發布／發布副作用；失敗／
+略過不產 READY）。
 
-Executable procedure authority 是 `scripts/build-release-candidate.sh`
+可執行程序權威來源是 `scripts/build-release-candidate.sh`
 （`release-candidate-procedure-v1`）、`scripts/verify-reproducible-build.sh`
-（兩次 clean build bit-identical）、`scripts/generate-dependency-inventory.sh`、
-`scripts/check-release-bundle-hygiene.sh`、`scripts/clean-install-smoke.sh`
-（只用 candidate JAR＋temp root；shutdown 無 orphan／locked DB）、
-`scripts/candidate-backup-restore-smoke.sh`（candidate clean install→bounded
-fixture→backup→fresh root restore→same candidate restart→Flyway／currentness／
-readiness→chunks／retrieval 可讀；workspace 絕對路徑經 operator rewiring 遷移，
-非 user-flow shortcut）、`scripts/browser-first-mile-smoke.sh`（#454 §C：驗證 exact candidate JAR
-內含 #450 `[hidden]` authority＋#451 lifecycle／parseStatus 雙投影；manual 層見
-`docs/release/v0.1.1-browser-smoke-checklist.md`，不導入 headless framework）、
+（兩次乾淨建置 bit-identical）、`scripts/generate-dependency-inventory.sh`、
+`scripts/check-release-bundle-衛生.sh`、`scripts/clean-install-smoke.sh`
+（只用候選項 JAR＋暫時根目錄；shutdown 無孤兒／已鎖定 DB）、
+`scripts/candidate-backup-restore-smoke.sh`（候選項乾淨安裝→有界
+測試資料→備份→新鮮根目錄還原→相同候選項重新啟動→Flyway／現行性／
+就緒狀態→來源片段／檢索可讀；工作區絕對路徑經 operator rewiring 遷移，
+非 user-流程 shortcut）、`scripts/browser-first-mile-smoke.sh`（#454 §C：驗證精確候選項 JAR
+內含 #450 `[hidden]` 權威來源＋#451 生命週期／parseStatus 雙投影；manual 層見
+`docs/release/v0.1.1-browser-smoke-checklist.md`，不導入 headless 框架work）、
 `scripts/check-release-readiness.sh`（消費 #429＋#454 §B
-`target/release-evidence/*-product-acceptance.json`（version-agnostic glob；FAIL→NO-GO、
-SKIP／missing→CONDITIONAL 阻止 READY；#456 R4：強制單一 manifest/bundle、manifest
-version == Maven、現行 artifact SHA == manifest、逐份 report `sourceCommit` ==
-manifest `sourceCommit`，任一缺失／格式錯誤／不一致即 NO-GO；READY 後仍需 A2 human
-auth 才可 publish），
+`target/release-evidence/*-product-acceptance.json`（版本-agnostic 萬用字元比對；FAIL→NO-GO、
+SKIP／缺失→CONDITIONAL 阻止 READY；#456 R4：強制單一清單/封裝、清單
+版本 == Maven、現行產物 SHA == 清單、逐份報告 `sourceCommit` ==
+清單 `sourceCommit`，任一缺失／格式錯誤／不一致即 NO-GO；READY 後仍需 A2 人類
+驗證才可發布），
  文件見 `docs/release/release-candidate-procedure-v1.md`、
  `docs/release/native-capability-matrix.md`、
- `docs/release/v0.3.2-release-notes.md`（最新已發布版本；`v0.1.0-release-notes.md`／`v0.1.1-release-notes.md`／`v0.2.0-release-notes.md`／`v0.2.1-release-notes.md`／`v0.3.0-release-notes.md`／`v0.3.1-release-notes.md` 為歷史已發布 source）、
- `docs/release/v0.1.1-browser-smoke-checklist.md`（v0.1.1 historical source），workflow 為
-`.github/workflows/release-candidate.yml`（retention 14 天，無 secrets）。
+ `docs/release/v0.3.3-release-notes.md`（最新已發布版本；`v0.1.0-release-notes.md`／`v0.1.1-release-notes.md`／`v0.2.0-release-notes.md`／`v0.2.1-release-notes.md`／`v0.3.0-release-notes.md`／`v0.3.1-release-notes.md`／`v0.3.2-release-notes.md` 為歷史已發布來源）、
+ `docs/release/v0.1.1-browser-smoke-checklist.md`（v0.1.1 歷史來源），工作流程為
+`.github/workflows/release-candidate.yml`（保留 14 天，無 secrets）。
 
-## Release identity 單一真相測試責任（#456)
+## 發布身分單一真相測試責任（#456）
 
-R1–R4 把版本、artifact、report 與 manifest 收斂為 fail-closed 單一真相：
+R1–R4 把版本、產物、報告與清單收斂為失敗時關閉單一真相：
 
-- `system.ApplicationVersionTest`（unit）：runtime 版本等於 `pom.xml` project
-  version（direct child，非 parent starter 版號）；`target/classes/version.properties`
-  過濾值一致；source 模板為 `@project.version@` 佔位符；拒絕未過濾／空白版本。
+- `system.ApplicationVersionTest`（單元）：執行期版本等於 `pom.xml` project
+  版本（直接子，非 parent starter 版號）；`target/classes/version.properties`
+  過濾值一致；來源模板為 `@project.version@` 佔位符；拒絕未過濾／空白版本。
   `system.SystemStatusService` 不得再含版本常數（由
   `ReleaseCandidateContractTest.runtimeVersionMatchesMavenIdentity` 靜態鎖定）。
-- `release.ReleaseIdentityShellContractTest`（contract）：執行 hermetic 的
-  `scripts/tests/test-release-identity.sh`（無 Maven／無網路／temp fixture），覆蓋
-  mtime 無關的 exact 解析、相對／絕對路徑一致且不依賴 `$OLDPWD`、stale 內部版本、
-  sidecar 過期交換、report/manifest commit 交叉比對、單一 manifest/bundle
-  歧義 fail-closed（challenge cases 2–7），以及 #458 的 exact resolver
- （stale mtime 下仍選 Maven candidate、explicit 重驗、sidecar 缺席 warn-only／
-  存在必驗、SHA 交換 fail-closed）。
-- `release.ReleaseCandidateContractTest`（單元測試）：從版本化 release notes 的「發布狀態：PUBLISHED」標記推導最新已發布版本，並要求 `pom.xml` 專案根元素的 `version` 高於該版本，拒絕目前 `main` 同版或版本倒退；此標記只記錄發布狀態，不是建置／執行期版本來源。另檢查發布腳本與 GitHub Actions 設定不會把目前開發版另行硬編為版本來源。
-- `scripts/tests/test-release-identity.sh` 加入 `0.2.2` 精確候選 JAR 解析測試資料：版本由呼叫端 Maven 版本指定；較舊或錯誤檔名仍 fail closed，且不依賴 mtime。
-- `scripts/clean-install-smoke.sh` 在 booted candidate 上證明 runtime ==
-  manifest `Implementation-Version` == `app.version` == Maven（R1 packaged
-  證明；challenge case 1 的執行期側）。
+- `release.ReleaseIdentityShellContractTest`（契約）：執行 hermetic 的
+  `scripts/tests/test-release-identity.sh`（無 Maven／無網路／暫時測試資料），覆蓋
+  mtime 無關的精確解析、相對／絕對路徑一致且不依賴 `$OLDPWD`、過期內部版本、
+  附屬檔過期交換、報告/清單 commit 交叉比對、單一清單/封裝
+  歧義失敗時關閉（挑戰案例 2–7），以及 #458 的精確 resolver
+ （過期 mtime 下仍選 Maven 候選項、明確重驗、附屬檔缺席 warn-僅／
+  存在必驗、SHA 交換失敗時關閉）。
+- `release.ReleaseCandidateContractTest`（單元測試）：從版本化發布 notes 的「發布狀態：PUBLISHED」標記推導最新已發布版本，並要求 `pom.xml` 專案根元素的 `version` 高於該版本，拒絕目前 `main` 同版或版本倒退；此標記只記錄發布狀態，不是建置／執行期版本來源。另檢查發布腳本與 GitHub Actions 設定不會把目前開發版另行硬編為版本來源。
+- `scripts/tests/test-release-identity.sh` 加入 `0.2.2` 精確候選 JAR 解析測試資料：版本由呼叫端 Maven 版本指定；較舊或錯誤檔名仍失敗時關閉，且不依賴 mtime。
+- `scripts/clean-install-smoke.sh` 在 booted 候選項上證明執行期 ==
+  清單 `Implementation-Version` == `app.version` == Maven（R1 packaged
+  證明；挑戰案例 1 的執行期側）。
 - `scripts/run-product-acceptance.sh`（R2）、`scripts/browser-first-mile-smoke.sh`
   （R3）、`scripts/check-release-readiness.sh`（R4）的結構契約（無 `ls -t` 挑選、
-  canonicalize 呼叫點、sourceCommit 比對點、單一 manifest 要求）由
+  canonicalize 呼叫點、sourceCommit 比對點、單一清單要求）由
   `ReleaseCandidateContractTest` 靜態鎖定；#458 起 Browser packaged smoke、
-  clean-install smoke、backup/restore smoke 皆重用
+  乾淨-install smoke、備份/還原 smoke 皆重用
   `release_identity_resolve_candidate_jar`＋
-  `release_identity_verify_candidate_sidecar_if_present` 的同一 exact artifact
-  identity contract（無 `ls -t`／`head -1`、Maven 推導檔名、啟動前驗內部雙版本
-  與 sidecar；無 sidecar 為明確較弱模式，readiness 仍拒絕 READY），由
+  `release_identity_verify_candidate_sidecar_if_present` 的同一精確產物
+  身分契約（無 `ls -t`／`head -1`、Maven 推導檔名、啟動前驗內部雙版本
+  與附屬檔；無附屬檔為明確較弱模式，就緒狀態仍拒絕 READY），由
   `candidateSmokeGatesShareTheExactResolverWithoutMtime` 鎖定；共用實作唯一來源是
-  `scripts/release-identity.sh`（五個 consumer 皆 source 它，由
+  `scripts/release-identity.sh`（五個 consumer 皆來源它，由
   `releaseIdentityHelpersAreSingleSourcedAndTested` 鎖定）。
-- 本 Issue 不重發／重建 `v0.1.1`，不觸碰任何既有 tag／Release／assets。
+- 本 Issue 不重發／重建 `v0.1.1`，不觸碰任何既有標籤／發布／assets。
 
-受影響測試與 release dry run（`target/` 為 git-ignored evidence）：
+受影響測試與發布 dry 執行（`target/` 為被 Git 忽略證據）：
 
 ```bash
 mvn -Dtest='ApplicationVersionTest,ReleaseCandidateContractTest,ReleaseIdentityShellContractTest' test -Pfast
@@ -2029,27 +2013,27 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-## v0.1.1 patch acceptance 測試責任（#454)
+## v0.1.1 修補驗收測試責任（#454）
 
-`acceptance.ProductAcceptanceHarness.documentAnalysisJourney` 是 #429 ownership 上的 additive hardening，
-不另造第二套 acceptance framework：fresh-workspace blocking journey 經 production
-workspace／inbox／extraction／analysis public／application boundary
-（`GET /api/v1/analysis/readiness` → `POST /api/v1/analysis/jobs` → bounded poll
-`GET /api/v1/analysis/jobs/{jobId}`），驗證 prompt 由 bootstrap 自動存在（`promptStatus=READY`）、
-readiness `analysisReady=true`（`provider=stub`／`model=offline` production offline fallback）、
-extract `parseStatus=PROCESSED`、job `successCount>0`／`failedCount=0`。Harness 禁止直接
-`Files.write` prompt、禁止直接 INSERT `setting`／`document_analysis`／`processing_job`；
-missing／invalid prompt typed regression 仍由 #448 suites 持有。
+`acceptance.ProductAcceptanceHarness.documentAnalysisJourney` 是 #429 歸屬上的新增式 hardening，
+不另造第二套驗收 框架work：新鮮工作區阻擋性 journey 經正式環境
+工作區／inbox／抽取／分析公開／應用程式邊界
+（`GET /api/v1/analysis/readiness` → `POST /api/v1/analysis/jobs` → 有界 poll
+`GET /api/v1/analysis/jobs/{jobId}`），驗證提示詞由 bootstrap 自動存在（`promptStatus=READY`）、
+就緒狀態 `analysisReady=true`（`provider=stub`／`model=offline` 正式環境離線備援）、
+抽取 `parseStatus=PROCESSED`、工作 `successCount>0`／`failedCount=0`。測試架構禁止直接
+`Files.write` 提示詞、禁止直接 INSERT `setting`／`document_analysis`／`processing_job`；
+缺失／無效提示詞型別化迴歸仍由 #448 套件持有。
 
-Browser first-mile 為三層 evidence（single source of truth 見
+Browser 第一-mile 為三層證據（單一真相來源見
 `docs/release/v0.1.1-browser-smoke-checklist.md`）：Node contracts
-（`hidden-visibility.test.mjs`＋`inbox-ui.test.mjs`，PR Fast 持有 mutually-exclusive empty state
-與 dual-state projection）＋ packaged-artifact content gate
-（`browser-first-mile-smoke.sh`，exact candidate JAR 的 `BOOT-INF/classes/static/` 必須含修正 bits）
-＋ bounded manual checklist（exact artifact＋clean root＋fresh workspace，無 DOM／DB 偽造）。
-無 headless real-browser 即無法可靠防回歸的具體 evidence 出現前，不導入 Playwright／Selenium。
+（`hidden-visibility.test.mjs`＋`inbox-ui.test.mjs`，PR 快速持有 mutually-exclusive 空狀態
+與 dual-狀態投影）＋ packaged-產物內容關卡
+（`browser-first-mile-smoke.sh`，精確候選項 JAR 的 `BOOT-INF/classes/static/` 必須含修正 bits）
+＋ 有界 manual checklist（精確產物＋乾淨根目錄＋新鮮工作區，無 DOM／DB 偽造）。
+無 headless real-browser 即無法可靠防回歸的具體證據出現前，不導入 Playwright／Selenium。
 
-受影響測試與 release dry run：
+受影響測試與發布 dry 執行：
 
 ```bash
 mvn -Dtest='ReleaseCandidateContractTest' test -Pfast
@@ -2065,34 +2049,34 @@ mvn clean verify -Pfull
 git diff --check
 ```
 
-### Retrieval miss 五分類評測（#568／#575）
+### 檢索未命中五分類評測（#568／#575）
 
-`rag.RetrievalMissAttributionEvaluationIntegrationTest`（integration tier）以
-`retrieval-miss-attribution-corpus-v1` 驅動真實 FTS、Source readiness gate、Direct Search 與
-Ask-facing Retrieval Inspector，將 miss 唯一歸因為 `INDEX_READINESS`、`QUERY_PROJECTION`、
-`RANKING_WINDOW`、`AUTHORITY_REJECT` 或 `CORPUS_MISMATCH`。它量測 candidate/final evidence
-presence、recall@8、budget disposition 與 stable rejection reason，並以兩個 evaluation-only
-bounded lever（exact anchor、保留產品脈絡的 protected rewrite）重現 deterministic human-like
-miss 的 before/after；production query transform、rerank、fusion、context defaults 都由 executable
-assertions 鎖定。報告寫入
-`target/quality-reports/retrieval-miss-attribution-v1.{json,md}`。完整 contract、gate matrix 與重跑
+`rag.RetrievalMissAttributionEvaluationIntegrationTest`（整合層）以
+`retrieval-miss-attribution-corpus-v1` 驅動真實 FTS、來源就緒狀態關卡、直接搜尋與
+面向提問的 檢索檢視器，將未命中唯一歸因為 `INDEX_READINESS`、`QUERY_PROJECTION`、
+`RANKING_WINDOW`、`AUTHORITY_REJECT` 或 `CORPUS_MISMATCH`。它量測候選項/最終證據
+存在、召回@8、預算 處置 與穩定拒絕原因，並以兩個僅供評測
+有界 槓桿（精確錨點、保留產品脈絡的受保護改寫）重現確定性類人
+未命中的 前／後；正式環境查詢轉換、重新排序、融合、上下文 預設值 都由可執行
+斷言 鎖定。報告寫入
+`target/quality-reports/retrieval-miss-attribution-v1.{json,md}`。完整契約、關卡矩陣與重跑
 方式見 `docs/development/issue-575-retrieval-miss-attribution-evaluation.md`。
 
-### Scoped Ask query projection corrective（#605）
+### 範圍限定提問查詢投影修正（#605）
 
-`search.ScopedDocumentQueryFallbackPolicyTest`（contract tier）鎖定
-`scoped-document-query-fallback-v2` 的 exact technical-anchor preservation、document-local
-term retention（無 hard-coded prefix/suffix allowlist）、多種真人 paraphrase／filler／語序與
-拒絕任意 broadening／single-bigram 擴張。`rag.ScopedDocumentLexicalFallbackIntegrationTest`（integration tier）走真實
-upload／extraction／chunk／FTS，持有 selected-document candidate/Evidence、CJK、#568
-`QUERY_PROJECTION` shapes、filename-only non-evidence、original-query traceability，以及
-foreign/stale/superseded/deleted fail-closed。Browser 的 zero-hit/provider-insufficient copy 由
-`src/test/js/ask-ui.test.mjs` 持有；backend safe counts/status 由 `ai.ask.AskServiceTest` 持有。
-完整決策、候選比較與 criterion evidence 見
+`search.ScopedDocumentQueryFallbackPolicyTest`（契約層）鎖定
+`scoped-document-query-fallback-v2` 的精確 技術錨點保留、文件內
+詞彙 保留（無寫死的 前綴／後綴 允許清單）、多種真人 改述／填充詞／語序與
+拒絕任意 擴張／單一-bigram 擴張。`rag.ScopedDocumentLexicalFallbackIntegrationTest`（整合層）走真實
+上傳／抽取／來源片段／FTS，持有選定文件候選項/證據、CJK、#568
+`QUERY_PROJECTION` 形狀、僅檔名非證據、原始查詢 可追溯性，以及
+外部/過期/已被取代/已刪除失敗時關閉。Browser 的 零命中/服務提供者不足文案 由
+`src/test/js/ask-ui.test.mjs` 持有；後端安全計數/狀態由 `ai.ask.AskServiceTest` 持有。
+完整決策、候選比較與 驗收條件證據見
 `docs/development/issue-605-scoped-ask-query-projection.md`。
 
 ## Git 公開內容安全關卡（#578）
 
-PR Metadata 除既有 PR metadata／語言治理外，還必須執行 repository public-content hygiene gate。CI 同時跑 tracked tree 與 PR changed-file 模式；任一 finding 或 scanner 執行失敗都不得視為通過。
+PR 中繼資料除既有 PR 中繼資料／語言治理外，還必須執行儲存庫公開內容衛生關卡。CI 同時跑受追蹤樹 與 PR 變更檔案 模式；任一診斷項目或 掃描器 執行失敗都不得視為通過。
 
-本機 commit 前可用 staged 模式先檢查。掃描類別、placeholder allowlist、privacy-safe log 與 release-bundle hygiene 分工，統一記錄於 `docs/development/repository-public-hygiene.md`。
+本機 commit 前可用 暫存模式先檢查。掃描類別、佔位符 允許清單、隱私安全紀錄與發布封裝衛生分工，統一記錄於 `docs/development/repository-public-hygiene.md`。
