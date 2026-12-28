@@ -175,7 +175,7 @@ public final class ProductAcceptanceHarness {
             }
             for (JsonNode chunk : chunks.json(http.mapper()).path("data")) {
                 chunkIds.add(chunk.path("id").asLong(-1));
-                if (!"chunk-policy-v1-current".equals(chunk.path("chunkPolicyVersion").asText(""))) {
+                if (!"chunk-policy-v3-table-aware".equals(chunk.path("chunkPolicyVersion").asText(""))) {
                     report.add("ingest-extract", ProductAcceptanceReport.Verdict.FAIL,
                             "chunk policy version drift on document " + documentId);
                     return;

@@ -35,8 +35,8 @@ org.km.llmwiki
 | 工作區 lifecycle／layout | `workspace/` | `WorkspaceController` | `workspace`（Flyway） | Controllers＋tests；Flyway |
 | Inbox 上傳／rescan／soft-delete／移除復原／可用狀態篩選 | `source/` | `InboxController`（`POST /api/v1/inbox/files/{id}/restore`、`GET /api/v1/inbox?usability=`） | `document` | Controllers＋tests；Flyway；#786（staged 保留 7 天、readiness 權威篩選） |
 | 網頁剪藏進 inbox | `source/` | `InboxController`（`POST /api/v1/inbox/clips`）＋`WebClipFetcher` SSRF 防護 | `document.source_url`（V38） | #764；Refs #736；使用者觸發 egress、綁定已驗證位址、typed 失敗不留空殼 |
-| Tika extraction／有界預覽 | `source/` | `DocumentExtractionController` | `document_extracted_content` | #287；Flyway |
-| Chunking／locator | `source/` | `SourceChunkController` | `source_chunk`（含 `chunk_policy_version`，V29） | ChunkingPolicy；Flyway |
+| Tika extraction／有界預覽 | `source/` | `DocumentExtractionController` | `document_extracted_content` | #287；#795（HTML／DOCX／DOC XHTML 表格還原 TABLE block、MD 表格辨識；PDF 表格攤平）；Flyway |
+| Chunking／locator | `source/` | `SourceChunkController` | `source_chunk`（含 `chunk_policy_version`，V29） | ChunkingPolicy（預設 `chunk-policy-v3-table-aware`，#795）；Flyway |
 | Async job 引擎 | `processing/` | `DocumentAnalysisController`（analysis jobs） | `processing_job`／`processing_job_item`／`processing_log` | Job contract；Flyway |
 | LLM 分析流程 | `ai/`＋`processing/` | 經 job／proposal 邊界（無獨立 LLM endpoint） | `document_analysis`／`knowledge_candidate*` | 處理流程＋tests；Flyway |
 | Proposal → Draft → Review → Publish | `wiki/`＋`ai/` | `KnowledgeProposalReviewController`、`WikiDraftController`、`AskProposalIngressController`、`RepairProposalIngressController`、`PublishedWikiController` | `knowledge_proposal*`／`wiki_draft`（V35 single usable draft）／`wiki_publish_*`／`knowledge_page`（V30～V33 ingress 含 `source_kind`／dedup；Ask ingress 可選 `targetKnowledgeId` 建 MERGE 更新既有頁（#747）） | Controllers＋tests；Flyway V30～V33；ADR 0010／0012 |

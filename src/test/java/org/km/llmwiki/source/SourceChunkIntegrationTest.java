@@ -75,7 +75,7 @@ class SourceChunkIntegrationTest extends IsolatedIntegrationTest {
                 .andExpect(jsonPath("$.data[1].content").value(org.hamcrest.Matchers.containsString("First-page detail.")))
                 .andExpect(jsonPath("$.data[1].normalizedContent").value(org.hamcrest.Matchers.containsString("First-page detail.")))
                 .andExpect(jsonPath("$.data[1].contentHash").isNotEmpty())
-                .andExpect(jsonPath("$.data[1].chunkPolicyVersion").value("chunk-policy-v1-current"))
+                .andExpect(jsonPath("$.data[1].chunkPolicyVersion").value("chunk-policy-v3-table-aware"))
                 .andReturn().getResponse().getContentAsString();
         long chunkId = Long.parseLong(chunksResponse.replaceAll(".*\\\"id\\\":(\\d+).*", "$1"));
 
@@ -92,7 +92,7 @@ class SourceChunkIntegrationTest extends IsolatedIntegrationTest {
         assertThat(db().sql("SELECT content_hash FROM source_chunk WHERE document_id = :id AND chunk_no = 2")
                 .param("id", documentId).query(String.class).single()).hasSize(64);
         assertThat(db().sql("SELECT chunk_policy_version FROM source_chunk WHERE document_id = :id AND chunk_no = 1")
-                .param("id", documentId).query(String.class).single()).isEqualTo("chunk-policy-v1-current");
+                .param("id", documentId).query(String.class).single()).isEqualTo("chunk-policy-v3-table-aware");
     }
 
     @Test
@@ -109,22 +109,22 @@ class SourceChunkIntegrationTest extends IsolatedIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(chunkRepository.findDocumentIdsWithStaleChunkPolicy(workspaceId,
-                "chunk-policy-v1-current")).isEmpty();
+                "chunk-policy-v3-table-aware")).isEmpty();
 
         db().sql("UPDATE source_chunk SET chunk_policy_version = :version WHERE document_id = :id")
                 .param("version", "chunk-policy-v2-heading-anchor")
                 .param("id", documentId).update();
 
         assertThat(chunkRepository.findDocumentIdsWithStaleChunkPolicy(workspaceId,
-                "chunk-policy-v1-current")).containsExactly(documentId);
+                "chunk-policy-v3-table-aware")).containsExactly(documentId);
 
         mockMvc.perform(post("/api/v1/documents/{documentId}/extract", documentId))
                 .andExpect(status().isOk());
 
         assertThat(chunkRepository.findDocumentIdsWithStaleChunkPolicy(workspaceId,
-                "chunk-policy-v1-current")).isEmpty();
+                "chunk-policy-v3-table-aware")).isEmpty();
         assertThat(db().sql("SELECT group_concat(DISTINCT chunk_policy_version) FROM source_chunk")
-                .query(String.class).single()).isEqualTo("chunk-policy-v1-current");
+                .query(String.class).single()).isEqualTo("chunk-policy-v3-table-aware");
     }
 
     @Test

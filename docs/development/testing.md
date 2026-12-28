@@ -329,7 +329,7 @@ PR 工作流程的實際工作耗時與 Maven／Surefire 計數，作為前後�
 | --- | --- | --- |
 | 工作區隔離 | `workspace.WorkspaceApiIntegrationTest`、`workspace.WorkspaceOpenIntegrationTest` | 目前工作區、目錄邊界、可修復目錄與既有資料保留 |
 | FTS 服務新鮮度 / 投影版本 | `search.FtsSearchIndexRepositoryIntegrationTest`、`search.SourceChunkIndexingServiceIntegrationTest`、`search.SearchApiIntegrationTest` | 權威雜湊／修訂版／合格性、工作區範圍、來源追溯與投影版本 |
-| 保留結構的抽取與分段政策版本 | `source.FlatTextStructureSegmenterTest`、`source.SourceChunkerTest`、`source.HeadingAnchoredChunkingPolicyTest`、`source.ChunkingPolicyRegistryTest`、`source.ParsedDocumentTest`、`source.SourceChunkIntegrationTest`、`source.TikaDocumentParserIntegrationTest` | 由應用程式持有區塊序號／來源追溯、v1 位元組等價、政策版本蓋章與過期版本掛鉤、抽取器/分段分離 |
+| 保留結構的抽取與分段政策版本 | `source.FlatTextStructureSegmenterTest`、`source.SourceChunkerTest`、`source.HeadingAnchoredChunkingPolicyTest`、`source.TableAwareChunkingPolicyTest`、`source.ChunkingPolicyRegistryTest`、`source.ParsedDocumentTest`、`source.SourceChunkIntegrationTest`、`source.TikaDocumentParserIntegrationTest`、`source.TableStructureExtractionIntegrationTest` | 由應用程式持有區塊序號／來源追溯、v1 位元組等價、政策版本蓋章與過期版本掛鉤、抽取器/分段分離 |
 | 向量嵌入投影生命週期 / 就緒狀態 | `search.embedding.EmbeddingProjectionServiceTest`、`search.embedding.EmbeddingProjectionRepositoryIntegrationTest`、`search.embedding.EmbeddingProjectionReadinessRepositoryIntegrationTest` | 權威來源衍生投影、工作區隔離、新鮮度、部分/就緒/過期/失敗狀態與中斷復原 |
 | 圖譜投影生命週期 / 就緒狀態 | `graph.GraphProjectionLifecycleServiceTest`、`persistence.graph.JooqGraphProjectionLifecycleRepositoryIntegrationTest`、`persistence.graph.arcadedb.ArcadeDbGraphProjectionLifecycleIntegrationTest`、`persistence.graph.arcadedb.ArcadeDbGraphProjectionBackendFactoryTest` | SQLite-權威世代/就緒狀態、當機排序/調和、修復/清除、工作區隔離、證明不符、檔案鎖定與確定性資源生命週期 |
 | 檢索失敗語意 | `rag.RetrievalServiceIntegrationTest`、`rag.RetrievalServiceTest` | 權威來源漂移、工作區範圍與失敗時關閉證據組裝 |
@@ -669,14 +669,20 @@ Markdown 標題偵測（含 尾隨 `#` 與 no-space 非標題負向）、邊界�
 測試內獨立保存的舊版 flat-文字 reference 實作，鎖定 v1 區塊-driven 政策
 （`chunk-policy-v1-current`）在 標題／段落／頁面、過大 段落、尾隨
 雜湊、層級略過、CRLF、空白字元僅、`\f` 邊界等測試資料上與重構前行為
-位元組等價；v1 亦為正式環境預設。`source.HeadingAnchoredChunkingPolicy`
+位元組等價。`source.TableAwareChunkingPolicy`
+（`chunk-policy-v3-table-aware`，正式環境預設，#795）與 v1 累積等價，差異僅在
+`TABLE` 獨立成來源片段並依列切分、每段重複表頭與分隔列（caption 併入第一段、
+單列超限整列保留），由 `source.TableAwareChunkingPolicyTest` 持有；
+`source.TableStructureExtractionIntegrationTest` 以合成 corpus 鎖定 HTML／DOCX
+表格還原（空儲存格、caption、跳脫、巢狀降級）、MD 表格辨識、PDF 無 TABLE
+block 與 XHTML 路徑有界 fail-closed。`source.HeadingAnchoredChunkingPolicy`
 （`chunk-policy-v2-heading-anchor`，非預設）的 structure-aware 語意由
 `source.HeadingAnchoredChunkingPolicyTest` 持有：標題綁定其後第一個段落（不因
 純字數邊界分離）、`TABLE`/`FIGURE`/`CAPTION` 為 獨立 原子來源片段、標題
 上下文跨原子來源片段與頁面 flush 仍可追溯、單一 過大 區塊永不被切割、輸出
 確定性。`source.ChunkingPolicyRegistryTest` 鎖定未知版本快速失敗與
 重複版本拒絕；作用中版本由 `app.source.chunking.policy-version`
-（預設 `chunk-policy-v1-current`）選擇。
+（預設 `chunk-policy-v3-table-aware`）選擇。
 
 版本化來源追溯與下游重建契約：`source_chunk.chunk_policy_version`（V29 遷移，
 既有列回填為 v1-目前）由 `SourceChunkDraft` → 儲存庫寫入，並隨
@@ -717,8 +723,8 @@ ISO-Control → 尾隨 WS → 重複 edges → 空白-line 收合）。血緣由
 受影響測試與完整關卡：
 
 ```bash
-mvn -Dtest='SourceChunkerTest,FlatTextStructureSegmenterTest,HeadingAnchoredChunkingPolicyTest,ChunkingPolicyRegistryTest,ParsedDocumentTest' test -Pfast
-mvn -Dtest='TikaDocumentParserIntegrationTest,SourceChunkIntegrationTest' test -Pintegration
+mvn -Dtest='SourceChunkerTest,FlatTextStructureSegmenterTest,HeadingAnchoredChunkingPolicyTest,TableAwareChunkingPolicyTest,ChunkingPolicyRegistryTest,ParsedDocumentTest' test -Pfast
+mvn -Dtest='TikaDocumentParserIntegrationTest,TableStructureExtractionIntegrationTest,SourceChunkIntegrationTest' test -Pintegration
 mvn test -Pfast
 mvn test -Pintegration
 mvn clean verify -Pfull

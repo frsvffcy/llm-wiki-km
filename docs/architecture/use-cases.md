@@ -16,7 +16,7 @@
 
 ### 結構化解析與切分
 
-- Structure-preserving ingestion：typed blocks＋versioned `ChunkingPolicy`（預設 `chunk-policy-v1-current`）；policy 變更需重新 extraction。
+- Structure-preserving ingestion：typed blocks＋versioned `ChunkingPolicy`（預設 `chunk-policy-v3-table-aware`，TABLE 依列切分＋表頭重複）；HTML／DOCX／DOC 表格還原為 Markdown TABLE block、MD 表格辨識為 TABLE，PDF 表格仍為攤平文字；policy 變更需重新 extraction。
 - Source Chunk 列表／讀取／locator 導航（read-only；not-current 不暴露內容）。
 
 ### Retrieval 與 Ask（ephemeral／read-only）
