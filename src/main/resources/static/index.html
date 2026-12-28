@@ -75,6 +75,7 @@
           <a href="#/review" data-route-link="review">待我審核<span id="review-pending-badge" class="nav-badge" hidden></span></a>
           <a href="#/inspect" data-route-link="inspect">檢視器</a>
           <a href="#/quality" data-route-link="quality">品質</a>
+          <a href="#/graph" data-route-link="graph">知識圖譜</a>
         </div>
       </details>
     </nav>
@@ -480,45 +481,7 @@
         </form>
       </section>
 
-      <section id="graph-projection-panel" class="panel graph-panel"
-               aria-labelledby="graph-projection-heading" aria-busy="false">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">圖譜投影</p>
-            <h3 id="graph-projection-heading">知識圖譜投影</h3>
-          </div>
-          <span id="graph-status-badge" class="graph-status-badge graph-status--unknown"
-                data-status="UNKNOWN">無法確認</span>
-        </div>
-        <p id="graph-status-message" class="graph-status-message" role="status" aria-live="polite">
-          目前尚未讀取圖譜投影狀態。
-        </p>
-        <dl class="graph-details">
-          <div>
-            <dt>投影版本</dt>
-            <dd id="graph-projection-version">—</dd>
-          </div>
-          <div>
-            <dt>世代（已套用／目標）</dt>
-            <dd id="graph-generation">—</dd>
-          </div>
-          <div>
-            <dt>作業</dt>
-            <dd id="graph-operation">—</dd>
-          </div>
-          <div>
-            <dt>失敗</dt>
-            <dd id="graph-failure">—</dd>
-            <p id="graph-failure-diagnostic" class="graph-failure-diagnostic"></p>
-          </div>
-        </dl>
-        <div class="graph-actions" aria-label="圖譜投影操作">
-          <button id="graph-refresh" type="button" class="secondary-button">重新整理</button>
-          <button id="graph-rebuild" type="button">重建</button>
-          <button id="graph-repair" type="button">修復</button>
-        </div>
-        <p id="graph-feedback" class="graph-feedback" role="status" aria-live="polite" hidden></p>
-      </section>
+      <p class="helper-text">圖譜投影狀態與維護在<a href="#/graph">知識圖譜</a>視圖。</p>
 
       <section id="ask-result" class="panel result-panel" aria-live="polite" aria-busy="false">
         <div id="result-empty" class="empty-state">
@@ -598,6 +561,50 @@
         </p>
         <p id="knowledge-gap-hint" class="form-hint" role="status" aria-live="polite"></p>
         <ul id="knowledge-gap-list" class="citation-list"></ul>
+      </section>
+    </section>
+
+    <section id="view-graph" data-route="graph" class="view" aria-label="知識圖譜" hidden>
+      <h2 data-view-heading tabindex="-1">知識圖譜</h2>
+
+      <section id="graph-projection-panel" class="panel graph-panel"
+               aria-labelledby="graph-projection-heading" aria-busy="false">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">圖譜投影</p>
+            <h3 id="graph-projection-heading">知識圖譜投影</h3>
+          </div>
+          <span id="graph-status-badge" class="graph-status-badge graph-status--unknown"
+                data-status="UNKNOWN">無法確認</span>
+        </div>
+        <p id="graph-status-message" class="graph-status-message" role="status" aria-live="polite">
+          目前尚未讀取圖譜投影狀態。
+        </p>
+        <dl class="graph-details">
+          <div>
+            <dt>投影版本</dt>
+            <dd id="graph-projection-version">—</dd>
+          </div>
+          <div>
+            <dt>世代（已套用／目標）</dt>
+            <dd id="graph-generation">—</dd>
+          </div>
+          <div>
+            <dt>作業</dt>
+            <dd id="graph-operation">—</dd>
+          </div>
+          <div>
+            <dt>失敗</dt>
+            <dd id="graph-failure">—</dd>
+            <p id="graph-failure-diagnostic" class="graph-failure-diagnostic"></p>
+          </div>
+        </dl>
+        <div class="graph-actions" aria-label="圖譜投影操作">
+          <button id="graph-refresh" type="button" class="secondary-button">重新整理</button>
+          <button id="graph-rebuild" type="button">重建</button>
+          <button id="graph-repair" type="button">修復</button>
+        </div>
+        <p id="graph-feedback" class="graph-feedback" role="status" aria-live="polite" hidden></p>
       </section>
     </section>
 
