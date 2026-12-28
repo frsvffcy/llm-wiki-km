@@ -5,7 +5,7 @@
  * No framework, no inline script/style (strict CSP), no route-scoped re-rendering.
  */
 
-const ROUTES = Object.freeze(["home", "wiki", "inbox", "ask", "inspect", "review", "quality"]);
+const ROUTES = Object.freeze(["home", "wiki", "inbox", "ask", "inspect", "review", "quality", "graph"]);
 
 /**
  * #680 progressive-disclosure information architecture: all hash routes and
@@ -14,7 +14,7 @@ const ROUTES = Object.freeze(["home", "wiki", "inbox", "ask", "inspect", "review
  */
 export const NAV_GROUPS = Object.freeze({
   basic: Object.freeze(["wiki", "inbox"]),
-  advanced: Object.freeze(["home", "ask", "review", "inspect", "quality"])
+  advanced: Object.freeze(["home", "ask", "review", "inspect", "quality", "graph"])
 });
 
 export function navGroup(route) {
@@ -35,7 +35,8 @@ export const VIEW_TITLES = Object.freeze({
   ask: "提問",
   inspect: "檢視器",
   review: "待我審核",
-  quality: "品質"
+  quality: "品質",
+  graph: "知識圖譜"
 });
 
 /**

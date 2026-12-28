@@ -32,7 +32,7 @@ class FakeLink {
 }
 class FakeDocument {
   constructor() {
-    this.sections = ["home", "wiki", "inbox", "ask", "inspect", "review", "quality"]
+    this.sections = ["home", "wiki", "inbox", "ask", "inspect", "review", "quality", "graph"]
       .map(route => new FakeSection(route));
     this.links = this.sections.map(section => new FakeLink(section.dataset.route));
     this.defaultView = { location: { hash: "" }, addEventListener() {} };
@@ -46,7 +46,7 @@ class FakeDocument {
 
 test("IA keeps deep links while persistent navigation exposes only direct work (#680)", async () => {
   assert.deepEqual([...NAV_GROUPS.basic], ["wiki", "inbox"]);
-  assert.deepEqual([...NAV_GROUPS.advanced], ["home", "ask", "review", "inspect", "quality"]);
+  assert.deepEqual([...NAV_GROUPS.advanced], ["home", "ask", "review", "inspect", "quality", "graph"]);
   assert.equal(navGroup("wiki"), "basic");
   assert.equal(navGroup("inbox"), "basic");
   assert.equal(navGroup("home"), "advanced");
@@ -54,13 +54,14 @@ test("IA keeps deep links while persistent navigation exposes only direct work (
   assert.equal(navGroup("review"), "advanced");
   assert.equal(navGroup("inspect"), "advanced");
   assert.equal(navGroup("quality"), "advanced");
+  assert.equal(navGroup("graph"), "advanced");
   assert.equal(navGroup("nonsense"), null);
 
   const html = await readFile(INDEX_URL, "utf8");
   const nav = html.match(/<nav[^>]*class="app-nav"[^>]*>[\s\S]*?<\/nav>/u);
   assert.ok(nav, "app-nav shell must exist");
   const hrefs = [...nav[0].matchAll(/href="#\/([a-z]+)"/gu)].map(m => m[1]);
-  assert.deepEqual(hrefs, ["wiki", "inbox", "home", "ask", "review", "inspect", "quality"],
+  assert.deepEqual(hrefs, ["wiki", "inbox", "home", "ask", "review", "inspect", "quality", "graph"],
     "all hash URLs remain reachable while direct work is listed first");
 
   const workGroup = nav[0].match(/aria-label="工作"[\s\S]*?(?=<details class="app-nav-more")/u);
@@ -73,7 +74,7 @@ test("IA keeps deep links while persistent navigation exposes only direct work (
   const more = nav[0].match(/<details class="app-nav-more"[\s\S]*?<\/details>/u);
   assert.ok(more);
   for (const [route, label] of [["home", "工作區與設定"], ["ask", "提問"],
-      ["review", "待我審核"], ["inspect", "檢視器"], ["quality", "品質"]]) {
+      ["review", "待我審核"], ["inspect", "檢視器"], ["quality", "品質"], ["graph", "知識圖譜"]]) {
     assert.match(more[0], new RegExp(`data-route-link="${route}">[^<]*${label}`, "u"),
       `${route} remains reachable under More`);
   }
@@ -232,4 +233,25 @@ test("upload hints, accept list, and view headings use aligned terminology (#770
   assert.match(html, /C:\\Users\\you\\knowledge-root/u);
   assert.match(html, /資料夾不存在時會自動建立/u);
   assert.doesNotMatch(html, /收件匣|publishReady|前往審核|前往知識閱讀|Vault 健康/u);
+});
+
+test("graph panel lives in its own view, not in Ask (#792)", async () => {
+  assert.equal(parseRoute("#/graph"), "graph");
+  const html = await readFile(INDEX_URL, "utf8");
+  const ask = html.match(/id="view-ask"[\s\S]*?(?=<section id="view-graph")/u);
+  assert.ok(ask, "ask view precedes graph view");
+  assert.doesNotMatch(ask[0], /id="graph-projection-panel"/u, "Ask no longer embeds the graph panel");
+  assert.match(ask[0], /href="#\/graph">知識圖譜<\/a>/u, "Ask keeps a hand-off link");
+  const graph = html.match(/id="view-graph"[^>]*aria-label="知識圖譜"[\s\S]*?(?=<section id="ask-source-preview")/u);
+  assert.ok(graph, "graph view exists");
+  assert.match(graph[0], /<h2 data-view-heading tabindex="-1">知識圖譜<\/h2>/u);
+  for (const id of ["graph-projection-panel", "graph-status-badge", "graph-refresh", "graph-rebuild", "graph-repair", "graph-feedback"]) {
+    assert.match(graph[0], new RegExp(`id="${id}"`, "u"), `${id} moved with the panel`);
+  }
+  const documentRef = new FakeDocument();
+  applyRoute(documentRef, "graph", { focus: true });
+  assert.equal(documentRef.title, "知識圖譜｜本機知識庫");
+  assert.equal(documentRef.links.find(l => l.dataset.routeLink === "graph").current, "page");
+  assert.equal(documentRef.sections.find(s => s.dataset.route === "graph").heading.focused, true);
+  assert.equal(documentRef.sections.find(s => s.dataset.route === "ask").hidden, true);
 });
