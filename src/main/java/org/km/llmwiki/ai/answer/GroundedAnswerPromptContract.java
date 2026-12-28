@@ -13,7 +13,7 @@ import java.security.NoSuchAlgorithmException;
  */
 public final class GroundedAnswerPromptContract {
 
-    public static final String VERSION = "v4";
+    public static final String VERSION = "v5";
     public static final String IDENTIFIER = "grounded-answer@" + VERSION;
     public static final int MAX_PROMPT_CODE_POINTS = 64_000;
 
@@ -30,6 +30,11 @@ public final class GroundedAnswerPromptContract {
             in answerText and citedEvidenceIds must include all relevant conflicting evidence ids.
             If a complete answer requires combining distinct facts or required steps from multiple evidence items,
             citedEvidenceIds must include every evidence id that contributes a required part of the answer.
+            Evidence is insufficient when it supports only background, a related topic, or part of the
+            question but not the core claim the question asks about; never present a partial answer as a
+            complete answer. If the evidence supports the core claim but some details are missing, answer
+            with only the supported parts and cite only the evidence that actually supports them; do not
+            fill in details that have no source.
             If the supplied evidence is insufficient, say so clearly in answerText, set insufficientEvidence
             to true, and citedEvidenceIds must be exactly [] with no citation ids.
             Never return insufficientEvidence=true with a non-empty citedEvidenceIds array.
@@ -43,7 +48,7 @@ public final class GroundedAnswerPromptContract {
         }
 
         String contextData = AnswerContextSerializer.serialize(request.question(), request.context());
-        String prompt = "GROUNDED_ANSWER_PROMPT_V4\n"
+        String prompt = "GROUNDED_ANSWER_PROMPT_V5\n"
                 + "APPLICATION_INSTRUCTIONS_BEGIN\n"
                 + APPLICATION_INSTRUCTIONS
                 + "APPLICATION_INSTRUCTIONS_END\n"

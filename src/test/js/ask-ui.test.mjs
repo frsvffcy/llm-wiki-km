@@ -50,6 +50,8 @@ function uiElements() {
     empty: new FakeElement(), error: new FakeElement(), errorTitle: new FakeElement(),
     errorMessage: new FakeElement(), insufficient: new FakeElement(), answer: new FakeElement(),
     insufficientTitle: new FakeElement(), insufficientMessage: new FakeElement(),
+    insufficientClosest: new FakeElement(), insufficientClosestLabel: new FakeElement(),
+    insufficientClosestList: new FakeElement(),
     answerText: new FakeElement(), metadata: new FakeElement(), citations: new FakeElement(),
     citationCount: new FakeElement(), contextDiagnostics: new FakeElement(),
     contextDiagnosticsList: new FakeElement(), aiEgress: new FakeElement(),
@@ -220,6 +222,27 @@ test("renders insufficient evidence separately from an answer", () => {
   assert.equal(elements.metadata.hidden, true);
   assert.equal(elements.insufficientTitle.textContent, "目前沒有足夠證據");
   assert.match(elements.insufficientMessage.textContent, /無法形成可引用的回答/);
+});
+
+test("refusal shows fixed message and labeled closest evidence, never as citations", () => {
+  const elements = uiElements();
+  renderAskResponse(elements, { data: {
+    status: "INSUFFICIENT_EVIDENCE", insufficientEvidence: true, citations: [],
+    refusalMessage: "知識庫裡沒有足夠來源回答這個問題。",
+    closestEvidence: [
+      { evidenceKind: "WIKI", title: "接近頁面" },
+      { evidenceKind: "SOURCE_CHUNK", title: "near.pdf" }
+    ]
+  } }, documentRef);
+  assert.match(elements.insufficientMessage.textContent,
+    /^知識庫裡沒有足夠來源回答這個問題。/);
+  assert.equal(elements.citations.children.length, 0);
+  assert.equal(elements.insufficientClosest.hidden, false);
+  assert.equal(elements.insufficientClosestLabel.textContent,
+    "以下是檢索到最接近的資料，未能支撐回答，不列為引用。");
+  assert.equal(elements.insufficientClosestList.children.length, 2);
+  assert.match(elements.insufficientClosestList.children[0].textContent, /知識頁面：接近頁面/);
+  assert.match(elements.insufficientClosestList.children[1].textContent, /來源文件/);
 });
 
 test("distinguishes zero retrieval from provider insufficiency using safe diagnostics", () => {

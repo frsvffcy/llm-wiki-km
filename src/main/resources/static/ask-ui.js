@@ -370,9 +370,11 @@ export function renderAskResponse(elements, payload, documentRef = document) {
   elements.citations.replaceChildren();
   elements.citationCount.textContent = "";
   elements.metadata.replaceChildren();
+  clearClosestEvidence(elements);
 
   if (data.status === "INSUFFICIENT_EVIDENCE" || data.insufficientEvidence === true) {
-    renderInsufficientState(elements, data.executionMetadata);
+    renderInsufficientState(elements, data.executionMetadata, data.refusalMessage);
+    renderClosestEvidence(elements, data.closestEvidence, documentRef);
     elements.insufficient.hidden = false;
     // #749：證據不足時提供顯式「標記為知識缺口」入口（人觸發才記錄）。
     if (elements.markGap) {
@@ -478,7 +480,44 @@ export function renderAskResponse(elements, payload, documentRef = document) {
   }
 }
 
-function renderInsufficientState(elements, executionMetadata) {
+// #788：最接近證據只在拒答時呈現，固定標示「未能支撐回答，不列為引用」，
+// 不編號、不冒充引用清單。
+const CLOSEST_EVIDENCE_LABEL = "以下是檢索到最接近的資料，未能支撐回答，不列為引用。";
+
+function clearClosestEvidence(elements) {
+  if (elements.insufficientClosest) elements.insufficientClosest.hidden = true;
+  if (elements.insufficientClosestList) {
+    elements.insufficientClosestList.replaceChildren();
+  }
+}
+
+function renderClosestEvidence(elements, closestEvidence, documentRef) {
+  clearClosestEvidence(elements);
+  if (!elements.insufficientClosest || !elements.insufficientClosestList
+      || !Array.isArray(closestEvidence) || closestEvidence.length === 0) {
+    return;
+  }
+  if (elements.insufficientClosestLabel) {
+    elements.insufficientClosestLabel.textContent = CLOSEST_EVIDENCE_LABEL;
+  }
+  closestEvidence.forEach((item) => {
+    const entry = item && typeof item === "object" ? item : {};
+    const li = documentRef.createElement("li");
+    li.className = "closest-evidence-item";
+    const kind = entry.evidenceKind === "SOURCE_CHUNK" ? "來源文件" : "知識頁面";
+    li.textContent = `${kind}：${typeof entry.title === "string" && entry.title.trim() ? entry.title.trim() : "未命名資料"}`;
+    elements.insufficientClosestList.append(li);
+  });
+  elements.insufficientClosest.hidden = false;
+}
+
+function refusalPrefix(refusalMessage) {
+  // #788：固定拒答文案由後端契約提供並逐字呈現，不由 provider 生成。
+  return typeof refusalMessage === "string" && refusalMessage.trim()
+    ? `${refusalMessage.trim()} ` : "";
+}
+
+function renderInsufficientState(elements, executionMetadata, refusalMessage) {
   if (!elements.insufficientTitle || !elements.insufficientMessage) return;
   const diagnostics = executionMetadata && typeof executionMetadata === "object"
     && executionMetadata.contextDiagnostics
@@ -493,8 +532,8 @@ function renderInsufficientState(elements, executionMetadata) {
   if (safeCounts && retrieved === 0 && admitted === 0 && blocks === 0
       && diagnostics.providerUsageStatus === "NOT_ATTEMPTED") {
     elements.insufficientTitle.textContent = "搜尋未找到可用內容";
-    elements.insufficientMessage.textContent =
-      "沒有找到可納入回答的已索引正文內容。檔名只用來確認目前選定的文件，不會作為回答依據；請改用正文中的關鍵字，或確認這份資料已完成整理與索引。";
+    elements.insufficientMessage.textContent = refusalPrefix(refusalMessage)
+      + "沒有找到可納入回答的已索引正文內容。檔名只用來確認目前選定的文件，不會作為回答依據；請改用正文中的關鍵字，或確認這份資料已完成整理與索引。";
     return;
   }
   const providerAttempted = diagnostics
@@ -502,13 +541,13 @@ function renderInsufficientState(elements, executionMetadata) {
       || diagnostics.providerUsageStatus === "UNAVAILABLE");
   if (safeCounts && retrieved > 0 && admitted > 0 && blocks > 0 && providerAttempted) {
     elements.insufficientTitle.textContent = "相關內容不足以形成回答";
-    elements.insufficientMessage.textContent =
-      "已找到相關內容，但仍不足以形成可引用的回答。請縮小問題範圍，或補充更明確的問題細節。";
+    elements.insufficientMessage.textContent = refusalPrefix(refusalMessage)
+      + "已找到相關內容，但仍不足以形成可引用的回答。請縮小問題範圍，或補充更明確的問題細節。";
     return;
   }
   elements.insufficientTitle.textContent = "目前沒有足夠證據";
-  elements.insufficientMessage.textContent =
-    "這次無法形成可引用的回答。可以改用更具體的問題，或確認資料已完成索引。";
+  elements.insufficientMessage.textContent = refusalPrefix(refusalMessage)
+    + "這次無法形成可引用的回答。可以改用更具體的問題，或確認資料已完成索引。";
 }
 
 function showError(elements, error) {
@@ -612,6 +651,9 @@ function elementsFrom(documentRef) {
     insufficient: documentRef.getElementById("result-insufficient"),
     insufficientTitle: documentRef.getElementById("insufficient-title"),
     insufficientMessage: documentRef.getElementById("insufficient-message"),
+    insufficientClosest: documentRef.getElementById("insufficient-closest"),
+    insufficientClosestLabel: documentRef.getElementById("insufficient-closest-label"),
+    insufficientClosestList: documentRef.getElementById("insufficient-closest-list"),
     markGap: documentRef.getElementById("ask-mark-gap"),
     markGapHint: documentRef.getElementById("ask-mark-gap-hint"),
     gapList: documentRef.getElementById("knowledge-gap-list"),

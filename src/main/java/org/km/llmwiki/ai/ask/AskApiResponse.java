@@ -23,6 +23,8 @@ public record AskApiResponse(
         AskStatus status,
         String answer,
         boolean insufficientEvidence,
+        String refusalMessage,
+        List<ClosestEvidence> closestEvidence,
         List<Citation> citations,
         ProviderMetadata providerMetadata,
         ExecutionMetadata executionMetadata,
@@ -35,19 +37,35 @@ public record AskApiResponse(
     public AskApiResponse(AskStatus status, String answer, boolean insufficientEvidence,
                           List<Citation> citations, ProviderMetadata providerMetadata,
                           ExecutionMetadata executionMetadata) {
-        this(status, answer, insufficientEvidence, citations, providerMetadata,
+        this(status, answer, insufficientEvidence, null, null, citations, providerMetadata,
                 executionMetadata, null);
+    }
+
+    /** 相容建構子（#788 前的形狀）：無拒答欄位。 */
+    public AskApiResponse(AskStatus status, String answer, boolean insufficientEvidence,
+                          List<Citation> citations, ProviderMetadata providerMetadata,
+                          ExecutionMetadata executionMetadata,
+                          RetrievalMetadata retrievalMetadata) {
+        this(status, answer, insufficientEvidence, null, null, citations, providerMetadata,
+                executionMetadata, retrievalMetadata);
     }
 
     public AskApiResponse {
         citations = citations == null ? List.of() : List.copyOf(citations);
+        closestEvidence = closestEvidence == null ? null : List.copyOf(closestEvidence);
     }
 
     static AskApiResponse from(AskResult result) {
+        boolean refused = result.insufficientEvidence();
         return new AskApiResponse(
                 result.status(),
                 result.answerText().orElse(null),
-                result.insufficientEvidence(),
+                refused,
+                // #788：拒答文案固定、不由 provider 生成；最接近證據只在拒答時附上，
+                // 明確標示於前端且不列為引用（citations 維持空）。
+                refused ? NoSourceRefusal.MESSAGE : null,
+                refused ? result.suppliedEvidence().stream()
+                        .map(ClosestEvidence::from).toList() : null,
                 result.citations().stream().map(Citation::from).toList(),
                 result.providerMetadata().map(ProviderMetadata::from).orElse(null),
                 ExecutionMetadata.from(result.executionMetadata()),
@@ -59,6 +77,23 @@ public record AskApiResponse(
         static Citation from(AskCitation citation) {
             return new Citation(citation.citationId(), citation.evidenceKind(),
                     Provenance.from(citation.provenance()));
+        }
+    }
+
+    /**
+     * 拒答時附上的最接近證據（#788）：刻意不帶 citationId，不得冒充引用；
+     * 前端以固定標示呈現（未能支撐回答、不列為引用）。最小投影只留類型與
+     * 標題／文件名稱——不帶路徑、身分或內容，維持拒答投影不洩漏證據細節
+     * 的既有安全契約。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ClosestEvidence(EvidenceKind evidenceKind, String title) {
+        static ClosestEvidence from(AskCitation citation) {
+            String title = switch (citation.provenance()) {
+                case AnswerContextProvenance.Wiki wiki -> wiki.title();
+                case AnswerContextProvenance.Source source -> source.documentName();
+            };
+            return new ClosestEvidence(citation.evidenceKind(), title);
         }
     }
 
