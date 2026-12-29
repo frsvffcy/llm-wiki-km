@@ -66,7 +66,7 @@ class OcrExtractionIntegrationTest extends IsolatedIntegrationTest {
         assertThat(db().sql("SELECT extraction_method FROM document_ocr_provenance WHERE document_id = :id")
                 .param("id", documentId).query(String.class).single()).isEqualTo("OCR");
         assertThat(db().sql("SELECT policy_version FROM document_ocr_provenance WHERE document_id = :id")
-                .param("id", documentId).query(String.class).single()).isEqualTo("ocr-policy-v1");
+                .param("id", documentId).query(String.class).single()).isEqualTo("ocr-policy-v2");
         assertThat(db().sql("SELECT engine_version FROM document_ocr_provenance WHERE document_id = :id")
                 .param("id", documentId).query(String.class).single()).isEqualTo("tesseract 5.3.4");
 

@@ -10,7 +10,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("app.extraction.ocr")
 public class OcrProperties {
 
-    public static final String POLICY_VERSION = "ocr-policy-v1";
+    // v2（#798）：預設 psm 6 → 3。複測證據：現代橫書 CER 較低、
+    // 表格/表單 psm 6 漏辨近半內容（CER 0.48）、psm 3 近乎完整；
+    // 直書文件兩者皆不可用（文件揭露限制）。
+    public static final String POLICY_VERSION = "ocr-policy-v2";
     public static final int ABSOLUTE_MAX_PAGES = 1_000;
     public static final int ABSOLUTE_MAX_PAGE_TIMEOUT_SECONDS = 120;
     public static final int ABSOLUTE_MAX_TOTAL_TIMEOUT_SECONDS = 7_200;
@@ -21,7 +24,7 @@ public class OcrProperties {
     private String binaryPath = "tesseract";
     private String language = "chi_tra";
     private int dpi = 300;
-    private int pageSegmentationMode = 6;
+    private int pageSegmentationMode = 3;
     private int maxPages = 200;
     private int pageTimeoutSeconds = 30;
     private int totalTimeoutSeconds = 1_800;

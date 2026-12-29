@@ -59,7 +59,8 @@
   `pageNo`。頁數／單頁與總逾時／渲染像素／輸出字元上限 fail-closed，
   typed 錯誤 `OCR_RESOURCE_LIMIT`／`OCR_ENGINE_UNAVAILABLE`／`OCR_FAILED`，
   不產生半套 chunks；引擎缺席時行為與未啟用一致。OCR provenance
-  （`textSource=OCR`、引擎版本、`ocr-policy-v1`、平均信心）保存於
+  （`textSource=OCR`、引擎版本、`ocr-policy-v2`（#798 預設 psm 3）、
+  平均信心）保存於
   文件層，locator 與 Ask citation provenance additive 帶
   `textSource`／`ocrAverageConfidence`，引用身分不變。文件內容
   不離開本機。
