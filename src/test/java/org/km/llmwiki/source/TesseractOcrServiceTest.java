@@ -42,7 +42,7 @@ class TesseractOcrServiceTest {
         assertThat(outcome.parsed().content()).contains("辨識出的繁中文字內容");
         assertThat(outcome.provenance().extractionMethod()).isEqualTo("OCR");
         assertThat(outcome.provenance().engineVersion()).isEqualTo("tesseract 5.3.4");
-        assertThat(outcome.provenance().policyVersion()).isEqualTo("ocr-policy-v1");
+        assertThat(outcome.provenance().policyVersion()).isEqualTo("ocr-policy-v2");
         assertThat(outcome.provenance().ocrPageCount()).isEqualTo(2);
         assertThat(outcome.provenance().averageConfidence()).isEqualTo(85.0);
         assertThat(outcome.provenance().pageConfidences()).hasSize(2);
@@ -50,6 +50,13 @@ class TesseractOcrServiceTest {
         try (var stream = Files.list(tempDir.resolve("temp"))) {
             assertThat(stream.toList()).isEmpty();
         }
+    }
+
+    @Test
+    void defaultPolicyIsPsmThreeV2() {
+        // #798 複測決定：預設 psm 3、policy ocr-policy-v2。
+        assertThat(new OcrProperties().getPageSegmentationMode()).isEqualTo(3);
+        assertThat(OcrProperties.POLICY_VERSION).isEqualTo("ocr-policy-v2");
     }
 
     @Test

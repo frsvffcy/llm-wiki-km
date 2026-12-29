@@ -84,6 +84,9 @@ app:
       binary-path: ${EXTRACTION_OCR_BINARY_PATH:tesseract}
       language: ${EXTRACTION_OCR_LANGUAGE:chi_tra}
       dpi: ${EXTRACTION_OCR_DPI:300}
+      # #798 複測後預設 psm 3（橫書與表格/表單皆優於 psm 6）；
+      # 直書文件兩者皆不可用，見快速入門揭露。
+      page-segmentation-mode: ${EXTRACTION_OCR_PSM:3}
       max-pages: ${EXTRACTION_OCR_MAX_PAGES:200}
       page-timeout-seconds: ${EXTRACTION_OCR_PAGE_TIMEOUT_SECONDS:30}
       total-timeout-seconds: ${EXTRACTION_OCR_TOTAL_TIMEOUT_SECONDS:1800}
