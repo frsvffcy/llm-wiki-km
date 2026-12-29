@@ -87,6 +87,44 @@ class FlatTextStructureSegmenterTest {
     }
 
     @Test
+    void recognizesMarkdownTableAsTableBlockWithTextUnchanged() throws Exception {
+        String table = "| 產品 | Q1營收 |\n| --- | ---: |\n| Alpha 訂閱 | 120 |\n| Beta 硬體 |  |";
+        String content = "前言段落。\n\n" + table + "\n\n結論段落。";
+
+        List<ParsedBlock> blocks = FlatTextStructureSegmenter.segment(content, 100);
+
+        assertThat(blocks).extracting(ParsedBlock::kind).containsExactly(
+                ParsedBlockKind.PARAGRAPH,
+                ParsedBlockKind.TABLE,
+                ParsedBlockKind.PARAGRAPH);
+        assertThat(blocks.get(1).text()).isEqualTo(table);
+    }
+
+    @Test
+    void splitsTableFromSurroundingTextInTheSameBlock() throws Exception {
+        String content = "引言行\n| a | b |\n| --- | --- |\n| 1 | 2 |\n結尾行";
+
+        List<ParsedBlock> blocks = FlatTextStructureSegmenter.segment(content, 100);
+
+        assertThat(blocks).extracting(ParsedBlock::kind).containsExactly(
+                ParsedBlockKind.PARAGRAPH,
+                ParsedBlockKind.TABLE,
+                ParsedBlockKind.PARAGRAPH);
+        assertThat(blocks.get(0).text()).isEqualTo("引言行");
+        assertThat(blocks.get(2).text()).isEqualTo("結尾行");
+    }
+
+    @Test
+    void pipeTextWithoutMatchingDelimiterRowIsNotATable() throws Exception {
+        // 分隔列欄數不符、無分隔列、setext 標題形狀都不算表格。
+        List<ParsedBlock> blocks = FlatTextStructureSegmenter.segment(
+                "a | b\n---\n\nc | d\ne | f\n\nTitle\n---", 100);
+
+        assertThat(blocks).extracting(ParsedBlock::kind)
+                .doesNotContain(ParsedBlockKind.TABLE);
+    }
+
+    @Test
     void emptyContentYieldsNoBlocks() throws Exception {
         assertThat(FlatTextStructureSegmenter.segment("", 10)).isEmpty();
         assertThat(FlatTextStructureSegmenter.segment("\n\n  \n\f \n", 10)).isEmpty();

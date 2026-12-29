@@ -63,6 +63,11 @@
   文件層，locator 與 Ask citation provenance additive 帶
   `textSource`／`ocrAverageConfidence`，引用身分不變。文件內容
   不離開本機。
+- 表格結構還原（#795）：HTML／DOCX／DOC 抽取經 XHTML 事件流把表格還原為
+  Markdown 表格文字並產 TABLE block（空儲存格保留、caption 獨立 block；
+  colspan／rowspan 不精確還原，合併列以單格列呈現），MD 表格辨識為 TABLE；
+  PDF 表格仍為攤平文字。chunk 預設 policy `chunk-policy-v3-table-aware`
+  對 TABLE 依列切分並重複表頭；既有文件須重新抽取才更新，引用身分不變。
 - Search 回應的 `score` 是名次衍生的偽分數（`1 / (60 + 名次)`），只表達同一清單內的
   相對順序，不是相關性量測、不可跨查詢或跨清單比較，也不是 BM25／cosine 等原始分數。
 - MCP（`POST /api/mcp`）為唯讀優先、僅限 loopback 的 adapter；另一個 adapter，不是新的權威來源。

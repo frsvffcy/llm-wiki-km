@@ -278,10 +278,10 @@ public final class DailyWorkflowHarnessV2 {
                 return false;
             }
             for (JsonNode chunk : chunks.json(http.mapper()).path("data")) {
-                if (!"chunk-policy-v1-current".equals(chunk.path("chunkPolicyVersion").asText(""))) {
+                if (!"chunk-policy-v3-table-aware".equals(chunk.path("chunkPolicyVersion").asText(""))) {
                     findings.add("ingest-extract", DailyWorkflowCorpusV2.VERSION,
                             DailyWorkflowFindingReport.Category.PRODUCT_BUG, true, true,
-                            "chunk policy version chunk-policy-v1-current",
+                            "chunk policy version chunk-policy-v3-table-aware",
                             "chunk policy version drift on document " + documentId,
                             "documents/chunks", "synthetic fixture", "doc=" + documentId,
                             "none");

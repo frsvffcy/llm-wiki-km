@@ -30,7 +30,7 @@ L1 Durable operational state（SQLite control plane）
         │
         ▼
 L2 Rebuildable projections（可刪除重建，不得反寫 L0/L1 authority）
-  source chunks（versioned ChunkingPolicy，預設 chunk-policy-v1-current；
+  source chunks（versioned ChunkingPolicy，預設 chunk-policy-v3-table-aware；
   versioned NormalizationPolicy，預設 normalization-policy-v2-selected-cf-strip，
   rollback 為 normalization-policy-v1-current；兩者皆需 re-extraction，見 schema.md）
   + FTS5 indexes（cjk-bigram-v1 projection）

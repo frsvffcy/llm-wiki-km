@@ -17,7 +17,7 @@ public class ChunkingPolicyRegistry {
 
     public ChunkingPolicyRegistry(List<ChunkingPolicy> policies,
                                   @Value("${app.source.chunking.policy-version:"
-                                          + SourceChunker.CHUNK_POLICY_VERSION + "}") String activeVersion) {
+                                          + TableAwareChunkingPolicy.CHUNK_POLICY_VERSION + "}") String activeVersion) {
         this.policiesByVersion = policies.stream()
                 .collect(Collectors.toUnmodifiableMap(ChunkingPolicy::version, Function.identity()));
         if (!policiesByVersion.containsKey(activeVersion)) {

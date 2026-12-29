@@ -23,6 +23,11 @@ import java.util.Set;
 
 /**
  * Apache Tika implementation of the library-neutral document parsing contract.
+ *
+ * <p>HTML／DOCX／DOC 走 XHTML 事件流（{@link XhtmlStructureContentHandler}），
+ * 表格還原為 Markdown TABLE block（#795）；PDF／Markdown／純文字維持 flat-text
+ * 路徑（PDF 表格無結構事件，仍為攤平文字，限制已揭露）。Markdown 表格由
+ * {@link FlatTextStructureSegmenter} 辨識為 TABLE block。
  */
 @Component
 public class TikaDocumentParser implements DocumentParser {
@@ -42,7 +47,8 @@ public class TikaDocumentParser implements DocumentParser {
             ExtractionResourceProperties.ABSOLUTE_MAX_METADATA_CHARACTERS,
             ExtractionResourceProperties.ABSOLUTE_MAX_STRUCTURE_BLOCKS);
     static final String PARSER_ID = "tika-autodetect";
-    static final String PARSER_VERSION = "structure-v1";
+    static final String PARSER_VERSION = "structure-v2";
+    private static final Set<String> XHTML_EXTENSIONS = Set.of("doc", "docx", "html", "htm");
 
     @Override
     public boolean supportsMimeType(String mimeType) {
@@ -76,18 +82,31 @@ public class TikaDocumentParser implements DocumentParser {
             throw new DocumentParserResourceLimitException(
                     DocumentParserResourceLimitException.Resource.METADATA_CHARACTERS);
         }
+        boolean xhtml = XHTML_EXTENSIONS.contains(extensionOf(source));
         BodyContentHandler contentHandler = new BodyContentHandler(limits.maxOutputCharacters());
+        XhtmlStructureContentHandler structureHandler = new XhtmlStructureContentHandler(limits);
 
         try (InputStream file = java.nio.file.Files.newInputStream(source);
              TikaInputStream input = TikaInputStream.get(new BoundedInputStream(file, limits.maxInputBytes()))) {
-            new AutoDetectParser().parse(input, contentHandler, metadata, new ParseContext());
+            new AutoDetectParser().parse(input, xhtml ? structureHandler : contentHandler,
+                    metadata, new ParseContext());
+            if (xhtml) {
+                return new ParsedDocument(structureHandler.content(), copyMetadata(metadata),
+                        structureHandler.blocks(), PARSER_ID, PARSER_VERSION);
+            }
             return new ParsedDocument(contentHandler.toString(), copyMetadata(metadata),
                     FlatTextStructureSegmenter.segment(contentHandler.toString(),
                             limits.maxStructureBlocks()), PARSER_ID, PARSER_VERSION);
+        } catch (DocumentParserResourceLimitException exception) {
+            throw exception;
         } catch (MetadataLimitExceededException exception) {
             throw new DocumentParserResourceLimitException(
                     DocumentParserResourceLimitException.Resource.METADATA_CHARACTERS);
         } catch (TikaException | SAXException exception) {
+            DocumentParserResourceLimitException resourceLimit = resourceLimitCause(exception);
+            if (resourceLimit != null) {
+                throw resourceLimit;
+            }
             if (WriteLimitReachedException.isWriteLimitReached(exception)) {
                 throw new DocumentParserResourceLimitException(
                         DocumentParserResourceLimitException.Resource.OUTPUT_CHARACTERS);
@@ -96,6 +115,21 @@ public class TikaDocumentParser implements DocumentParser {
             failedMetadata.put("parseError", "parser failure");
             return new ParsedDocument("", failedMetadata, List.of(), PARSER_ID, PARSER_VERSION);
         }
+    }
+
+    private static String extensionOf(Path source) {
+        String fileName = source.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        return dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static DocumentParserResourceLimitException resourceLimitCause(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof DocumentParserResourceLimitException resourceLimit) {
+                return resourceLimit;
+            }
+        }
+        return null;
     }
 
     private static Map<String, String> copyMetadata(Metadata metadata) {
