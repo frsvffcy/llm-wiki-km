@@ -74,12 +74,31 @@ mvn spring-boot:run
 
 只有顯示「可以開始使用」時，才代表目前文件已通過可搜尋的現行性檢查。這時可以直接按「開始提問」。
 
-顯示「需要 OCR」代表這是缺乏文字層的掃描 PDF。本機 OCR 預設關閉；要啟用，先安裝
-tesseract 與繁中語言包（例如 Ubuntu／Debian：`sudo apt install tesseract-ocr
-tesseract-ocr-chi-tra`），再以 `EXTRACTION_OCR_ENABLED=true` 重新啟動
-llm-wiki-km，然後對該文件重新處理。OCR 在本機執行、文件不離開這台電腦；
-辨識文字會在引用來源標示「OCR 辨識文字」與平均信心，它不是原文逐字校對
-等級。未安裝引擎時行為不變，文件維持「需要 OCR」。
+顯示「需要 OCR」代表這是缺乏文字層的掃描 PDF。本機 OCR 預設關閉；要啟用，先依
+平台安裝 tesseract（需 4 以上）與繁中語言包 `chi_tra`（以下版本與行為為
+2026-12-30 查證，安裝需連網、執行完全離線）：
+
+- **Ubuntu／Debian**：`sudo apt install tesseract-ocr tesseract-ocr-chi-tra`
+- **Windows**：`winget install tesseract-ocr.tesseract`（或維護者安裝器）；
+  預設只有 eng＋osd，安裝時勾選 Additional language data 的繁中，或把
+  `chi_tra.traineddata` 手動放進安裝目錄的 `tessdata\`。安裝器與 winget 都
+  **不設定 PATH**，二擇一：把 `C:\Program Files\Tesseract-OCR` 加入 PATH，
+  或設定 `EXTRACTION_OCR_BINARY_PATH=C:\Program Files\Tesseract-OCR\tesseract.exe`。
+  升級安裝器會清掉 `tessdata\` 內自放的語言包，升級前先備份。
+- **macOS（Apple Silicon）**：`brew install tesseract tesseract-lang`
+  （只裝引擎只有 eng＋osd，必須加裝 `tesseract-lang`）。
+- **macOS（Intel）**：Homebrew 已降支援等級，改用 MacPorts：
+  `sudo port install tesseract tesseract-chi-tra`。
+
+自訂語言包目錄（例如不想寫入 Program Files）可設定 `TESSDATA_PREFIX`
+指向含 `chi_tra.traineddata` 的目錄，OCR 子程序會傳遞此變數。
+
+安裝後先驗證：`tesseract --version` 應為 4 以上，`tesseract --list-langs`
+應列出 `chi_tra`。再以 `EXTRACTION_OCR_ENABLED=true` 重新啟動 llm-wiki-km，
+然後對該文件重新處理；啟動 log 會記錄引擎版本與語言可用性，缺席時警告。
+OCR 在本機執行、文件不離開這台電腦；辨識文字會在引用來源標示
+「OCR 辨識文字」與平均信心，它不是原文逐字校對等級。引擎缺席、語言包缺失
+或版本過舊時行為不變，文件維持「需要 OCR」，不會產生半套索引。
 
 OCR 適用範圍：現代橫書掃描（含表格／表單）品質足夠供檢索；**直書文件
 （舊公報、會議紀錄、古籍）辨識幾乎不可用**，手寫體與低解析掃描亦然，

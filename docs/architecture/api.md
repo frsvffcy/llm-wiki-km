@@ -57,8 +57,12 @@
   抽取走 PDFBox 逐頁渲染＋subprocess OCR 分支（混合型 PDF 僅對缺文字的
   影像頁 OCR），進既有 normalization／chunking／索引，chunk 帶正確
   `pageNo`。頁數／單頁與總逾時／渲染像素／輸出字元上限 fail-closed，
-  typed 錯誤 `OCR_RESOURCE_LIMIT`／`OCR_ENGINE_UNAVAILABLE`／`OCR_FAILED`，
-  不產生半套 chunks；引擎缺席時行為與未啟用一致。OCR provenance
+  typed 錯誤 `OCR_RESOURCE_LIMIT`／`OCR_ENGINE_UNAVAILABLE`／
+  `OCR_LANGUAGE_UNAVAILABLE`／`OCR_ENGINE_VERSION_UNSUPPORTED`（#801：
+  `--list-langs` 與版本下限 4 前置偵測）／`OCR_FAILED`，
+  不產生半套 chunks；引擎缺席、語言缺失或版本過舊時行為與未啟用一致
+  （維持 `NEED_OCR`），啟用時啟動 log 記錄可用性或警告，
+  `TESSDATA_PREFIX` 傳遞至 OCR 子程序。OCR provenance
   （`textSource=OCR`、引擎版本、`ocr-policy-v2`（#798 預設 psm 3）、
   平均信心）保存於
   文件層，locator 與 Ask citation provenance additive 帶
