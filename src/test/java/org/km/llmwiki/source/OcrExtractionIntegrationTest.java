@@ -43,6 +43,7 @@ class OcrExtractionIntegrationTest extends IsolatedIntegrationTest {
         Files.writeString(binary, """
                 #!/bin/sh
                 if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (2):\nchi_tra\neng\n'; exit 0; fi
                 printf '掃描頁辨識文字，內容足以建立索引片段供檢索使用。' > "$2.txt"
                 printf 'level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t10\\t10\\t92\\t掃描\\n' > "$2.tsv"
                 """);

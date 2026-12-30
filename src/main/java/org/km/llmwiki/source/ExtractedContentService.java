@@ -163,13 +163,12 @@ public class ExtractedContentService {
                         normalizedContent = canonicalNormalization.content();
                         validateOutputSize(normalizedContent, limits);
                     } catch (OcrException exception) {
-                        if (exception.code() == OcrException.Code.OCR_ENGINE_UNAVAILABLE
-                                && wholeDocumentOcr) {
-                            // 引擎缺席 fail-closed：與功能關閉時行為一致。
+                        if (exception.engineUnavailableClass() && wholeDocumentOcr) {
+                            // 引擎／語言／版本設定問題 fail-closed：與功能關閉時一致。
                             return needOcr(document);
                         }
-                        if (exception.code() == OcrException.Code.OCR_ENGINE_UNAVAILABLE) {
-                            // 混合型 PDF 引擎缺席維持現行行為（文字頁照常處理）。
+                        if (exception.engineUnavailableClass()) {
+                            // 混合型 PDF 引擎不可用維持現行行為（文字頁照常處理）。
                             ocrProvenance = null;
                         } else {
                             throw extractionFailure(document, DocumentStatus.FAILED,

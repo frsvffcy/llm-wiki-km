@@ -86,7 +86,7 @@ llm-wiki-km 有三條不同的 AI 設定路徑，不要混為一談：
 | 提問說 provider 未設定 | `ANSWER_PROVIDER_ENABLED` 與模型環境變數是否在啟動前設定；改完要重啟服務 |
 | 傳輸揭露顯示不可用 | 查 `GET /api/v1/system/ai-provider-egress` 與環境變數；不要假設資料沒外送 |
 | 文件分析結果很陽春 | 這是離線 stub 的預期行為（第 1 節），不是設定錯誤 |
-| 掃描 PDF 顯示需要 OCR | 本機 OCR 預設關閉；需安裝 tesseract 與繁中語言包並以 `EXTRACTION_OCR_ENABLED=true` 啟用後重新處理 |
+| 掃描 PDF 顯示需要 OCR | 本機 OCR 預設關閉；依快速入門跨平台步驟安裝 tesseract（4 以上）與 `chi_tra` 語言包，以 `tesseract --version`／`--list-langs` 驗證，再以 `EXTRACTION_OCR_ENABLED=true` 啟用後重新處理；啟動 log 會警告引擎／語言缺席，Windows 未設 PATH 時改設 `EXTRACTION_OCR_BINARY_PATH` |
 | 備份被拒絕 | 工作區路徑是否正確、`vault/`／`archive/`／`data/knowledge.db` 是否齊全（第 2 節） |
 | 還原被拒絕 | 目標目錄是否為空、備份清單與檔案是否完整（第 3 節） |
 | 上傳失敗 | 格式是否支援、單檔／批次／抽取上限（上傳區有提示）；錯誤訊息會指出原因 |

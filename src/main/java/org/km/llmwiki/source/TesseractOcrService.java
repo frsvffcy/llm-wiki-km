@@ -7,6 +7,7 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
@@ -22,6 +23,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -37,11 +40,23 @@ public class TesseractOcrService {
     static final String ENGINE = "tesseract";
     private static final int VERSION_TIMEOUT_SECONDS = 5;
     private static final int MAX_VERSION_CHARACTERS = 128;
+    // tessdata_fast 僅支援 Tesseract 4/5 LSTM（#800 評估）；major < 4 前置拒絕。
+    private static final int MINIMUM_MAJOR_VERSION = 4;
+    private static final Pattern VERSION_PATTERN =
+            Pattern.compile("(?i)tesseract\\s+(\\d+)");
 
     private final OcrProperties properties;
+    private final Supplier<Map<String, String>> parentEnvironment;
 
+    @Autowired
     public TesseractOcrService(OcrProperties properties) {
+        this(properties, System::getenv);
+    }
+
+    TesseractOcrService(OcrProperties properties,
+                        Supplier<Map<String, String>> parentEnvironment) {
         this.properties = properties;
+        this.parentEnvironment = parentEnvironment;
     }
 
     public boolean enabled() {
@@ -63,7 +78,7 @@ public class TesseractOcrService {
             throw OcrException.resourceLimit(
                     "PDF 頁數超過 OCR 上限（" + properties.getMaxPages() + " 頁）");
         }
-        String engineVersion = engineVersion();
+        String engineVersion = preflight();
         long deadlineNanos = System.nanoTime()
                 + TimeUnit.SECONDS.toNanos(properties.getTotalTimeoutSeconds());
         List<ParsedBlock> blocks = new ArrayList<>();
@@ -146,6 +161,13 @@ public class TesseractOcrService {
             if (process.exitValue() != 0 || firstLine.isBlank()) {
                 throw OcrException.engineUnavailable();
             }
+            var matcher = VERSION_PATTERN.matcher(firstLine);
+            if (!matcher.find()) {
+                throw OcrException.engineUnavailable();
+            }
+            if (Integer.parseInt(matcher.group(1)) < MINIMUM_MAJOR_VERSION) {
+                throw OcrException.versionUnsupported();
+            }
             return firstLine.length() > MAX_VERSION_CHARACTERS
                     ? firstLine.substring(0, MAX_VERSION_CHARACTERS) : firstLine;
         } catch (IOException exception) {
@@ -156,6 +178,67 @@ public class TesseractOcrService {
                 process.destroyForcibly();
             }
             throw OcrException.engineUnavailable();
+        }
+    }
+
+    /**
+     * 前置偵測（#801）：版本下限＋語言包存在性，逐頁執行前完成，
+     * 設定問題 typed 分類且不產生半套 chunks。回傳引擎版本字串。
+     */
+    String preflight() {
+        String version = engineVersion();
+        requireLanguageAvailable();
+        return version;
+    }
+
+    private void requireLanguageAvailable() {
+        Process process = null;
+        try {
+            process = start(List.of(properties.getBinaryPath(), "--list-langs"));
+            boolean finished = process.waitFor(VERSION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                throw OcrException.languageUnavailable(properties.getLanguage());
+            }
+            String output = new String(process.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
+            process.getErrorStream().readAllBytes();
+            if (process.exitValue() != 0) {
+                throw OcrException.languageUnavailable(properties.getLanguage());
+            }
+            Set<String> available = output.lines().map(String::strip)
+                    .filter(line -> !line.isBlank() && !line.startsWith("List of"))
+                    .collect(java.util.stream.Collectors.toSet());
+            for (String required : properties.getLanguage().split("\\+")) {
+                if (!available.contains(required.strip())) {
+                    throw OcrException.languageUnavailable(required.strip());
+                }
+            }
+        } catch (IOException exception) {
+            throw OcrException.engineUnavailable();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            throw OcrException.engineUnavailable();
+        }
+    }
+
+    /**
+     * 啟動回饋（#801）：啟用時偵測引擎與語言，缺席只警告不阻擋啟動；
+     * log 不外露 binary 路徑以外的敏感資訊（路徑本身不記錄）。
+     */
+    void logStartupAvailability() {
+        if (!enabled()) {
+            return;
+        }
+        try {
+            String version = preflight();
+            log.info("本機 OCR 已啟用：{}，語言「{}」可用", version, properties.getLanguage());
+        } catch (OcrException exception) {
+            log.warn("本機 OCR 已啟用但不可用（{}）：{}；掃描 PDF 將維持「需要 OCR」，"
+                    + "請依快速入門安裝步驟處理", exception.code(), exception.getMessage());
         }
     }
 
@@ -237,6 +320,13 @@ public class TesseractOcrService {
         environment.put("PATH", path);
         environment.put("LANG", "C.UTF-8");
         environment.put("OMP_THREAD_LIMIT", "4");
+        // #801 決定：支援 TESSDATA_PREFIX——自訂 tessdata 位置是 Windows
+        // 不寫 Program Files／共用語言包目錄的正規作法，傳遞使用者明示
+        // 設定的一個變數，不放寬其餘環境最小化。
+        String tessdataPrefix = parentEnvironment.get().get("TESSDATA_PREFIX");
+        if (tessdataPrefix != null && !tessdataPrefix.isBlank()) {
+            environment.put("TESSDATA_PREFIX", tessdataPrefix);
+        }
         return builder.start();
     }
 

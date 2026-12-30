@@ -27,6 +27,7 @@ class TesseractOcrServiceTest {
         Path binary = fakeBinary("""
                 #!/bin/sh
                 if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (2):\nchi_tra\neng\n'; exit 0; fi
                 printf '辨識出的繁中文字內容，這是掃描頁。' > "$2.txt"
                 printf 'level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t10\\t10\\t90\\t辨識\\n5\\t1\\t1\\t1\\t1\\t2\\t0\\t0\\t10\\t10\\t80\\t文字\\n' > "$2.tsv"
                 """);
@@ -75,6 +76,7 @@ class TesseractOcrServiceTest {
         Path binary = fakeBinary("""
                 #!/bin/sh
                 if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (2):\nchi_tra\neng\n'; exit 0; fi
                 sleep 30
                 """);
         OcrProperties properties = properties(binary);
@@ -95,6 +97,7 @@ class TesseractOcrServiceTest {
         Path binary = fakeBinary("""
                 #!/bin/sh
                 if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (2):\nchi_tra\neng\n'; exit 0; fi
                 printf '文字' > "$2.txt"
                 printf 'level\\tconf\\n' > "$2.tsv"
                 """);
@@ -123,6 +126,7 @@ class TesseractOcrServiceTest {
         Path failing = fakeBinary("""
                 #!/bin/sh
                 if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (2):\nchi_tra\neng\n'; exit 0; fi
                 echo "secret internal detail" >&2
                 exit 3
                 """);
@@ -137,6 +141,7 @@ class TesseractOcrServiceTest {
         Path empty = fakeBinary("""
                 #!/bin/sh
                 if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (2):\nchi_tra\neng\n'; exit 0; fi
                 printf '' > "$2.txt"
                 printf 'level\\tconf\\n' > "$2.tsv"
                 """);
@@ -145,6 +150,82 @@ class TesseractOcrServiceTest {
                 .isInstanceOf(OcrException.class)
                 .extracting(e -> ((OcrException) e).code())
                 .isEqualTo(OcrException.Code.OCR_FAILED);
+    }
+
+    @Test
+    void missingLanguageIsTypedLanguageUnavailableNotFailed() throws Exception {
+        // #801：語言包缺失前置偵測，typed 分類且訊息明示缺哪個語言。
+        Path binary = fakeBinary("""
+                #!/bin/sh
+                if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'List of available languages (1):\neng\n'; exit 0; fi
+                printf '不應執行到逐頁 OCR' > "$2.txt"
+                """);
+        Path pdf = blankPdf(1);
+        assertThatThrownBy(() -> service(binary).recognize(pdf, 7L, tempDir.resolve("temp"),
+                pages(1), Set.of(1), 5_000_000, message -> { }))
+                .isInstanceOf(OcrException.class)
+                .hasMessageContaining("chi_tra")
+                .extracting(e -> ((OcrException) e).code())
+                .isEqualTo(OcrException.Code.OCR_LANGUAGE_UNAVAILABLE);
+    }
+
+    @Test
+    void oldEngineVersionIsTypedVersionUnsupported() throws Exception {
+        Path binary = fakeBinary("""
+                #!/bin/sh
+                if [ "$1" = "--version" ]; then echo "tesseract 3.05.02"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then printf 'chi_tra\n'; exit 0; fi
+                printf '不應執行' > "$2.txt"
+                """);
+        Path pdf = blankPdf(1);
+        assertThatThrownBy(() -> service(binary).recognize(pdf, 7L, tempDir.resolve("temp"),
+                pages(1), Set.of(1), 5_000_000, message -> { }))
+                .isInstanceOf(OcrException.class)
+                .hasMessageContaining("tesseract 4")
+                .extracting(e -> ((OcrException) e).code())
+                .isEqualTo(OcrException.Code.OCR_ENGINE_VERSION_UNSUPPORTED);
+    }
+
+    @Test
+    void tessdataPrefixIsPassedThroughToSubprocess() throws Exception {
+        // #801 決定：支援 TESSDATA_PREFIX 傳遞；fake binary 只在收到時列出 chi_tra。
+        Path binary = fakeBinary("""
+                #!/bin/sh
+                if [ "$1" = "--version" ]; then echo "tesseract 5.3.4"; exit 0; fi
+                if [ "$1" = "--list-langs" ]; then
+                  if [ "$TESSDATA_PREFIX" = "/custom/tessdata" ]; then printf 'chi_tra\n'; else printf 'eng\n'; fi
+                  exit 0
+                fi
+                printf '辨識文字' > "$2.txt"
+                printf 'level\tconf\n' > "$2.tsv"
+                """);
+        Path pdf = blankPdf(1);
+        var withPrefix = new TesseractOcrService(properties(binary),
+                () -> java.util.Map.of("TESSDATA_PREFIX", "/custom/tessdata"));
+        assertThat(withPrefix.recognize(pdf, 7L, tempDir.resolve("temp"),
+                pages(1), Set.of(1), 5_000_000, message -> { }).parsed().content())
+                .contains("辨識文字");
+        var withoutPrefix = new TesseractOcrService(properties(binary),
+                java.util.Map::of);
+        assertThatThrownBy(() -> withoutPrefix.recognize(pdf, 7L, tempDir.resolve("temp"),
+                pages(1), Set.of(1), 5_000_000, message -> { }))
+                .isInstanceOf(OcrException.class)
+                .extracting(e -> ((OcrException) e).code())
+                .isEqualTo(OcrException.Code.OCR_LANGUAGE_UNAVAILABLE);
+    }
+
+    @Test
+    void startupAvailabilityCheckNeverBlocksStartup() throws Exception {
+        // 啟用但 binary 缺席：只警告不拋例外；未啟用：直接略過。
+        var missing = new OcrStartupAvailabilityCheck(
+                service(tempDir.resolve("no-such-tesseract")));
+        org.assertj.core.api.Assertions.assertThatCode(() -> missing.run(null))
+                .doesNotThrowAnyException();
+        OcrProperties disabled = new OcrProperties();
+        var off = new OcrStartupAvailabilityCheck(new TesseractOcrService(disabled));
+        org.assertj.core.api.Assertions.assertThatCode(() -> off.run(null))
+                .doesNotThrowAnyException();
     }
 
     private TesseractOcrService service(Path binary) {
