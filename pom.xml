@@ -26,6 +26,12 @@
              be replaced by dynamic build-time data to chase bit-identical bytes.
              Procedure version: release-candidate-procedure-v1. -->
         <project.build.outputTimestamp>2026-09-15T00:00:00Z</project.build.outputTimestamp>
+        <!-- Jackson 安全覆寫（Refs #803）：Spring Boot 3.5.5 管理的 Jackson 2.19.2
+             在 CVE-2026-142546／CVE-2026-150521／CVE-2026-142547 受影響範圍，
+             且 2.19.x 無修復版；覆寫 jackson-bom 至修復版 2.21.10。
+             移除條件：Spring Boot 升級至其管理的 Jackson 已含上述修復的版本後，
+             刪除此覆寫並以 dependency tree 驗證解析版本不低於 2.21.10。 -->
+        <jackson-bom.version>2.21.10</jackson-bom.version>
         <sqlite-jdbc.version>3.50.3.0</sqlite-jdbc.version>
         <tika.version>3.2.3</tika.version>
         <pdfbox.version>3.0.5</pdfbox.version>
